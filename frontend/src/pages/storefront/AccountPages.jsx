@@ -41,6 +41,7 @@ const RETURN_CONDITION_LABELS = {
 
 const ACCOUNT_LINKS = [
   { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
+  { to: '/account/membership', label: 'Hạng thành viên', icon: Gift },
   { to: '/account/addresses', label: 'Sổ địa chỉ', icon: MapPin },
   { to: '/account/vouchers', label: 'Voucher đã lưu', icon: Ticket },
   { to: '/account/orders', label: 'Đơn hàng của tôi', icon: ShoppingBag },
@@ -443,6 +444,7 @@ export function AccountOrdersPage() {
   const [page, setPage] = useState(1);
   const [orders, setOrders] = useState([]);
   const [pagination, setPagination] = useState(null);
+  const [pendingCapacity, setPendingCapacity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -450,9 +452,13 @@ export function AccountOrdersPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get('/orders', { query: { status: statusFilter, page, limit: 10 } });
+      const [res, cap] = await Promise.all([
+        api.get('/orders', { query: { status: statusFilter, page, limit: 10 } }),
+        api.get('/orders/pending-capacity').catch(() => null),
+      ]);
       setOrders(res?.data || []);
       setPagination(res?.pagination || null);
+      if (cap) setPendingCapacity(cap);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -477,7 +483,14 @@ export function AccountOrdersPage() {
 
   return (
     <div>
-      <h2 className="font-serif text-2xl font-semibold text-ink">Lịch sử đơn hàng</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="font-serif text-2xl font-semibold text-ink">Lịch sử đơn hàng</h2>
+        {pendingCapacity && (
+          <p className={`text-xs font-medium tabular-nums ${pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit ? 'text-red-700' : 'text-muted-strong'}`}>
+            Đơn chờ xác nhận: <strong>{pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}</strong>
+          </p>
+        )}
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2 border-b border-border pb-4">
         {STATUS_TABS.map((t) => (
@@ -770,13 +783,19 @@ export function AccountReturnsPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const [selectedOrderId, setSelectedOrderId] = useState(searchParams.get('orderId') || '');
-  const [orderDetail, setOrderDetail] = useState(null);
+  const [loadedOrder, setLoadedOrder] = useState(null);
   const [reqType, setReqType] = useState('RETURN');
   const [reqReason, setReqReason] = useState('');
   const [selectedItems, setSelectedItems] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [returnDetail, setReturnDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const orderDetail = String(loadedOrder?.order_id) === selectedOrderId ? loadedOrder : null;
+
+  const selectReturnOrder = useCallback((orderId) => {
+    setSelectedOrderId(orderId);
+    setSelectedItems({});
+  }, []);
 
   const openReturnDetail = async (returnId) => {
     setLoadingDetail(true);
@@ -817,23 +836,19 @@ export function AccountReturnsPage() {
   useEffect(() => {
     const preOrderId = searchParams.get('orderId');
     if (preOrderId) {
-      setSelectedOrderId(preOrderId);
+      selectReturnOrder(preOrderId);
       setCreateOpen(true);
     }
-  }, [searchParams]);
+  }, [searchParams, selectReturnOrder]);
 
   useEffect(() => {
-    if (!selectedOrderId) {
-      setOrderDetail(null);
-      return;
-    }
+    if (!selectedOrderId) return undefined;
+    let active = true;
     api
       .get(`/orders/${selectedOrderId}`)
-      .then((d) => {
-        setOrderDetail(d);
-        setSelectedItems({});
-      })
-      .catch(() => setOrderDetail(null));
+      .then((data) => { if (active) setLoadedOrder(data); })
+      .catch(() => { if (active) setLoadedOrder(null); });
+    return () => { active = false; };
   }, [selectedOrderId]);
 
   // Load candidate variants for EXCHANGE dropdown: include bought products' variants + searchable catalog items
@@ -925,6 +940,8 @@ export function AccountReturnsPage() {
       setCreateOpen(false);
       setReqReason('');
       setSelectedItems({});
+      setSelectedOrderId('');
+      setLoadedOrder(null);
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -1073,7 +1090,7 @@ export function AccountReturnsPage() {
               label="Chọn đơn hàng đã nhận"
               required
               value={selectedOrderId}
-              onChange={(e) => setSelectedOrderId(e.target.value)}
+              onChange={(e) => selectReturnOrder(e.target.value)}
             >
               <option value="">-- Chọn đơn hàng --</option>
               {deliveredOrders.map((o) => (
@@ -1187,7 +1204,7 @@ export function AccountReturnsPage() {
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Hủy
             </Button>
-            <Button type="submit" loading={submitting}>
+            <Button type="submit" loading={submitting} disabled={!orderDetail}>
               Gửi yêu cầu
             </Button>
           </div>

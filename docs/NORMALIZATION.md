@@ -91,3 +91,24 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 
 - Toàn bộ **39 bảng thực tế** (36 bảng nghiệp vụ nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đều **đạt chuẩn 3NF** trên các quan hệ danh mục & cấu trúc thực thể cốt lõi.
 - Toàn bộ 8 điểm phi chuẩn hóa/snapshot đều là **quyết định kiến trúc có chủ đích**, được chứng minh cần thiết bởi các yêu cầu bắt buộc trong SRS (`BR-15`, `BR-33`, `TC-05`, `TC-17`, `TC-22`) và được khóa chặt bằng `GENERATED ALWAYS AS`, `CHECK`, `FOR UPDATE` hoặc `TRIGGER` nên không sinh dị thường cập nhật.
+
+
+---
+
+## 7. Mở rộng Phân tích Phụ thuộc Hàm & Chuẩn Hóa 3NF cho 7 Bảng Mới `v1.1.0` (`#40–#46`, Migrations `020–026`)
+
+> **Cập nhật 2026-12-13**: Schema thực tế `v1.1.0` có **46 bảng** (`39` bảng nền `v1.0.1` + `7` bảng mới `#40–#46`). Toàn bộ 7 bảng mới được thiết kế và thẩm định phụ thuộc hàm (FD), khóa ứng viên (Candidate Keys) và chuẩn 1NF/2NF/3NF như sau:
+
+| # | Bảng | Khóa chính (PK) & Khóa ứng viên (CK) | Phụ thuộc hàm chính (FDs) | 1NF / 2NF / 3NF | Giải trình Thiết kế & Ngoại lệ Snapshot |
+| :---: | --- | --- | --- | :---: | --- |
+| `#40` | `membership_tiers` | PK: `tier_id`; CK: `code`, `minimum_spend` | `tier_id → {code, name, minimum_spend, cart_sku_limit, order_value_limit, pending_order_limit}` | **3NF** | Bảng chính sách trung tâm (4 dòng). Không có phụ thuộc bắc cầu giữa thuộc tính không khóa; mọi ngưỡng được khóa bằng `UNIQUE`, `CHECK` và `fn_update_membership_policy`. |
+| `#41` | `customer_memberships` | PK: `user_id` (1–1 với `users`) | `user_id → {tier_id, updated_at}` | **3NF** | **Cố ý KHÔNG lưu cột `total_spending` dư thừa** trong bảng trạng thái — chi tiêu tích lũy được tính tất định từ nguồn giao dịch qua `fn_membership_spending(user_id)`. Triệt tiêu hoàn toàn dị thường cập nhật (*Update Anomaly*) khi có hoàn tiền hoặc đổi hàng. |
+| `#42` | `membership_history` | PK: `history_id` | `history_id → {user_id, old_tier_id, new_tier_id, spending, reason, actor_id, created_at}` | **3NF + Controlled Audit Snapshot** | Cột `spending` là **Historical Point-in-Time Snapshot** ghi lại đúng chi tiêu ròng tại thời điểm khách thăng/giảm hạng (tương tự `stock_movements.balance_*_after`), không tạo dị thường cập nhật vì bảng chỉ ghi thêm (*append-only*). |
+| `#43` | `storage_cleanup_jobs` | PK: `cleanup_id`; CK: `image_url` | `cleanup_id → {image_url, attempts, created_at, last_attempt_at, next_attempt_at, completed_at}` | **3NF** | Outbox bù trừ nhất quán giữa PostgreSQL và Cloudflare R2 (`024`). Mỗi cột phụ thuộc trực tiếp vào `cleanup_id`. |
+| `#44` | `catalog_sources` | PK: `source_id`; CK: `website_url` | `source_id → {website_url, terms_url, rights_status, rights_evidence, checked_at}` | **3NF** | Tách thông tin nguồn & giấy phép (CC BY 4.0) ra khỏi từng sản phẩm để tránh lặp lại `terms_url`/`rights_evidence` trên 649 dòng `product_provenance` (loại bỏ phụ thuộc bắc cầu `product_id → source_id → terms_url`). |
+| `#45` | `product_provenance` | PK: `product_id` (1–1 với `products`); CK: `source_product_url`, `(source_id, source_product_id)` | `product_id → {source_id, source_product_id, source_product_url, model, collected_at, reference_price, reference_currency, reference_price_band, verification_status, verification_evidence, source_record, source_attributes, attribution}` | **3NF** *(cột `source_attributes` JSONB là metadata gốc bán cấu trúc từ nguồn)* | Lưu truy vết nguồn tách biệt hoàn toàn với bảng nghiệp vụ bán hàng `products`. Ghi nhận trung thực: `source_attributes JSONB` lưu nguyên trạng trường phụ trợ không đồng nhất từ dataset gốc (không dùng cho nghiệp vụ giao dịch/truy vấn quan hệ lõi). |
+| `#46` | `image_provenance` | PK: `image_id` (1–1 với `product_images`); CK: `r2_object_key` | `image_id → {original_image_url, source_product_url, r2_object_key, sha256, processed_sha256, perceptual_hash, mime_type, width, height, verification_status, rights_status, verification_evidence, rights_evidence, source_image_locator, attribution, transformations, uploaded_at}` | **3NF** *(ghi nhận `source_product_url` là snapshot chứng từ tải ảnh)* | Tách toàn bộ chứng từ kỹ thuật/bản quyền ảnh (SHA-256 gốc & WebP, pHash, kích thước, ghi công CC BY 4.0) khỏi bảng hiển thị storefront `product_images`. |
+
+### Tổng kết Thẩm định Chuẩn hóa `v1.1.0` (**46 Bảng**)
+- **46/46 bảng** đạt **1NF** (trừ `product_provenance.source_attributes JSONB` là trường lưu trữ metadata nguồn bán cấu trúc có kiểm soát `CHECK (jsonb_typeof(source_attributes) = 'object')`, không tham gia khóa hay nghiệp vụ cốt lõi) và **2NF**.
+- Toàn bộ các quan hệ nghiệp vụ lõi và 7 bảng mở rộng `#40–#46` đạt **3NF**, kết hợp **9 điểm Controlled Snapshot / Counter Cache** (8 điểm nền `v1.0.1` + `#9 membership_history.spending`) đều có ràng buộc `CHECK`, `TRIGGER`, `GENERATED ALWAYS AS` hoặc `FOR UPDATE` khóa chặt chống dị thường dữ liệu.

@@ -23,6 +23,10 @@ function createIdempotencyKey() {
   return `lucid-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const orderLimitCurrency = new Intl.NumberFormat('vi-VN', {
+  style: 'currency', currency: 'VND', maximumFractionDigits: 2,
+});
+
 export function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -35,6 +39,8 @@ export function CheckoutPage() {
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucherCode, setAppliedVoucherCode] = useState('');
   const [preview, setPreview] = useState(null);
+  const [pendingCapacity, setPendingCapacity] = useState(null);
+  const [checkingPending, setCheckingPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState(null);
@@ -56,6 +62,17 @@ export function CheckoutPage() {
   // Khóa Idempotency-Key ổn định cho mỗi phiên đặt đơn (chỉ làm mới khi nội dung/tổng tiền thay đổi)
   const idempotencyKeyRef = useRef(createIdempotencyKey());
 
+  const refreshPendingCapacity = useCallback(async () => {
+    setCheckingPending(true);
+    try {
+      setPendingCapacity(await api.get('/orders/pending-capacity'));
+    } catch {
+      // Checkout still enforces the limit on submission if the counter is unavailable.
+    } finally {
+      setCheckingPending(false);
+    }
+  }, []);
+
   const loadPreview = useCallback(async (vCode = '') => {
     setPreviewing(true);
     setError(null);
@@ -68,7 +85,7 @@ export function CheckoutPage() {
       return data;
     } catch (err) {
       setPreview(null);
-      setError(err.message);
+      setError(err);
       return null;
     } finally {
       setPreviewing(false);
@@ -81,6 +98,7 @@ export function CheckoutPage() {
       const [addrRes, savedRes] = await Promise.all([
         api.get('/addresses'),
         api.get('/vouchers/saved').catch(() => ({ data: [] })),
+        refreshPendingCapacity(),
       ]);
       const list = addrRes?.data || [];
       setAddresses(list);
@@ -98,15 +116,30 @@ export function CheckoutPage() {
         await loadPreview('');
       }
     } catch (err) {
-      setError(err.message);
+      setError(err);
     } finally {
       setLoading(false);
     }
-  }, [loadPreview, searchParams]);
+  }, [loadPreview, refreshPendingCapacity, searchParams]);
 
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    const syncOnFocus = () => {
+      refreshPendingCapacity();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncOnFocus();
+    };
+    window.addEventListener('focus', syncOnFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', syncOnFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshPendingCapacity]);
 
 const VOUCHER_REASON_LABELS = {
   VOUCHER_NOT_FOUND: 'Mã voucher không tồn tại',
@@ -137,14 +170,21 @@ function formatSavedVoucherOption(v) {
   const applyVoucherCode = async (rawCode) => {
     const code = rawCode.trim().toUpperCase();
     setVoucherInput(code);
-    setAppliedVoucherCode(code);
     const res = await loadPreview(code);
-    if (code && res?.voucherStatus) {
-      if (res.voucherStatus.applied) {
-        toast.success(`Đã áp dụng mã ${res.voucherStatus.code}.`);
-      } else {
-        toast.error(`Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`);
+    if (res) {
+      setAppliedVoucherCode(code);
+      if (code && res.voucherStatus) {
+        if (res.voucherStatus.applied) {
+          toast.success(`Đã áp dụng mã ${res.voucherStatus.code}.`);
+        } else {
+          toast.error(`Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`);
+        }
       }
+    } else if (code) {
+      setAppliedVoucherCode('');
+      toast.error(`Mã ${code} chưa đưa đơn về trong hạn mức cho phép hoặc không áp dụng được.`);
+    } else {
+      setAppliedVoucherCode('');
     }
   };
 
@@ -212,6 +252,22 @@ function formatSavedVoucherOption(v) {
       toast.success(`Đặt hàng thành công! Mã đơn ${order.order_code}.`);
       navigate(`/order-success/${order.order_id}`);
     } catch (err) {
+      if (err.code === 'PENDING_ORDER_LIMIT_EXCEEDED') {
+        if (err.details) setPendingCapacity(err.details);
+        else toast.error(err.message);
+        return;
+      }
+      if (err.code === 'ORDER_VALUE_LIMIT_EXCEEDED') {
+        setPreview(null);
+        setError(err);
+        return;
+      }
+      if (err.code === 'CART_SKU_LIMIT_EXCEEDED') {
+        await refreshCart();
+        setPreview(null);
+        setError(err);
+        return;
+      }
       const refreshableCodes = [
         'PRICE_CHANGED',
         'GIFT_OUT_OF_STOCK',
@@ -243,10 +299,12 @@ function formatSavedVoucherOption(v) {
     );
   }
 
-  if (error && !preview) {
+  const orderLimitExceeded = error?.code === 'ORDER_VALUE_LIMIT_EXCEEDED';
+  const pendingFull = pendingCapacity && pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit;
+  if (error && !preview && !orderLimitExceeded) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-14">
-        <ErrorState message={error} onRetry={bootstrap} />
+        <ErrorState message={error.message} onRetry={bootstrap} />
         <div className="mt-6 text-center">
           <ButtonLink to="/cart" variant="secondary">
             Quay lại giỏ hàng
@@ -459,6 +517,28 @@ function formatSavedVoucherOption(v) {
               Tóm tắt đơn hàng
             </h2>
 
+            {orderLimitExceeded && (
+              <div role="alert" className="mt-4 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                <p>{error.message}</p>
+                {error.details && (
+                  <dl className="space-y-1 tabular-nums">
+                    <div className="flex justify-between gap-3">
+                      <dt>Tổng thanh toán COD</dt>
+                      <dd>{orderLimitCurrency.format(error.details.totalAmount)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt>Hạn mức của hạng hiện tại</dt>
+                      <dd>{orderLimitCurrency.format(error.details.orderValueLimit)}</dd>
+                    </div>
+                  </dl>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link to="/cart" className="inline-block font-medium underline">Quay lại giỏ hàng</Link>
+                  <Button variant="ghost" size="xs" loading={previewing} onClick={() => loadPreview(appliedVoucherCode)}>Kiểm tra lại</Button>
+                </div>
+              </div>
+            )}
+
             {/* Warnings (e.g. GIFT_OUT_OF_STOCK) */}
             {preview?.warnings?.length > 0 && (
               <div className="mt-4 space-y-2">
@@ -482,7 +562,8 @@ function formatSavedVoucherOption(v) {
                     </p>
                     {Number(it.directDiscountAmount) > 0 && (
                       <p className="text-[11px] text-bronze-text">
-                        Giảm trực tiếp: −{formatVnd(it.directDiscountAmount)}
+                        {it.appliedPromotionType === 'FLASH_SALE' ? 'Giảm Flash Sale' : 'Giảm trực tiếp'}: −
+                        {formatVnd(it.directDiscountAmount)}
                       </p>
                     )}
                     {Number(it.voucherDiscountAmount) > 0 && (
@@ -491,7 +572,12 @@ function formatSavedVoucherOption(v) {
                       </p>
                     )}
                   </div>
-                  <p className="font-medium text-ink tabular-nums">{formatVnd(it.lineTotal)}</p>
+                  <p className="font-medium text-ink tabular-nums">
+                    {formatVnd(it.lineTotal)}
+                    {it.priceBasis === 'SIMULATED_VND' && (
+                      <span className="block text-right text-xs font-normal text-muted-strong">Giá mô phỏng</span>
+                    )}
+                  </p>
                 </div>
               ))}
 
@@ -521,13 +607,13 @@ function formatSavedVoucherOption(v) {
                 </div>
                 {Number(preview.directDiscountAmount) > 0 && (
                   <div className="flex justify-between text-bronze-text">
-                    <span>Giảm giá trực tiếp</span>
+                    <span>Giảm giá Flash Sale / Trực tiếp</span>
                     <span>−{formatVnd(preview.directDiscountAmount)}</span>
                   </div>
                 )}
                 {Number(preview.voucherDiscountAmount) > 0 && (
                   <div className="flex justify-between text-emerald-800">
-                    <span>Mã giảm giá</span>
+                    <span>Mã Voucher (cộng dồn)</span>
                     <span>−{formatVnd(preview.voucherDiscountAmount)}</span>
                   </div>
                 )}
@@ -548,11 +634,26 @@ function formatSavedVoucherOption(v) {
               </div>
             )}
 
+            {pendingCapacity && (
+              <p className="mt-5 flex justify-between gap-3 text-sm" aria-live="polite">
+                <span>Đơn chờ xác nhận</span>
+                <strong className="tabular-nums">{pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}</strong>
+              </p>
+            )}
+            {pendingFull && (
+              <div className="mt-3 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="alert">
+                <p>Bạn đang có 5 đơn hàng chờ xác nhận. Vui lòng chờ nhân viên xác nhận đơn hàng hiện tại trước khi đặt thêm.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link to="/account/orders" className="font-medium underline">Xem đơn hàng</Link>
+                  <Button variant="ghost" size="xs" loading={checkingPending} onClick={refreshPendingCapacity}>Kiểm tra lại</Button>
+                </div>
+              </div>
+            )}
             <Button
               size="lg"
               className="mt-6 w-full"
               loading={submitting}
-              disabled={!selectedAddressId || !preview || previewing}
+              disabled={!selectedAddressId || !preview || previewing || pendingFull}
               onClick={handlePlaceOrder}
             >
               Xác nhận đặt hàng COD

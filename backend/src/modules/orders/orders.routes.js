@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { dateRangeError } from '../../../../shared/dateRange.js';
-import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/errors.js';
 import { parsePagination } from '../../utils/pagination.js';
@@ -20,6 +20,7 @@ export function createOrdersRouter() {
     '/orders',
     authenticate,
     requireRoles('CUSTOMER'),
+    writeRateLimiter,
     validate({
       body: z.object({
         addressId: bigIntIdSchema,
@@ -87,6 +88,10 @@ export function createOrdersRouter() {
       );
     }
   );
+
+  router.get('/orders/pending-capacity', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
+    res.json(await ordersService.getPendingOrderCapacity(req.user.userId));
+  });
 
   router.get(
     '/orders/:orderId',

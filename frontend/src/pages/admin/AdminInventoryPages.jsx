@@ -736,8 +736,8 @@ export function AdminStockIssuesPage() {
       <Modal open={createOpen} onClose={closeIssueModal} title="Tạo phiếu xuất kho ngoài đơn">
         <form onSubmit={handleCreate} className="space-y-4">
           <Input
-            label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
-            placeholder="Nhập LUC-0119, Nike, Adidas..."
+            label="Tìm nhanh SKU / Sản phẩm"
+            placeholder="Nhập mã SKU hoặc tên sản phẩm..."
             value={skuSearch}
             onChange={(e) => searchSkus(e.target.value)}
           />
@@ -956,7 +956,7 @@ export function AdminStockChecksPage() {
       <Modal open={createOpen} onClose={closeCheckModal} title="Tạo phiếu kiểm kê kho">
         <form onSubmit={handleCreate} className="space-y-4">
           <Input
-            label="Tìm nhanh SKU / Sản phẩm (765 SKU)"
+            label="Tìm nhanh SKU / Sản phẩm"
             placeholder="Nhập mã SKU hoặc tên sản phẩm..."
             value={skuSearch}
             onChange={(e) => searchSkus(e.target.value)}

@@ -544,3 +544,10 @@ Căn cứ báo cáo kiểm toán độc lập tại commit `349bc64`, dự án t
 
 - Hoàn tất khắc phục toàn bộ phát hiện kiểm toán độc lập (`43/45 FIXED & VERIFIED`, `2/45 ACCEPTED LIMITATION` là `M-04` và `L-02`), ban hành migrations `013_audit_remediation.sql` và `014_audit_final_hardening.sql` trên local & Supabase production (`0` security lints).
 - Thiết lập vĩnh viễn lớp bảo vệ secret Git (`.gitignore`, `.gitleaks.toml`, `.githooks/`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`), sao lưu và lưu trữ riêng các tệp điều phối nội bộ ngoài repository, chốt tag phát hành **`v1.0.0`** và chuyển dự án sang **Feature Freeze**.
+
+
+---
+
+## Phụ lục v1.1.0 — Kế hoạch Clean Rebuild & Mở rộng Trọng tâm CSDL (`T01–T13`, `2026-12-13`)
+- **Nền bắt buộc**: Khởi động lại từ `commit 3f64baf` (`v1.0.1`) trên nhánh `feature/v1.1.0-clean-rebuild`; lưu trữ nhánh cũ tại `C:/ProjectGit/LUCID-PRE-REBUILD-BACKUP`.
+- **Chuỗi 13 Task (`T01–T13`)**: Baseline (`T01`) → Schema Reconciliation (`T02`) → Backup/Restore & Reset Rehearsal (`T03`) → Membership 4 hạng (`T04`, `020`) → Strict Cart SKU Limit (`T05`, `021`) → Order Value Limit (`T06`, `022`) → Max 5 PENDING Orders (`T07`, `023`) → Cloudflare R2 & Outbox Cleanup (`T08`, `024`) → Pilot 50 SP & CC BY 4.0 Rights (`T09`) → ETL & Staging Dataset `6,968` dòng (`T10`, `025`) → SQL Reporting, Indexing & Security Hardening (`T11`, `026`) → Full Audit, Remediation, Cross-Browser UAT, Independent Re-Audit & Docs Sync (`T12`) → Production Cutover & Tag `v1.1.0` (`T13` — chờ xác nhận riêng của chủ dự án).

@@ -306,3 +306,14 @@ Khôi phục luồng COD và lịch sử đơn của `69d752f`. Bổ sung nút x
 - **Kết quả kiểm thử hồi quy cục bộ sau chỉnh sửa cuối (`cc95904`)**:
   - `npm run lint` (`0` lỗi/cảnh báo) · `npm run build` (`2,838` modules, `1.18s`) · `npm run security:scan` (`202` tệp + `gitleaks`, `0` secrets).
   - Backend Vitest trên `lucid_test` dựng sạch (`14/14` migrations): **`15` suites, `112 / 112` PASS** (`52.87s`) · Frontend Vitest: **`5` suites, `22 / 22` PASS** (`328ms`).
+
+
+---
+
+## Nhật ký Tiến độ `v1.1.0` (`2026-12-13` — Independent System Audit, Remediation & Staging Acceptance)
+- **Hoàn tất `T01–T12`** trên nhánh `feature/v1.1.0-clean-rebuild` (khởi tạo sạch từ `3f64baf`):
+  - Kiểm toán độc lập toàn bộ kiến trúc PostgreSQL, backend, frontend, dataset T10 (`649` SP / `695` ảnh WebP / `6,968` dòng nghiệp vụ), Cloudflare R2 (`695/695` khớp tuyệt đối), bảo mật và hiệu năng.
+  - Ban hành migration **`026_v110_reporting_security_hardening.sql`** đóng triệt để `BUG-H01` (2 view báo cáo mới + đồng bộ `vw_customer_statistics`), `BUG-H02` (thu hồi 100% quyền `anon`/`authenticated` & thu hẹp trigger nội bộ), `BUG-M02` (chặn `UPDATE` vượt hạn mức & `NULL`), `V110-24` (2 index `Index Only Scan`).
+  - Khắc phục toàn bộ lỗi phát hiện ở lượt kiểm toán chính (`3` High, `10` Medium, `3` Low) và lượt **Independent Re-Audit** độc lập (`3` Medium, `5` Low + lỗi làm tròn `.75` trong tổng hợp báo cáo `reports.service.js`).
+  - Xác minh toàn bộ bộ kiểm thử sau lượt sửa cuối: `npm run lint` (`0` lỗi), `vite build` (`974 ms`), OpenAPI `1.1.0` (`106` paths), `22/22` Frontend Vitest, **`152/152` Backend Vitest**, **`18/18` bất biến PostgreSQL (`0` vi phạm)** trên cả `lucid_test_t10_stage` và `lucid_restore_t10_provenance`, diễn tập `rehearseReset.js` đạt 100%, Playwright E2E + 6-Actor UAT + Cross-browser và `npm run security:scan` (`0` secrets).
+- **Trạng thái chờ `T13`**: Mọi tác vụ phá hủy/cutover production (reset Supabase, xóa `2,000` ảnh R2 cũ, deploy Vercel, tạo tag `v1.1.0`) được giữ nguyên an toàn chờ xác nhận chính thức từ chủ dự án.

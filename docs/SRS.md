@@ -378,3 +378,38 @@ LUCID  /  ĐẶC TẢ HỆ THỐNG  /  11
 Các yêu cầu đã xác nhận: phạm vi thời trang, một kho, COD, phí ship, giữ hàng ngay, giá vốn bình quân, hủy trước đóng gói, đổi trả 7 ngày, 5 vai trò, React/Tailwind, triển khai online. Các đề xuất cần rà soát: 36 bảng và thuộc tính, kiến trúc, ưu tiên khuyến mãi, điều kiện freeship, phân bổ giảm giá, hoàn phí ship, thu hồi quà khi trả hàng, quy trình đơn thay thế và giao thất bại, cách ghi nhận báo cáo, hosting và lộ trình.
 
 Bản này là tài liệu mô tả/đặc tả thiết kế, không phải mã nguồn hay ERD vật lý hoàn chỉnh. Khi chuyển sang thực hiện, cần chốt các chính sách còn mở, xây dựng DDL và test trên PostgreSQL trước khi tích hợp API.
+
+
+---
+
+## Phụ lục v1.1.0 — Mở rộng Trọng tâm Cơ sở dữ liệu (`Database-Centric Expansion`, `2026-12-13`)
+
+> Bản mở rộng `v1.1.0` được tái xây dựng sạch từ nền `v1.0.1` (`commit 3f64baf`), giữ nguyên 100% các quy tắc cốt lõi của `SRS v1.0` và bổ sung 6 nhóm yêu cầu nghiệp vụ & CSDL mới:
+
+### A. Hệ thống 4 Hạng Khách hàng (`Membership System` — Migration `020`)
+
+| Hạng (`code`) | Tên hiển thị (`name`) | Chi tiêu tích lũy tối thiểu (`minimum_spend`) | Giới hạn giỏ (`cart_sku_limit`) | Giá trị tối đa mỗi đơn (`order_value_limit`) | Đơn `PENDING` tối đa (`pending_order_limit`) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `MEMBER` | Thành viên | `0 ₫` | `30 SKU` | `30.000.000 ₫` | `5` |
+| `SILVER` | Bạc | `10.000.000 ₫` | `40 SKU` | `40.000.000 ₫` | `5` |
+| `GOLD` | Vàng | `30.000.000 ₫` | `50 SKU` | `50.000.000 ₫` | `5` |
+| `DIAMOND` | Kim cương | `70.000.000 ₫` | `60 SKU` | `70.000.000 ₫` | `5` |
+
+- **BR-54 (Chi tiêu hợp lệ COD ròng)**: Chỉ cộng giá trị hàng hóa thuần (`GREATEST(0, (subtotal - discount_amount) - exchange_credit_amount)`) của đơn hàng `status = 'COMPLETED'` có thanh toán `method = 'COD'`, `collected_at IS NOT NULL`, `status IN ('COLLECTED','PARTIALLY_REFUNDED','REFUNDED')`, sau đó trừ tổng `refunds.merchandise_amount` (`status = 'COMPLETED'`), chặn dưới `0.00`. Không tính phí giao hàng, đơn hủy, đơn chưa thu COD hoặc doanh thu trùng từ đổi hàng. Tính tập trung qua `fn_membership_spending(user_id)`.
+- **BR-55 (Thăng hạng / Giảm hạng tự động & Bất biến chính sách)**: PostgreSQL tự động đồng bộ `customer_memberships` và ghi audit `membership_history` qua trigger `trg_membership_from_orders`, `trg_membership_from_payments`, `trg_membership_from_refunds`, và `fn_update_membership_policy` khi Admin chỉnh ngưỡng. Chính sách được quản lý tập trung tại `membership_tiers` (ngưỡng tăng dần nghiêm ngặt `tier_id 1 < 2 < 3 < 4`, bậc 1 cố định `minimum_spend = 0`).
+
+### B. Giới hạn Giỏ hàng Nghiêm ngặt (`Strict Cart SKU Limit` — Migration `021`)
+- **BR-56**: Đếm số biến thể SKU phân biệt (`COUNT(DISTINCT variant_id)`) trong giỏ `ACTIVE`. Khi số SKU đạt hoặc vượt trần của hạng (`>= cart_sku_limit`), PostgreSQL (`trg_cart_items_sku_limit`, `trg_carts_reactivate_sku_limit`) và Backend chặn **mọi** thao tác thêm SKU mới, thêm cùng SKU hoặc tăng `quantity` (kể cả concurrent requests và đa tab); vẫn cho phép giảm số lượng, xóa SKU, xóa giỏ. Nếu khách bị giảm hạng khiến giỏ vượt trần, hệ thống **không tự xóa hàng** mà yêu cầu khách tự điều chỉnh trước khi checkout. Quà tặng tự động `BUY_X_GET_Y` không làm vỡ giới hạn giỏ.
+
+### C. Hạn mức Giá trị Đơn hàng (`Order Value Limit` — Migrations `022`, `026`)
+- **BR-57**: Kiểm tra tổng số tiền COD cuối cùng khách phải trả sau toàn bộ khuyến mãi/voucher/tín dụng đổi hàng và bao gồm phí vận chuyển (`orders.total_amount`) ở cả `POST /checkout/preview`, `POST /orders`, đơn thay thế đổi hàng và tầng DB trigger `trg_order_value_limit` (`BEFORE INSERT OR UPDATE OF user_id, total_amount, status`). Cho phép `<= limit`, từ chối `> limit` (`409 ORDER_VALUE_LIMIT_EXCEEDED`) và rollback toàn bộ tác động tồn kho/quota.
+
+### D. Giới hạn Tối đa 5 Đơn Chờ Xác Nhận (`Max 5 PENDING Orders` — Migration `023`)
+- **BR-58**: Mỗi khách hàng tối đa `5` đơn `status = 'PENDING'` (gồm cả đơn thay thế đổi hàng). Cưỡng chế bằng khóa mức dòng khách hàng (`SELECT ... FROM users WHERE user_id = $1 FOR UPDATE`) + partial index `idx_orders_user_pending` + trigger `trg_order_pending_limit`. Idempotency replay trên đơn đã tạo không tính thêm slot; đơn bị từ chối rollback sạch tồn kho, quota, voucher và lịch sử.
+
+### E. Lưu trữ Ảnh Cloudflare R2 & Bộ dữ liệu Thực tế CC BY 4.0 (`Migrations 024–025`)
+- **BR-59**: Thay thế Vercel Blob bằng **Cloudflare R2** (`lucid01`, AWS SDK v3 S3-compatible). Mọi ghi/thay/xóa ảnh dùng outbox `storage_cleanup_jobs` tách hoàn toàn network I/O ra khỏi PostgreSQL transaction và dọn object mồ côi khi lỗi DB hoặc thay ảnh.
+- **BR-60**: Dataset mới đạt tối thiểu `5.000` bản ghi nghiệp vụ (thực tế staging `6.968` bản ghi, `649` sản phẩm thật, `695` ảnh WebP, phân bổ đều 9 danh mục: 8 danh mục × 73 SP, Quần short × 65 SP), truy vết đầy đủ trên `catalog_sources`, `product_provenance`, `image_provenance` theo giấy phép **CC BY 4.0** (Zenodo/Wargön v3 & Amazon Berkeley Objects), gắn nhãn tường minh `Giá mô phỏng` (`catalog_price_basis = 'SIMULATED_VND'`).
+
+### F. Báo cáo Mở rộng, Tối ưu Truy vấn & Bảo mật API Roles (`Migration 026`)
+- **BR-61**: Bổ sung 2 view `security_invoker = true` (`vw_membership_tier_summary`, `vw_pending_orders_summary`), đồng bộ `vw_customer_statistics` với `fn_membership_spending` (thêm `tier_code`, `tier_name`, `pending_order_count`), bổ sung 2 chỉ mục `idx_orders_completed_customer` & covering index `idx_product_images_product_primary_order (... INCLUDE (image_url))` đạt `Index Only Scan`, và thu hồi toàn bộ quyền trên `public` khỏi `anon`/`authenticated`.

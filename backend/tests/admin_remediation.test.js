@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
@@ -7,12 +7,18 @@ import { runSeed } from '../src/db/seed.js';
 import { testOwnerClient } from './support/testDb.js';
 
 const app=createApp(); const tokens={};const stamp=Date.now();let historicalVariant;let usedPromotionId;
+const fixturePromotions = [];
 const call=(role,method,path,body)=>request(app)[method]('/api/v1'+path).set('Authorization',`Bearer ${tokens[role]}`).send(body);
 beforeAll(async()=>{
   await runMigrations({target:'test'});await runSeed({target:'test'});
-  for(const role of ['admin','warehouse','orders','promo','customer1']){
+  for(const role of ['admin','warehouse','orders','promo']){
     const r=await request(app).post('/api/v1/auth/login').send({email:`${role}@lucid.local`,password:process.env.SEED_DEMO_PASSWORD});expect(r.status).toBe(200);tokens[role]=r.body.accessToken;
   }
+  const shopper = await request(app).post('/api/v1/auth/register').send({
+    email: `history-audit-${stamp}@lucid.test`, fullName: 'History Audit', password: process.env.SEED_DEMO_PASSWORD,
+  });
+  expect(shopper.status, JSON.stringify(shopper.body)).toBe(201);
+  tokens.customer1 = shopper.body.accessToken;
   // Self-contained historical fixture: do not depend on earlier suite runs.
   const refs=(await pool.query('SELECT category_id,brand_id FROM products ORDER BY product_id LIMIT 1')).rows[0];
   const color=(await pool.query('SELECT color_id FROM colors ORDER BY color_id LIMIT 1')).rows[0].color_id;
@@ -23,10 +29,14 @@ beforeAll(async()=>{
   const receipt=await call('warehouse','post','/admin/stock-receipts',{supplierId:supplier,items:[{variantId:historicalVariant,quantity:10,unitCost:'100000'}]});expect(receipt.status).toBe(201);
   expect((await call('warehouse','post',`/admin/stock-receipts/${receipt.body.receiptId}/post`)).status).toBe(200);
   const promotion=await call('promo','post','/admin/promotions',{name:'Historical voucher',type:'VOUCHER',discountType:'PERCENT',discountValue:'10',voucherCode:`HIST${stamp}`,startAt:new Date(Date.now()-86400000).toISOString(),endAt:new Date(Date.now()+86400000).toISOString()});expect(promotion.status).toBe(201);usedPromotionId=promotion.body.promotionId;
+  fixturePromotions.push(usedPromotionId);
   const address=await call('customer1','post','/addresses',{recipientName:'History Audit',phone:'0901234567',province:'Hà Nội',district:'Thanh Xuân',ward:'Khương Đình',streetAddress:'123 Audit'});expect(address.status).toBe(201);
   const cart=await call('customer1','get','/cart');for(const item of cart.body.items || [])await call('customer1','delete',`/cart/items/${item.cartItemId}`);
   expect((await call('customer1','post','/cart/items',{variantId:historicalVariant,quantity:1})).status).toBe(200);
-  const order=await request(app).post('/api/v1/orders').set('Authorization',`Bearer ${tokens.customer1}`).set('Idempotency-Key',`history-${stamp}`).send({addressId:address.body.addressId,voucherCode:`HIST${stamp}`});expect(order.status).toBe(201);
+  const order=await request(app).post('/api/v1/orders').set('Authorization',`Bearer ${tokens.customer1}`).set('Idempotency-Key',`history-${stamp}`).send({addressId:address.body.addressId,voucherCode:`HIST${stamp}`});expect(order.status, JSON.stringify(order.body)).toBe(201);
+});
+afterAll(async () => {
+  await pool.query("UPDATE promotions SET status = 'ENDED' WHERE status = 'ACTIVE' AND promotion_id = ANY($1::bigint[])", [fixturePromotions]);
 });
 describe('T34 Admin CRUD and historical safety',()=>{
   it.each([
@@ -76,6 +86,7 @@ describe('T34 Admin CRUD and historical safety',()=>{
     const input={name:`Audit ${type} ${stamp}`,type,discountType:type==='BUY_X_GET_Y'?'GIFT':type==='FREE_SHIPPING'?'FREE_SHIP':'PERCENT',discountValue:type==='BUY_X_GET_Y'?'0':'15',startAt:new Date(Date.now()-86400000).toISOString(),endAt:new Date(Date.now()+86400000).toISOString(),products:['PERCENTAGE','FLASH_SALE'].includes(type)?[{variantId:variants[0],quantityLimit:10}]:[],gifts:type==='BUY_X_GET_Y'?[{buyVariantId:variants[0],giftVariantId:variants[1],buyQty:2,giftQty:1}]:[],...(type==='VOUCHER'?{voucherCode:`AUD${stamp}`}:{})};
     const created=await call('promo','post','/admin/promotions',input);expect(created.status).toBe(201);
     const id=created.body.promotionId;
+    fixturePromotions.push(id);
     const patch={name:`Edited ${type} ${stamp}`,discountValue:type==='BUY_X_GET_Y'?'0':'20',usageLimit:50,perUserLimit:2,priority:5,...(['PERCENTAGE','FLASH_SALE'].includes(type)?{products:[{variantId:variants[1],quantityLimit:20}]}:{}),...(type==='BUY_X_GET_Y'?{gifts:[{buyVariantId:variants[1],giftVariantId:variants[0],buyQty:3,giftQty:2,maxGiftPerOrder:4}]}:{})};
     const updated=await call('promo','patch',`/admin/promotions/${id}`,patch);expect(updated.status).toBe(200);expect(updated.body.name).toBe(patch.name);
     const detail=await call('promo','get',`/admin/promotions/${id}`);expect(detail.body.usageLimit).toBe(50);
@@ -104,6 +115,7 @@ describe('T34 Admin CRUD and historical safety',()=>{
     });
     expect(created.status).toBe(201);
     const id = created.body.promotionId;
+    fixturePromotions.push(id);
     const switched = await call('promo', 'patch', `/admin/promotions/${id}`, { type: 'FLASH_SALE' });
     expect(switched.status).toBe(200);
     expect(switched.body.type).toBe('FLASH_SALE');
@@ -127,6 +139,7 @@ describe('T34 Admin CRUD and historical safety',()=>{
     });
     expect(draft.status).toBe(201);
     const promoId = draft.body.promotionId;
+    fixturePromotions.push(promoId);
     const activated = await call('promo', 'patch', `/admin/promotions/${promoId}`, { status: 'ACTIVE' });
     expect(activated.status).toBe(200);
     expect(activated.body.status).toBe('ACTIVE');
@@ -155,6 +168,7 @@ describe('T34 Admin CRUD and historical safety',()=>{
       endAt,
     });
     expect(promo.status).toBe(201);
+    fixturePromotions.push(promo.body.promotionId);
     const clearedPromo = await call('promo', 'patch', `/admin/promotions/${promo.body.promotionId}`, { description: null });
     expect(clearedPromo.status).toBe(200);
     expect(clearedPromo.body.description).toBeNull();

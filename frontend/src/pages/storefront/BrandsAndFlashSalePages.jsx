@@ -129,7 +129,7 @@ export function FlashSalePage() {
         </p>
         <h1 className="mt-2 font-serif text-4xl font-semibold text-canvas">Flash Sale LUCID</h1>
         <p className="mt-2 max-w-2xl text-sm text-neutral-300">
-          Giá ưu đãi đặc biệt áp dụng tự động khi thanh toán. Suất ưu đãi cập nhật theo thời gian thực khi có đơn hàng mới.
+          Giá ưu đãi đặc biệt theo từng sản phẩm, tách biệt khỏi Voucher — bạn vẫn có thể nhập thêm mã Voucher khi thanh toán để nhận ưu đãi cộng dồn.
         </p>
       </div>
 
@@ -159,7 +159,7 @@ export function FlashSalePage() {
 
               return (
                 <Link
-                  key={`${item.promotionId}-${item.productId || item.variantId}`}
+                  key={`${item.flashSaleId || item.promotionId || 'fs'}-${item.productId || item.variantId}`}
                   to={`/products/${item.slug || item.productSlug || item.product_slug}`}
                   className="group flex flex-col border border-border bg-canvas transition-colors hover:border-ink"
                 >
@@ -199,6 +199,7 @@ export function FlashSalePage() {
                       <div className="flex items-baseline gap-2 tabular-nums">
                         <span className="text-base font-semibold text-ink">{formatVnd(disc)}</span>
                         <span className="text-xs text-muted line-through">{formatVnd(orig)}</span>
+                        {item.priceBasis === 'SIMULATED_VND' && <span className="text-xs text-muted-strong">Giá mô phỏng</span>}
                       </div>
 
                       {limit != null && (
@@ -211,6 +212,9 @@ export function FlashSalePage() {
                           </p>
                         </div>
                       )}
+                      <p className="text-[11px] font-medium text-emerald-800">
+                        + Dùng kèm mã Voucher khi thanh toán
+                      </p>
                     </div>
                   </div>
                 </Link>

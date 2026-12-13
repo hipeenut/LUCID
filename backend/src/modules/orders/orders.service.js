@@ -135,7 +135,8 @@ export async function createOrder(
 
         // 1. Kiểm tra & snapshot địa chỉ giao hàng của chính khách hàng
         const addrRes = await client.query(
-          `SELECT recipient_name, phone, province, district, ward, street_address
+          `SELECT recipient_name, phone, province, district, ward, street_address,
+                  public.fn_assert_pending_order_capacity($2)
            FROM addresses
            WHERE address_id = $1 AND user_id = $2`,
           [addressId, userId]
@@ -196,6 +197,7 @@ export async function createOrder(
         }
 
         // 4. Tính lại toàn bộ giá & ưu đãi ở server dưới khóa tồn kho mới nhất
+        await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR NO KEY UPDATE', [userId]);
         const pricing = await calculateCartPricing(client, { userId, voucherCode });
 
         if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
@@ -228,7 +230,40 @@ export async function createOrder(
         }
 
         // 5. Canonical Lock Order (matching sp_cancel_order):
-        //    inventory (already locked ASC) -> promotions (ASC) -> promotion_products (ASC) -> vouchers (ASC)
+        //    inventory (already locked ASC) -> flash_sales (ASC) -> promotions (ASC) -> promotion_products (ASC) -> vouchers (ASC)
+        const nowIso = new Date().toISOString();
+        const nowTs = new Date(nowIso).getTime();
+
+        const appliedFlashSales = pricing._meta.appliedFlashSaleQty || new Map();
+        const sortedFlashSaleIds = [...appliedFlashSales.keys()].sort(compareBigIntAsc);
+        for (const fsId of sortedFlashSaleIds) {
+          const needQty = appliedFlashSales.get(fsId);
+          const fsRes = await client.query(
+            `SELECT flash_sale_id, status, start_at, end_at, quantity_limit, quantity_used
+             FROM flash_sales
+             WHERE flash_sale_id = $1
+             FOR UPDATE`,
+            [fsId]
+          );
+          if (fsRes.rowCount === 0) {
+            throw AppError.conflict('FLASH_SALE_QUOTA_EXCEEDED', 'Chương trình Flash Sale không còn tồn tại.');
+          }
+          const fsRow = fsRes.rows[0];
+          if (
+            fsRow.status !== 'ACTIVE' ||
+            nowTs < new Date(fsRow.start_at).getTime() ||
+            nowTs > new Date(fsRow.end_at).getTime()
+          ) {
+            throw AppError.conflict('FLASH_SALE_QUOTA_EXCEEDED', 'Chương trình Flash Sale đã hết hiệu lực.');
+          }
+          if (fsRow.quantity_used + needQty > fsRow.quantity_limit) {
+            throw AppError.conflict(
+              'FLASH_SALE_QUOTA_EXCEEDED',
+              'Sản phẩm vừa hết suất Flash Sale. Vui lòng kiểm tra lại giá trước khi đặt.'
+            );
+          }
+        }
+
         const promoUsageEntries = new Map(); // promotionId -> { promotionId, voucherId, discountAmount }
         for (const [promoId, disc] of pricing._meta.directPromotionTotals.entries()) {
           promoUsageEntries.set(promoId, {
@@ -255,7 +290,6 @@ export async function createOrder(
         }
 
         const sortedPromoIds = [...promoUsageEntries.keys()].sort(compareBigIntAsc);
-        const nowIso = new Date().toISOString();
 
         for (const promoId of sortedPromoIds) {
           const pRes = await client.query(
@@ -269,7 +303,6 @@ export async function createOrder(
             throw AppError.conflict('PROMOTION_UNAVAILABLE', 'Chương trình khuyến mãi không còn tồn tại.');
           }
           const pr = pRes.rows[0];
-          const nowTs = new Date(nowIso).getTime();
           if (
             pr.status !== 'ACTIVE' ||
             nowTs < new Date(pr.start_at).getTime() ||
@@ -378,8 +411,8 @@ export async function createOrder(
                order_id, variant_id, product_name_snapshot, sku_snapshot,
                color_name_snapshot, size_code_snapshot, quantity, unit_price, unit_cost,
                direct_discount_amount, voucher_discount_amount, line_total,
-               is_gift, gift_reference_price, source_promotion_id
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, FALSE, 0.00, $12)`,
+               is_gift, gift_reference_price, source_promotion_id, flash_sale_id
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, FALSE, 0.00, $12, $13)`,
             [
               newOrderId,
               it.variantId,
@@ -393,6 +426,7 @@ export async function createOrder(
               it.voucherDiscountAmount,
               it.lineTotal,
               it.appliedPromotionId,
+              it.appliedFlashSaleId || null,
             ]
           );
         }
@@ -440,6 +474,16 @@ export async function createOrder(
           }
         }
 
+        for (const fsId of sortedFlashSaleIds) {
+          const needQty = appliedFlashSales.get(fsId);
+          await client.query(
+            `UPDATE flash_sales
+             SET quantity_used = quantity_used + $1
+             WHERE flash_sale_id = $2`,
+            [needQty, fsId]
+          );
+        }
+
         for (const fi of flashItems) {
           await client.query(
             `UPDATE promotion_products
@@ -481,6 +525,14 @@ export async function createOrder(
     }
     throw err;
   }
+}
+
+export async function getPendingOrderCapacity(userId) {
+  const { rows: [capacity] } = await pool.query(
+    `SELECT pending_order_count AS "pendingOrderCount", pending_order_limit AS "pendingOrderLimit"
+     FROM public.fn_pending_order_capacity($1)`, [userId]
+  );
+  return capacity;
 }
 
 export async function listCustomerOrders(userId, { status, page, limit, offset }) {

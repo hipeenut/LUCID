@@ -21,3 +21,17 @@ Các hạng mục sau đây **không nằm trong phạm vi phiên bản hiện t
 1. **Thông báo Email giao dịch & Quên mật khẩu**: Tích hợp SMTP / Resend gửi email xác nhận đơn hàng COD, cập nhật trạng thái đổi trả và quy trình đặt lại mật khẩu có token hết hạn ngắn.
 2. **Tích hợp vận chuyển & thanh toán mở rộng**: Mở rộng bảng `payments.method` và adapter giao vận khi nâng cấp sang phiên bản 2.0.
 3. **Rate limiting phân tán**: Di chuyển bộ đếm rate-limit đăng nhập/refresh sang Upstash Redis hoặc Vercel Firewall khi vận hành nhiều instance serverless song song.
+
+
+---
+
+## 4. Cập nhật Giới hạn & Hiện trạng Phiên bản `v1.1.0` (`2026-12-13`)
+- **Mở rộng phạm vi đã hoàn tất trên Staging**: Hệ thống **Hạng thành viên 4 bậc** (`Thành viên` / `Bạc` / `Vàng` / `Kim cương`), **Strict Cart Limit** (`30/40/50/60` SKU), **Order Value Limit** (`30/40/50/70` triệu VND), **Tối đa 5 đơn `PENDING`**, tích hợp **Cloudflare R2** (`lucid01`) và bộ dữ liệu thực tế CC BY 4.0 (`649` SP / `695` ảnh WebP / `6.968` bản ghi nghiệp vụ) đã hoàn thiện và vượt qua kiểm thử đầy đủ trên staging/local (không bổ sung hệ thống điểm thưởng loyalty ngoài yêu cầu).
+- **Trạng thái Cutover Production (Chờ xác nhận riêng của chủ dự án)**:
+  - Supabase production (`lucid-fashion`), Cloudflare R2 prefix cũ `products/` (`2.000` objects đã sao lưu đủ SHA-256) và Vercel production (`https://lucid-fashion-boutique.vercel.app`) hiện **chưa thực hiện thao tác phá hủy/reset hay triển khai `v1.1.0`** nhằm tuyệt đối không làm mất hoặc trống dữ liệu trước khi chủ dự án duyệt kế hoạch cutover.
+- **Public URL Cloudflare R2 (`r2.dev` vs Custom Domain)**:
+  - Tài khoản Cloudflare hiện tại có `0` zone `ACTIVE` (chưa gắn custom domain cho bucket `lucid01`). Staging sử dụng URL công khai `r2.dev` (được phép phục vụ demo học thuật nhưng có giới hạn lưu lượng của Cloudflare; khi vận hành production thực tế khuyến nghị gắn Custom Domain thuộc sở hữu dự án mà không tự phát sinh chi phí).
+- **Dữ liệu mô phỏng được gắn nhãn minh bạch**:
+  - Thông tin sản phẩm & ảnh đến từ hai nguồn CC BY 4.0 (`Zenodo/Wargön v3` và `Amazon Berkeley Objects`) có truy vết đầy đủ; giá bán VND (`catalog_price_basis = 'SIMULATED_VND'`, hiển thị nhãn **Giá mô phỏng**), nhà cung cấp, giá nhập, tồn kho và giao dịch thử nghiệm staging là dữ liệu mô phỏng phục vụ đồ án CSDL. Một số nhãn màu gốc từ ABO giữ nguyên mã màu nguồn (ví dụ `69155#black`, `V038`, `grijs`) để tránh bịa đặt thuộc tính.
+- **GitHub Native Secret Scanning & Push Protection**:
+  - Local Git hooks và GitHub Actions `secret-scan.yml` hoạt động đầy đủ (`0` secrets); cài đặt native Secret Scanning, Push Protection và Branch Protection cho `main` trên GitHub cần chủ sở hữu repo kích hoạt trực tiếp trên giao diện Settings.

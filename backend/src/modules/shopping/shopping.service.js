@@ -5,7 +5,7 @@ import { calculateCartPricing } from './pricing.service.js';
 // ==================== WISHLISTS ====================
 export async function listWishlist(userId) {
   const res = await pool.query(
-    `SELECT w.product_id, w.created_at, p.name, p.slug, p.gender, b.name AS brand_name,
+    `SELECT w.product_id, w.created_at, p.name, p.slug, p.gender, p.catalog_price_basis, b.name AS brand_name,
             (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.status = 'ACTIVE') AS min_price,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url
      FROM wishlists w
@@ -23,6 +23,7 @@ export async function listWishlist(userId) {
     gender: r.gender,
     brandName: r.brand_name,
     minPrice: r.min_price,
+    ...(r.catalog_price_basis && { priceBasis: r.catalog_price_basis }),
     primaryImageUrl: r.primary_image_url,
     createdAt: r.created_at,
   }));
@@ -50,11 +51,18 @@ export async function removeWishlist(userId, productId) {
 }
 
 // ==================== ACTIVE CART ====================
+async function lockActiveCart(client, userId) {
+  const { rows: [cart] } = await client.query(
+    "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE",
+    [userId]
+  );
+  return cart?.cart_id;
+}
+
 async function ensureActiveCartId(client, userId) {
-  const lockActiveCart = "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE";
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const ex = await client.query(lockActiveCart, [userId]);
-    if (ex.rowCount > 0) return ex.rows[0].cart_id;
+    const cartId = await lockActiveCart(client, userId);
+    if (cartId) return cartId;
     const ins = await client.query(
       `INSERT INTO carts (user_id, status) VALUES ($1, 'ACTIVE')
        ON CONFLICT (user_id) WHERE status = 'ACTIVE' DO NOTHING
@@ -68,12 +76,13 @@ async function ensureActiveCartId(client, userId) {
 
 export async function getCart(userId) {
   const res = await pool.query(
-    `SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
+    `WITH lines AS (
+      SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
             pv.sku, pv.selling_price, pv.status AS variant_status,
-            p.product_id, p.name AS product_name, p.slug, p.status AS product_status,
+            p.product_id, p.name AS product_name, p.slug, p.status AS product_status, p.catalog_price_basis,
             cat.status AS category_status, b.status AS brand_status,
             co.name AS color_name, sz.size_code,
-            inv.quantity_available,
+            coalesce(inv.quantity_available, 0) AS quantity_available,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS image_url
      FROM carts c
      JOIN cart_items ci ON ci.cart_id = c.cart_id
@@ -83,13 +92,36 @@ export async function getCart(userId) {
      JOIN brands b ON b.brand_id = p.brand_id
      JOIN colors co ON co.color_id = pv.color_id
      JOIN sizes sz ON sz.size_id = pv.size_id
-     JOIN inventory inv ON inv.variant_id = pv.variant_id
+     LEFT JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE c.user_id = $1 AND c.status = 'ACTIVE'
-     ORDER BY ci.cart_item_id ASC`,
+    )
+    SELECT policy.sku_limit, policy.order_value_limit, lines.*
+    FROM (
+      SELECT public.fn_cart_sku_limit($1) AS sku_limit,
+             (
+               SELECT coalesce(tier.order_value_limit, member.order_value_limit)
+               FROM membership_tiers member
+               LEFT JOIN customer_memberships cm ON cm.user_id = $1
+               LEFT JOIN membership_tiers tier ON tier.tier_id = cm.tier_id
+               WHERE member.code = 'MEMBER'
+             ) AS order_value_limit
+    ) policy
+    LEFT JOIN lines ON true
+    ORDER BY lines.cart_item_id ASC`,
     [userId]
   );
+  const items = res.rows.filter((r) => r.cart_item_id !== null);
+  const skuLimit = res.rows[0].sku_limit;
+  const orderValueLimit = res.rows[0].order_value_limit;
+  const totalItems = items.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
   return {
-    items: res.rows.map((r) => ({
+    skuCount: items.length,
+    totalItems,
+    skuLimit,
+    itemLimit: skuLimit,
+    remainingCapacity: skuLimit != null ? Math.max(0, skuLimit - totalItems) : null,
+    orderValueLimit,
+    items: items.map((r) => ({
       cartItemId: r.cart_item_id,
       variantId: r.variant_id,
       productId: r.product_id,
@@ -99,6 +131,7 @@ export async function getCart(userId) {
       colorName: r.color_name,
       sizeCode: r.size_code,
       sellingPrice: r.selling_price,
+      ...(r.catalog_price_basis && { priceBasis: r.catalog_price_basis }),
       quantity: r.quantity,
       availableQuantity: r.quantity_available,
       imageUrl: r.image_url,
@@ -136,10 +169,35 @@ export async function addCartItem(userId, { variantId, quantity }) {
     }
 
     const cartId = await ensureActiveCartId(client, userId);
+    const limitRes = await client.query(
+      `SELECT public.fn_cart_sku_limit($1) AS sku_limit,
+              COUNT(*)::int AS sku_count,
+              COALESCE(SUM(quantity), 0)::int AS total_qty
+       FROM cart_items
+       WHERE cart_id = $2`,
+      [userId, cartId]
+    );
+    const { sku_limit: skuLimit, sku_count: skuCount, total_qty: totalQty } = limitRes.rows[0];
     const existing = await client.query(
       'SELECT cart_item_id, quantity FROM cart_items WHERE cart_id = $1 AND variant_id = $2 FOR UPDATE',
       [cartId, variantId]
     );
+    const newSkuCount = existing.rowCount > 0 ? skuCount : skuCount + 1;
+    const newTotalQty = totalQty + quantity;
+    if (
+      skuLimit == null ||
+      skuCount >= skuLimit ||
+      totalQty >= skuLimit ||
+      newSkuCount > skuLimit ||
+      newTotalQty > skuLimit
+    ) {
+      throw AppError.conflict(
+        'CART_SKU_LIMIT_REACHED',
+        `Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trước khi thêm.`,
+        { totalItems: totalQty, skuCount, skuLimit, remainingCapacity: Math.max(0, (skuLimit || 0) - totalQty) }
+      );
+    }
+
     const newQty = (existing.rows[0]?.quantity || 0) + quantity;
     if (newQty > v.quantity_available) {
       throw AppError.conflict(
@@ -166,38 +224,70 @@ export async function addCartItem(userId, { variantId, quantity }) {
 
 export async function updateCartItem(userId, cartItemId, { quantity }) {
   await withTransaction(async (client) => {
+    await lockActiveCart(client, userId);
+    const ownerCheck = await client.query(
+      `SELECT c.user_id, c.status AS cart_status
+       FROM cart_items ci
+       JOIN carts c ON c.cart_id = ci.cart_id
+       WHERE ci.cart_item_id = $1`,
+      [cartItemId]
+    );
+    if (ownerCheck.rowCount === 0 || ownerCheck.rows[0].cart_status !== 'ACTIVE') {
+      throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Dòng giỏ hàng không tồn tại.');
+    }
+    if (ownerCheck.rows[0].user_id !== userId) throw AppError.forbidden();
+
     const ciRes = await client.query(
-      `SELECT ci.cart_item_id, c.user_id, c.status AS cart_status,
+      `SELECT ci.quantity, c.user_id, c.status AS cart_status,
               pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
-              inv.quantity_available
+              coalesce(inv.quantity_available, 0) AS quantity_available
        FROM cart_items ci
        JOIN carts c ON c.cart_id = ci.cart_id
        JOIN product_variants pv ON pv.variant_id = ci.variant_id
        JOIN products p ON p.product_id = pv.product_id
        JOIN categories cat ON cat.category_id = p.category_id
        JOIN brands b ON b.brand_id = p.brand_id
-       JOIN inventory inv ON inv.variant_id = ci.variant_id
-       WHERE ci.cart_item_id = $1 FOR UPDATE OF ci`,
-      [cartItemId]
+       LEFT JOIN inventory inv ON inv.variant_id = ci.variant_id
+       WHERE ci.cart_item_id = $1 AND c.user_id = $2 FOR UPDATE OF ci`,
+      [cartItemId, userId]
     );
     if (ciRes.rowCount === 0 || ciRes.rows[0].cart_status !== 'ACTIVE') {
       throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Dòng giỏ hàng không tồn tại.');
     }
     const row = ciRes.rows[0];
-    if (row.user_id !== userId) throw AppError.forbidden();
-    if (
-      row.v_status !== 'ACTIVE' ||
-      row.p_status !== 'ACTIVE' ||
-      row.c_status !== 'ACTIVE' ||
-      row.b_status !== 'ACTIVE'
-    ) {
-      throw AppError.conflict('PRODUCT_INACTIVE', 'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.');
-    }
-    if (quantity > row.quantity_available) {
-      throw AppError.conflict(
-        'INSUFFICIENT_STOCK',
-        `Chỉ còn ${row.quantity_available} sản phẩm khả dụng.`
+    if (quantity === row.quantity) return;
+    if (quantity > row.quantity) {
+      const limRes = await client.query(
+        `SELECT public.fn_cart_sku_limit($1) AS sku_limit,
+                COUNT(*)::int AS sku_count,
+                COALESCE(SUM(quantity), 0)::int AS total_qty
+         FROM cart_items
+         WHERE cart_id = (SELECT cart_id FROM cart_items WHERE cart_item_id = $2)`,
+        [userId, cartItemId]
       );
+      const { sku_limit: skuLimit, sku_count: skuCount, total_qty: totalQty } = limRes.rows[0];
+      const nextTotalQty = totalQty - row.quantity + quantity;
+      if (skuLimit == null || skuCount >= skuLimit || totalQty >= skuLimit || nextTotalQty > skuLimit) {
+        throw AppError.conflict(
+          'CART_SKU_LIMIT_REACHED',
+          `Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trước khi thêm.`,
+          { totalItems: totalQty, skuCount, skuLimit, remainingCapacity: Math.max(0, (skuLimit || 0) - totalQty) }
+        );
+      }
+      if (
+        row.v_status !== 'ACTIVE' ||
+        row.p_status !== 'ACTIVE' ||
+        row.c_status !== 'ACTIVE' ||
+        row.b_status !== 'ACTIVE'
+      ) {
+        throw AppError.conflict('PRODUCT_INACTIVE', 'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.');
+      }
+      if (quantity > row.quantity_available) {
+        throw AppError.conflict(
+          'INSUFFICIENT_STOCK',
+          `Chỉ còn ${row.quantity_available} sản phẩm khả dụng.`
+        );
+      }
     }
     await client.query('UPDATE cart_items SET quantity = $1 WHERE cart_item_id = $2', [quantity, cartItemId]);
   });
@@ -205,23 +295,18 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
 }
 
 export async function deleteCartItem(userId, cartItemId) {
-  const res = await pool.query(
-    `DELETE FROM cart_items ci USING carts c
-     WHERE ci.cart_id = c.cart_id AND ci.cart_item_id = $1 AND c.user_id = $2 AND c.status = 'ACTIVE'
-     RETURNING ci.cart_item_id`,
-    [cartItemId, userId]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Không tìm thấy sản phẩm trong giỏ.');
+  await withTransaction(async (client) => {
+    const cartId = await lockActiveCart(client, userId);
+    const res = await client.query('DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = $2', [cartId, cartItemId]);
+    if (res.rowCount === 0) throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Không tìm thấy sản phẩm trong giỏ.');
+  });
 }
 
 export async function clearCart(userId) {
   await withTransaction(async (client) => {
-    const { rows: [cart] } = await client.query(
-      "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE",
-      [userId]
-    );
-    if (cart) {
-      await client.query('DELETE FROM cart_items WHERE cart_id = $1', [cart.cart_id]);
+    const cartId = await lockActiveCart(client, userId);
+    if (cartId) {
+      await client.query('DELETE FROM cart_items WHERE cart_id = $1', [cartId]);
     }
   });
 }

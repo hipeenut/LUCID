@@ -118,3 +118,21 @@ flowchart LR
 | `lucid_owner` | Chỉ dùng khi chạy migration (`T04`) & quản trị DBA | ✅ (chủ sở hữu schema `public` / các bảng LUCID) | ✅ Toàn quyền sở hữu | ✅ Toàn quyền tạo/sửa |
 | `lucid_app` | Tài khoản kết nối chính của Backend Express (`pg.Pool`) | ❌ (`REVOKE CREATE ON SCHEMA public`) | `SELECT`, `INSERT`, `UPDATE` trên bảng nghiệp vụ; `DELETE` chỉ cấp có giới hạn trên bảng nháp/tạm (`cart_items`, `wishlists`, `addresses`, `user_saved_vouchers`, `product_images`, dòng chứng từ `DRAFT` kèm trigger chặn sửa/xóa sau khi chốt), **thu hồi `DELETE` trên toàn bộ bảng lịch sử/kế toán** (`orders`, `order_items`, `payments`, `stock_movements`, `order_status_history`, `return_status_history`, `refunds`, `promotion_usages`, `returns`, `return_items`) và **thu hồi `UPDATE` trên `refunds`/`stock_movements`/bảng lịch sử** | `SELECT` trên 10 Views (`security_invoker = true`); `EXECUTE` trên 9 Functions nghiệp vụ & 9 Procedures |
 | `lucid_report_reader` | Tài khoản chỉ đọc phục vụ báo cáo / kiểm tra an toàn | ❌ | Chỉ `SELECT` các bảng báo cáo & cột không nhạy cảm của `users` (`user_id, full_name, email, status`) — **tuyệt đối từ chối `password_hash`, `token_version`, `phone` và mọi quyền ghi/xóa** | Chỉ **`SELECT` trên 10 Views báo cáo** (`REVOKE INSERT, UPDATE, DELETE, TRUNCATE`; **thu hồi `EXECUTE` trên toàn bộ Functions/Procedures**) |
+
+
+---
+
+## Phụ lục v1.1.0 — Ma trận Phân quyền cho Thành viên, Giới hạn Giỏ/Đơn & Báo cáo Mới (`2026-12-13`)
+
+| Endpoint / Màn hình mới (`v1.1.0`) | Guest | Customer | Warehouse Staff | Order Staff | Promotion Staff | Admin |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `GET /api/v1/membership/me` & `/membership/me/history` (`/account/membership`) | `401` | **Own only** | `403` | `403` | `403` | `403` |
+| `GET /api/v1/orders/pending-capacity` | `401` | **Own only** | `403` | `403` | `403` | `403` |
+| `GET /api/v1/admin/membership/tiers` & `PATCH .../tiers/:code` (`/admin/membership`) | `401` | `403` | `403` | `403` | `403` | **RW** |
+| `GET /api/v1/admin/membership/customers` & `.../:userId/history` | `401` | `403` | `403` | `403` | `403` | **R** |
+| `GET /api/v1/admin/reports/membership` (Tab *Hạng thành viên*) | `401` | `403` | `403` | `403` | `403` | **R** |
+| `GET /api/v1/admin/reports/pending-orders` (Tab *Đơn chờ xác nhận*) | `401` | `403` | `403` | **R** | `403` | **R** |
+| `GET /api/v1/admin/reports/customers?tier=...` | `401` | `403` | `403` | `403` | `403` | **R** |
+| `PATCH /api/v1/admin/images/:imageId` (`writeRateLimiter` + R2 cleanup) | `401` | `403` | `403` | `403` | `403` | **RW** |
+| PostgreSQL `anon` / `authenticated` trên `public.*` (Migration `026`) | **0 grants** | **0 grants** | **0 grants** | **0 grants** | **0 grants** | **0 grants** |
+| PostgreSQL `lucid_report_reader` trên 12 views (`security_invoker`) | — | — | — | — | — | **Read-only 12 views** (`users.password_hash` bị chặn) |

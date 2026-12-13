@@ -419,3 +419,15 @@ flowchart LR
 - **Actor**: `PROMOTION_STAFF`, `ADMIN`.
 - **Màn hình liên quan**: `AD-13`, `AD-14`, `AD-17` (tab Khuyến mãi).
 - **Luồng chính**: Truy vấn `vw_promotion_performance` hiển thị lượt dùng hợp lệ, tổng số tiền giảm, số đơn liên quan và doanh thu liên quan (chỉ báo cáo số liệu mô tả, **không suy diễn nhân quả** theo SRS §5.3). Không thấy giá vốn hay lợi nhuận gộp.
+
+
+---
+
+## Phụ lục v1.1.0 — Use Cases Mở rộng (`UC-43..UC-48`, `2026-12-13`)
+
+- **UC-43 (Customer — Xem hạng thành viên & tiến độ thăng hạng)**: Khách đăng nhập xem hạng hiện tại (`MEMBER`/`SILVER`/`GOLD`/`DIAMOND`), chi tiêu COD ròng (`fn_membership_spending`), hạn mức `30/40/50/60` SKU, `30/40/50/70M` VND, `5` đơn `PENDING`, thanh tiến độ và lịch sử thay đổi hạng (`membership_history`).
+- **UC-44 (Admin — Quản lý chính sách hạng & tra cứu khách theo hạng)**: Admin xem/sửa `minimum_spend`, `cart_sku_limit`, `order_value_limit` qua `fn_update_membership_policy` (tự động đồng bộ lại hạng toàn bộ khách bị ảnh hưởng), lọc/tìm kiếm khách theo hạng và xem lịch sử hạng.
+- **UC-45 (Customer — Kiểm soát Strict Cart SKU Limit)**: Khi giỏ đạt trần `cart_sku_limit`, mọi thao tác thêm SKU mới, thêm cùng SKU hoặc tăng số lượng bị chặn ở cả UI, Backend và PostgreSQL trigger (`409 CART_SKU_LIMIT_REACHED`); giảm số lượng/xóa SKU luôn được phép; nếu giảm hạng khiến giỏ vượt trần, giữ nguyên giỏ và yêu cầu khách điều chỉnh trước khi đặt hàng.
+- **UC-46 (Customer & Order Staff — Kiểm soát Hạn mức Giá trị Đơn hàng)**: Kiểm tra `orders.total_amount <= order_value_limit` tại checkout preview, tạo đơn và đơn thay thế đổi hàng (sau tín dụng đổi hàng + phí ship), cưỡng chế cả `INSERT` và `UPDATE` qua `trg_order_value_limit` (`409 ORDER_VALUE_LIMIT_EXCEEDED`).
+- **UC-47 (Customer & Order Staff — Kiểm soát Tối đa 5 Đơn `PENDING`)**: Hiển thị bộ đếm `X/5` trên checkout & danh sách đơn; chặn đơn thứ 6 (kể cả concurrent checkout hay đơn thay thế đổi hàng) bằng `users FOR UPDATE` + `idx_orders_user_pending` + `trg_order_pending_limit`, đảm bảo rollback 100% tồn kho/quota/voucher khi bị từ chối và replay idempotent an toàn.
+- **UC-48 (Admin & Order Staff — Báo cáo Hạng thành viên & Hàng đợi `PENDING`)**: Theo dõi `vw_membership_tier_summary`, `vw_pending_orders_summary` và `vw_customer_statistics` (lọc `?tier=`) trên Dashboard & Trung tâm Báo cáo 9 tab.

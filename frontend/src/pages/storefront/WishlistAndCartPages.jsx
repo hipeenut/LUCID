@@ -4,6 +4,7 @@ import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { CartLimitNotice } from '../../components/shopping/CartLimitNotice.jsx';
 import { Button, ButtonLink, ConfirmDialog, EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
@@ -84,6 +85,7 @@ export function WishlistPage() {
                       {item.name}
                     </Link>
                     <p className="mt-1 text-sm font-medium tabular-nums">{formatVnd(item.minPrice)}</p>
+                    {item.priceBasis === 'SIMULATED_VND' && <p className="text-xs text-muted-strong">Giá mô phỏng</p>}
                   </div>
                   <div className="mt-4 flex gap-2">
                     <ButtonLink to={`/products/${item.slug}`} size="sm" className="flex-1">
@@ -109,7 +111,7 @@ export function WishlistPage() {
 }
 
 export function CartPage() {
-  const { cart, loadingCart, cartError, refreshCart } = useCart();
+  const { cart, cartCount, atSkuLimit, overSkuLimit, loadingCart, cartError, refreshCart, applyCartData } = useCart();
   const toast = useToast();
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [clearOpen, setClearOpen] = useState(false);
@@ -131,14 +133,18 @@ export function CartPage() {
   const items = cart?.items || [];
   const hasStockIssue = items.some((it) => !it.isActive || it.quantity > it.availableQuantity);
   const estimatedSubtotal = items.reduce((sum, it) => sum + Number(it.sellingPrice) * Number(it.quantity), 0);
+  const overOrderValueHint =
+    cart?.orderValueLimit != null && estimatedSubtotal > Number(cart.orderValueLimit);
 
   const updateQty = async (cartItemId, newQty) => {
     if (newQty < 1) return;
     setItemBusy(cartItemId, true);
     try {
-      await api.patch(`/cart/items/${cartItemId}`, { quantity: newQty });
-      await refreshCart();
+      const updated = await api.patch(`/cart/items/${cartItemId}`, { quantity: newQty });
+      if (updated?.items) applyCartData(updated);
+      else await refreshCart();
     } catch (err) {
+      if (err.code === 'CART_SKU_LIMIT_REACHED') await refreshCart();
       toast.error(err.message);
     } finally {
       setItemBusy(cartItemId, false);
@@ -178,6 +184,11 @@ export function CartPage() {
         <div>
           <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Shopping Bag</p>
           <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Giỏ hàng của bạn</h1>
+          {cart.skuLimit != null && (
+            <p className="mt-2 text-sm text-muted-strong tabular-nums">
+              {cartCount}/{cart.skuLimit} sản phẩm ({cart.skuCount ?? items.length} SKU)
+            </p>
+          )}
         </div>
         {items.length > 0 && (
           <Button variant="secondary" disabled={busyIds.size > 0 || clearing} onClick={() => setClearOpen(true)}>
@@ -186,6 +197,17 @@ export function CartPage() {
           </Button>
         )}
       </div>
+      {atSkuLimit && (
+        <div className="mt-4">
+          <CartLimitNotice exceeded={overSkuLimit} limit={cart.skuLimit} />
+        </div>
+      )}
+      {overOrderValueHint && (
+        <div className="mt-3 border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          Tạm tính ({formatVnd(estimatedSubtotal)}) đang vượt hạn mức đơn tối đa của hạng thành viên (
+          {formatVnd(cart.orderValueLimit)}). Vui lòng giảm bớt sản phẩm hoặc áp dụng Flash Sale / Voucher khi thanh toán.
+        </div>
+      )}
 
       <div className="mt-8">
         {loadingCart && items.length === 0 ? (
@@ -233,6 +255,9 @@ export function CartPage() {
                         </div>
                         <p className="text-sm font-semibold text-ink tabular-nums">
                           {formatVnd(Number(it.sellingPrice) * it.quantity)}
+                          {it.priceBasis === 'SIMULATED_VND' && (
+                            <span className="block text-right text-xs font-normal text-muted-strong">Giá mô phỏng</span>
+                          )}
                         </p>
                       </div>
 
@@ -249,11 +274,7 @@ export function CartPage() {
                         <div className="flex items-center border border-border">
                           <button
                             type="button"
-                            disabled={
-                              busyIds.has(it.cartItemId) ||
-                              it.quantity <= 1 ||
-                              (it.quantity > it.availableQuantity && it.availableQuantity <= 0)
-                            }
+                            disabled={busyIds.has(it.cartItemId) || it.quantity <= 1}
                             onClick={() => {
                               const nextQty =
                                 it.quantity > it.availableQuantity && it.availableQuantity > 0
@@ -271,7 +292,7 @@ export function CartPage() {
                           </span>
                           <button
                             type="button"
-                            disabled={busyIds.has(it.cartItemId) || it.quantity >= it.availableQuantity}
+                            disabled={atSkuLimit || busyIds.has(it.cartItemId) || it.quantity >= it.availableQuantity || !it.isActive}
                             onClick={() => updateQty(it.cartItemId, it.quantity + 1)}
                             aria-label="Tăng số lượng"
                             className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
@@ -313,7 +334,7 @@ export function CartPage() {
                   Ưu đãi trực tiếp, quà tặng kèm và mã giảm giá sẽ được tự động áp dụng ở bước thanh toán.
                 </p>
 
-                {hasStockIssue ? (
+                {hasStockIssue || overSkuLimit ? (
                   <Button size="lg" className="mt-6 w-full" disabled>
                     Tiến hành thanh toán COD
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />

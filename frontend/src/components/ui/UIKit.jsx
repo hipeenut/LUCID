@@ -574,6 +574,9 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
         </Link>
         <p className="pt-1 text-sm font-medium text-ink tabular-nums">
           {minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} — ${formatVnd(maxP)}`}
+          {product.priceBasis === 'SIMULATED_VND' && (
+            <span className="ml-2 text-xs font-normal text-muted-strong">Giá mô phỏng</span>
+          )}
         </p>
       </div>
     </article>

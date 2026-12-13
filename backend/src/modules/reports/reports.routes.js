@@ -11,8 +11,21 @@ const optionalDateQuery = z
   .optional()
   .transform((v) => (v ? v : null));
 
+const optionalTierQuery = z
+  .union([z.enum(['MEMBER', 'SILVER', 'GOLD', 'DIAMOND']), z.literal('')])
+  .optional()
+  .transform((v) => (v ? v : null));
+
 const dateRangeQuerySchema = z
   .object({ from: optionalDateQuery, to: optionalDateQuery })
+  .passthrough()
+  .refine((q) => !dateRangeError(q.from, q.to), {
+    message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
+    path: ['from'],
+  });
+
+const customerReportQuerySchema = z
+  .object({ from: optionalDateQuery, to: optionalDateQuery, tier: optionalTierQuery })
   .passthrough()
   .refine((q) => !dateRangeError(q.from, q.to), {
     message: 'Khoảng ngày không hợp lệ: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
@@ -122,15 +135,40 @@ export function createReportsRouter() {
     }
   );
 
-  router.get('/admin/reports/customers', authenticate, requireRoles('ADMIN'), validateDateRange, async (req, res) => {
-    res.status(200).json(
-      await reportsService.getCustomersReport({
-        ...parsePagination(req.query),
-        from: req.validatedQuery.from,
-        to: req.validatedQuery.to,
-      })
-    );
-  });
+  router.get(
+    '/admin/reports/customers',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({ query: customerReportQuerySchema }),
+    async (req, res) => {
+      res.status(200).json(
+        await reportsService.getCustomersReport({
+          ...parsePagination(req.query),
+          from: req.validatedQuery.from,
+          to: req.validatedQuery.to,
+          tier: req.validatedQuery.tier,
+        })
+      );
+    }
+  );
+
+  router.get(
+    '/admin/reports/membership',
+    authenticate,
+    requireRoles('ADMIN'),
+    async (_req, res) => {
+      res.status(200).json(await reportsService.getMembershipReport());
+    }
+  );
+
+  router.get(
+    '/admin/reports/pending-orders',
+    authenticate,
+    requireRoles('ADMIN', 'ORDER_STAFF'),
+    async (_req, res) => {
+      res.status(200).json(await reportsService.getPendingOrdersReport());
+    }
+  );
 
   router.get(
     '/admin/reports/promotions',

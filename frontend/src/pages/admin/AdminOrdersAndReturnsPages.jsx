@@ -15,7 +15,7 @@ import {
   Select,
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
-import { formatDateTime, formatVnd, getStatusMeta } from '../../utils/format.js';
+import { formatDateTime, formatVnd, formatVndExact, getStatusMeta } from '../../utils/format.js';
 
 const RETURN_CONDITION_LABELS = {
   GOOD: 'Đạt chuẩn (Nhập kho)',
@@ -575,6 +575,7 @@ export function AdminReturnsPage() {
   const [isStoreFault, setIsStoreFault] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [resolveOpen, setResolveOpen] = useState(false);
+  const [pendingExchangeError, setPendingExchangeError] = useState(null);
   const [inspectDrafts, setInspectDrafts] = useState({});
 
   const load = useCallback(async () => {
@@ -599,6 +600,7 @@ export function AdminReturnsPage() {
     try {
       const data = await api.get(`/admin/returns/${returnId}`);
       setDetail(data);
+      setPendingExchangeError(null);
       setIsStoreFault(Boolean(data.is_store_fault));
       const drafts = {};
       for (const it of data.items || []) {
@@ -624,10 +626,24 @@ export function AdminReturnsPage() {
       setDetail(updated);
       setRejectOpen(false);
       setResolveOpen(false);
+      setPendingExchangeError(null);
       toast.success(successMsg);
       await load();
       return true;
     } catch (err) {
+      if (err.code === 'PENDING_ORDER_LIMIT_EXCEEDED') {
+        setResolveOpen(false);
+        setPendingExchangeError(err.message);
+        return false;
+      }
+      if (err.code === 'ORDER_VALUE_LIMIT_EXCEEDED') {
+        setResolveOpen(false);
+        const detailNote = err.details?.totalAmount && err.details?.orderValueLimit
+          ? ` (COD cần thu: ${formatVndExact(err.details.totalAmount)} / Hạn mức hạng: ${formatVndExact(err.details.orderValueLimit)})`
+          : '';
+        setPendingExchangeError(`${err.message}${detailNote}`);
+        return false;
+      }
       toast.error(err.message);
       return false;
     } finally {
@@ -781,6 +797,9 @@ export function AdminReturnsPage() {
               </div>
             </div>
 
+            {pendingExchangeError && (
+              <p role="alert" className="border border-amber-300 bg-amber-50 p-3 text-amber-900">{pendingExchangeError}</p>
+            )}
             <p className="text-xs text-muted-strong">
               <strong>Lý do khách gửi:</strong> {detail.reason}
             </p>

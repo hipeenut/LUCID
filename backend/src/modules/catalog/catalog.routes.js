@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as catalogService from './catalog.service.js';
@@ -50,7 +50,7 @@ export function createCatalogRouter() {
         search: z.string().max(120).optional(),
         category: z.string().max(140).optional(),
         brand: z.string().max(140).optional(),
-        gender: z.enum(['MEN', 'WOMEN', 'UNISEX', '']).optional(),
+        gender: z.enum(['MEN', 'WOMEN', 'UNISEX', 'UNKNOWN', '']).optional(),
         colorId: optionalPositiveBigInt,
         sizeId: optionalPositiveBigInt,
         minPrice: optionalPriceQuery,
@@ -80,6 +80,11 @@ export function createCatalogRouter() {
     }
   );
 
+  router.get('/products/recommended', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    res.status(200).json(await catalogService.listPublicRecommendedProducts());
+  });
+
   router.get('/products/:slug', async (req, res) => {
     const product = await catalogService.getPublicProductBySlug(req.params.slug);
     setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
@@ -89,6 +94,11 @@ export function createCatalogRouter() {
   router.get('/flash-sales', async (_req, res) => {
     setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
     res.status(200).json({ data: await catalogService.listActiveFlashSales() });
+  });
+
+  router.get('/banners', async (_req, res) => {
+    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    res.status(200).json(await catalogService.listPublicHeroBanners());
   });
 
   router.get('/colors', async (_req, res) => {
@@ -255,7 +265,7 @@ export function createCatalogRouter() {
         name: z.string().trim().min(2).max(200),
         slug: z.string().trim().min(2).max(220),
         description: z.string().nullable().optional(),
-        gender: z.enum(['MEN', 'WOMEN', 'UNISEX']).default('UNISEX'),
+        gender: z.enum(['MEN', 'WOMEN', 'UNISEX', 'UNKNOWN']).default('UNISEX'),
         status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
       }),
     }),
@@ -289,7 +299,7 @@ export function createCatalogRouter() {
         name: z.string().trim().min(2).max(200).optional(),
         slug: z.string().trim().min(2).max(220).optional(),
         description: z.string().nullable().optional(),
-        gender: z.enum(['MEN', 'WOMEN', 'UNISEX']).optional(),
+        gender: z.enum(['MEN', 'WOMEN', 'UNISEX', 'UNKNOWN']).optional(),
         status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
       }),
     }),
@@ -339,6 +349,7 @@ export function createCatalogRouter() {
     '/admin/products/:productId/images',
     authenticate,
     requireRoles('ADMIN'),
+    writeRateLimiter,
     upload.single('file'),
     validate({
       params: z.object({ productId: bigIntIdSchema }),
@@ -387,6 +398,198 @@ export function createCatalogRouter() {
     params: z.object({productId:bigIntIdSchema}),
     body: z.object({imageIds:z.array(bigIntIdSchema).min(1).max(100),primaryImageId:bigIntIdSchema}).strict(),
   }), async(req,res)=>{res.status(200).json(await catalogService.updateProductImages(req.validatedParams.productId,req.validatedBody));});
+
+  router.patch(
+    '/admin/images/:imageId',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    upload.single('file'),
+    validate({ params: z.object({ imageId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(await catalogService.replaceProductImage(req.validatedParams.imageId, req.file));
+    }
+  );
+
+  router.get(
+    '/admin/recommended-products',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    async (_req, res) => {
+      res.status(200).json(await catalogService.listAdminRecommendedProducts());
+    }
+  );
+
+  router.put(
+    '/admin/recommended-products',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    validate({
+      body: z
+        .object({
+          productIds: z.array(bigIntIdSchema).max(15, 'Chỉ được chọn tối đa 15 sản phẩm gợi ý.'),
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await catalogService.saveAdminRecommendedProducts(req.validatedBody.productIds, req.user.userId)
+      );
+    }
+  );
+
+  // ==================== ADMIN HERO BANNERS (MAX 10 LANDSCAPE) ====================
+  router.get('/admin/banners', authenticate, requireRoles('ADMIN'), async (_req, res) => {
+    res.status(200).json(await catalogService.listAdminHeroBanners());
+  });
+
+  router.post(
+    '/admin/banners',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    upload.single('file'),
+    validate({
+      body: z.object({
+        title: z.string().trim().max(180).nullable().optional().transform((v) => (v ? v : null)),
+        subtitle: z.string().trim().max(300).nullable().optional().transform((v) => (v ? v : null)),
+        linkUrl: z.string().trim().max(255).nullable().optional().transform((v) => (v ? v : null)),
+        sortOrder: z
+          .union([
+            z.number().int().min(1).max(10),
+            z.string().regex(/^\d+$/).transform((v) => Number.parseInt(v, 10)).refine((v) => v >= 1 && v <= 10),
+            z.literal(''),
+          ])
+          .optional()
+          .transform((v) => (typeof v === 'number' ? v : null)),
+        isActive: z
+          .union([z.boolean(), z.enum(['true', 'false', ''])])
+          .optional()
+          .transform((v) => (v === undefined || v === '' ? true : v === true || v === 'true')),
+      }),
+    }),
+    async (req, res) => {
+      const created = await catalogService.uploadAdminHeroBanner(req.file, req.validatedBody, req.user.userId);
+      res.status(201).json(created);
+    }
+  );
+
+  router.patch(
+    '/admin/banners/:bannerId',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      params: z.object({ bannerId: bigIntIdSchema }),
+      body: z
+        .object({
+          title: z.string().trim().max(180).nullable().optional(),
+          subtitle: z.string().trim().max(300).nullable().optional(),
+          linkUrl: z.string().trim().max(255).nullable().optional(),
+          sortOrder: z.number().int().min(1).max(10).optional(),
+          isActive: z.boolean().optional(),
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await catalogService.updateAdminHeroBanner(req.validatedParams.bannerId, req.validatedBody)
+      );
+    }
+  );
+
+  router.delete(
+    '/admin/banners/:bannerId',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({ params: z.object({ bannerId: bigIntIdSchema }) }),
+    async (req, res) => {
+      await catalogService.deleteAdminHeroBanner(req.validatedParams.bannerId);
+      res.status(204).send();
+    }
+  );
+
+  // ==================== ADMIN / PROMOTION_STAFF DEDICATED FLASH SALES ====================
+  router.get(
+    '/admin/flash-sales',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF', 'ORDER_STAFF'),
+    validate({
+      query: z.object({
+        status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'ENDED', '']).optional(),
+        search: z.string().max(120).optional(),
+        page: z.string().optional(),
+        limit: z.string().optional(),
+      }),
+    }),
+    async (req, res) => {
+      const pg = parsePagination(req.query);
+      const q = req.validatedQuery;
+      res.status(200).json(
+        await catalogService.listAdminFlashSales({
+          status: q.status || undefined,
+          search: q.search || undefined,
+          ...pg,
+        })
+      );
+    }
+  );
+
+  router.post(
+    '/admin/flash-sales',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    validate({
+      body: z
+        .object({
+          productId: bigIntIdSchema,
+          title: z.string().trim().min(2).max(180).optional(),
+          discountPercent: z.coerce.number().gt(0).lte(95),
+          quantityLimit: z.coerce.number().int().min(1).max(2147483647),
+          startAt: z.string().datetime(),
+          endAt: z.string().datetime(),
+          status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'ENDED']).optional(),
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.status(201).json(await catalogService.createAdminFlashSale(req.user.userId, req.validatedBody));
+    }
+  );
+
+  router.patch(
+    '/admin/flash-sales/:flashSaleId',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    validate({
+      params: z.object({ flashSaleId: bigIntIdSchema }),
+      body: z
+        .object({
+          title: z.string().trim().min(2).max(180).optional(),
+          discountPercent: z.coerce.number().gt(0).lte(95).optional(),
+          quantityLimit: z.coerce.number().int().min(1).max(2147483647).optional(),
+          startAt: z.string().datetime().optional(),
+          endAt: z.string().datetime().optional(),
+          status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'ENDED']).optional(),
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await catalogService.updateAdminFlashSale(req.validatedParams.flashSaleId, req.validatedBody)
+      );
+    }
+  );
+
+  router.delete(
+    '/admin/flash-sales/:flashSaleId',
+    authenticate,
+    requireRoles('ADMIN', 'PROMOTION_STAFF'),
+    validate({ params: z.object({ flashSaleId: bigIntIdSchema }) }),
+    async (req, res) => {
+      await catalogService.deleteAdminFlashSale(req.validatedParams.flashSaleId);
+      res.status(204).send();
+    }
+  );
 
   router.delete(
     '/admin/images/:imageId',

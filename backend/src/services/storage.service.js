@@ -191,7 +191,7 @@ export async function readUploadedImage(key) {
   }
 }
 
-export async function saveProductImage(file) {
+export async function prepareProductImage(file, { optimize = false } = {}) {
   if (!file || !file.buffer) {
     throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp hình ảnh.');
   }
@@ -222,13 +222,109 @@ export async function saveProductImage(file) {
     ) {
       throw new Error('Invalid image dimensions or format');
     }
-    decodedBuffer = await image.rotate().toBuffer();
+    image.rotate();
+    if (optimize) image.resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).withIccProfile('srgb');
+    decodedBuffer = await image.toBuffer();
   } catch {
     throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh bị hỏng hoặc vượt giới hạn 16 triệu pixel / 8192 px mỗi chiều. Chỉ nhận JPEG, PNG, WebP tĩnh.');
   }
   if (decodedBuffer.length > env.storage.maxSizeBytes) {
     throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh sau xử lý vượt giới hạn dung lượng.');
   }
+  return { buffer: decodedBuffer, detected };
+}
+
+export async function prepareHeroBannerImage(file) {
+  if (!file || !file.buffer) {
+    throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp hình ảnh.');
+  }
+  if (file.buffer.length > env.storage.maxSizeBytes) {
+    throw AppError.badRequest('FILE_TOO_LARGE', 'Kích thước ảnh vượt quá giới hạn 5 MB.');
+  }
+  const detected = detectImageType(file.buffer);
+  if (!detected) {
+    throw AppError.badRequest(
+      'INVALID_IMAGE_TYPE',
+      'Chỉ chấp nhận định dạng ảnh hợp lệ JPEG, PNG hoặc WebP.'
+    );
+  }
+
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
+  let decodedBuffer;
+  let finalWidth;
+  let finalHeight;
+  try {
+    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const meta = await image.metadata();
+    if (
+      meta.format !== expectedSharpFormat ||
+      !meta.width ||
+      !meta.height ||
+      meta.width > 8192 ||
+      meta.height > 8192 ||
+      (meta.pages || 1) > 1
+    ) {
+      throw new Error('Invalid image dimensions or format');
+    }
+    const { data, info } = await image
+      .rotate()
+      .resize({ width: 2400, height: 1600, fit: 'inside', withoutEnlargement: true })
+      .withIccProfile('srgb')
+      .toBuffer({ resolveWithObject: true });
+    decodedBuffer = data;
+    finalWidth = info.width;
+    finalHeight = info.height;
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh bìa bị hỏng hoặc vượt giới hạn kích thước cho phép.');
+  }
+
+  if (!(finalWidth > finalHeight)) {
+    throw AppError.badRequest(
+      'HERO_BANNER_LANDSCAPE_REQUIRED',
+      `Ảnh bìa trang chủ phải có định dạng ngang (chiều rộng lớn hơn chiều cao). Ảnh tải lên có kích thước ${finalWidth}×${finalHeight}px.`
+    );
+  }
+  if (decodedBuffer.length > env.storage.maxSizeBytes) {
+    throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh bìa sau xử lý vượt giới hạn dung lượng.');
+  }
+  return { buffer: decodedBuffer, detected, width: finalWidth, height: finalHeight };
+}
+
+export async function saveHeroBannerImage(file) {
+  const { buffer: decodedBuffer, detected, width, height } = await prepareHeroBannerImage(file);
+
+  if (env.storage.driver === 'cloudinary') {
+    const uploaded = await uploadToCloudinary(decodedBuffer, detected);
+    return { ...uploaded, width, height };
+  }
+  if (env.storage.driver === 'vercel-blob') {
+    const uploaded = await uploadToVercelBlob(decodedBuffer, detected);
+    return { ...uploaded, width, height };
+  }
+  if (env.storage.driver === 'supabase') {
+    const uploaded = await uploadToSupabaseStorage(decodedBuffer, detected);
+    return { ...uploaded, width, height };
+  }
+  if (env.storage.driver === 'netlify-blobs') {
+    const uploaded = await uploadToNetlifyBlobs(decodedBuffer, detected);
+    return { ...uploaded, width, height };
+  }
+
+  await fs.mkdir(env.storage.uploadDir, { recursive: true });
+  const filename = `${crypto.randomUUID()}${detected.ext}`;
+  const fullPath = path.join(env.storage.uploadDir, filename);
+  await fs.writeFile(fullPath, decodedBuffer);
+  return {
+    url: `/uploads/${filename}`,
+    mime: detected.mime,
+    width,
+    height,
+  };
+}
+
+export async function saveProductImage(file) {
+  const { buffer: decodedBuffer, detected } = await prepareProductImage(file);
 
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(decodedBuffer, detected);

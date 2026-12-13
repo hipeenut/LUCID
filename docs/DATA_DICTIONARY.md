@@ -551,3 +551,86 @@
 | `user_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → users(user_id) ON DELETE CASCADE` |
 | `voucher_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → vouchers(voucher_id) ON DELETE CASCADE`, index `idx_user_saved_vouchers_voucher_id` |
 | `saved_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm khách lưu voucher vào ví để chọn trong combobox thanh toán |
+
+
+---
+
+## Nhóm 5 — Thành viên, Dọn dẹp R2 & Truy vết Nguồn Catalog `v1.1.0` (7 bảng: `#40`–`#46`)
+
+> **Cập nhật 2026-12-13 (`Migrations 020–026`)**: Tổng schema mở rộng lên **46 bảng** (`571` cột, `313` cột `NOT NULL`, `316` constraints, `130` indexes). Ngoài 7 bảng mới dưới đây, bảng `#07 products` bổ sung `catalog_price_basis VARCHAR(20) CHECK (catalog_price_basis IN ('SIMULATED_VND','VERIFIED_VND'))` và mở rộng `gender CHECK (gender IN ('MEN','WOMEN','UNISEX','UNKNOWN'))` (`025`).
+
+### `#40` `membership_tiers` *(Migration `020`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `tier_id` | `SMALLINT` | `NOT NULL` | — | `PK`, `CHECK (tier_id BETWEEN 1 AND 4)` |
+| `code` | `VARCHAR(20)` | `NOT NULL` | — | `UNIQUE` (`MEMBER`, `SILVER`, `GOLD`, `DIAMOND`) |
+| `name` | `VARCHAR(50)` | `NOT NULL` | — | Tên hiển thị (`Thành viên`, `Bạc`, `Vàng`, `Kim cương`) |
+| `minimum_spend` | `NUMERIC(15,2)` | `NOT NULL` | — | `UNIQUE DEFERRABLE`, `CHECK (>= 0)`, `tier_id = 1` bắt buộc `0` |
+| `cart_sku_limit` | `INTEGER` | `NOT NULL` | — | `CHECK (> 0)` (`30 / 40 / 50 / 60`) |
+| `order_value_limit` | `NUMERIC(15,2)` | `NOT NULL` | — | `CHECK (> 0)` (`30M / 40M / 50M / 70M`) |
+| `pending_order_limit` | `INTEGER` | `NOT NULL` | `5` | `CHECK (pending_order_limit = 5)` |
+
+### `#41` `customer_memberships` *(Migration `020`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → users(user_id) ON DELETE CASCADE` |
+| `tier_id` | `SMALLINT` | `NOT NULL` | `1` | `FK → membership_tiers(tier_id)` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm đồng bộ hạng gần nhất |
+
+### `#42` `membership_history` *(Migration `020`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `history_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE CASCADE` |
+| `old_tier_id` | `SMALLINT` | `NULL` | — | `FK → membership_tiers(tier_id)` (`NULL` lúc khởi tạo) |
+| `new_tier_id` | `SMALLINT` | `NOT NULL` | — | `FK → membership_tiers(tier_id)` |
+| `spending` | `NUMERIC(15,2)` | `NOT NULL` | — | Snapshot chi tiêu COD ròng tại thời điểm chuyển hạng |
+| `reason` | `VARCHAR(100)` | `NOT NULL` | — | Lý do (`INITIAL`, `ORDER_COMPLETED`, `REFUND_COMPLETED`, `POLICY_UPDATED`, ...) |
+| `actor_id` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm ghi lịch sử |
+
+### `#43` `storage_cleanup_jobs` *(Migration `024`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `cleanup_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `image_url` | `TEXT` | `NOT NULL` | — | `UNIQUE` — URL đối tượng R2 thuộc phạm vi dọn dẹp bù trừ |
+| `attempts` | `INTEGER` | `NOT NULL` | `0` | `CHECK (attempts >= 0)` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm xếp hàng đợi |
+| `last_attempt_at` | `TIMESTAMPTZ` | `NULL` | — | Thời điểm thử xóa gần nhất |
+| `next_attempt_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW() + '1h'` | Mốc thử lại kế tiếp (partial index `idx_storage_cleanup_pending`) |
+| `completed_at` | `TIMESTAMPTZ` | `NULL` | — | Khác `NULL` khi đã xóa hoặc xác nhận đang được `product_images` tham chiếu |
+
+### `#44` `catalog_sources` *(Migration `025`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `source_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `website_url` | `TEXT` | `NOT NULL` | — | `UNIQUE`, `CHECK (website_url ~ '^https://')` |
+| `terms_url` | `TEXT` | `NOT NULL` | — | `CHECK (terms_url ~ '^https://')` — URL giấy phép (CC BY 4.0) |
+| `rights_status` | `VARCHAR(20)` | `NOT NULL` | `'NEEDS_REVIEW'` | `CHECK (IN ('VERIFIED','NEEDS_REVIEW','REJECTED'))` |
+| `rights_evidence` | `TEXT` | `NULL` | — | Bắt buộc khác rỗng khi `rights_status = 'VERIFIED'` |
+| `checked_at` | `TIMESTAMPTZ` | `NULL` | — | Bắt buộc khác `NULL` khi `rights_status = 'VERIFIED'` |
+
+### `#45` `product_provenance` *(Migration `025`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → products(product_id) ON DELETE CASCADE` |
+| `source_id` | `BIGINT` | `NOT NULL` | — | `FK → catalog_sources(source_id) ON DELETE RESTRICT` |
+| `source_product_id` | `TEXT` | `NOT NULL` | — | `UNIQUE (source_id, source_product_id)` |
+| `source_product_url` | `TEXT` | `NOT NULL` | — | `UNIQUE`, `CHECK (~ '^https://')` |
+| `model` | `TEXT` | `NULL` | — | Mã mẫu / kiểu sản phẩm từ nguồn |
+| `collected_at` | `TIMESTAMPTZ` | `NOT NULL` | — | Thời điểm thu thập bản ghi |
+| `reference_price` / `reference_currency` / `reference_price_band` | `NUMERIC(15,2)` / `VARCHAR(3)` / `TEXT` | `NULL` | — | Giá hoặc dải giá tham khảo gốc từ nguồn |
+| `verification_status` / `verification_evidence` | `VARCHAR(20)` / `TEXT` | `NOT NULL` / `NULL` | `'NEEDS_REVIEW'` | Chặn đánh dấu `VERIFIED` nếu thiếu bằng chứng kiểm định |
+| `source_record` / `source_attributes` / `attribution` | `TEXT` / `JSONB` / `TEXT` | `NULL` | — | Hồ sơ nguồn, thuộc tính JSONB gốc (`jsonb_typeof = 'object'`) và chuỗi ghi công CC BY 4.0 |
+
+### `#46` `image_provenance` *(Migration `025`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `image_id` | `BIGINT` | `NOT NULL` | — | `PK`, `FK → product_images(image_id) ON DELETE CASCADE` |
+| `original_image_url` / `source_product_url` | `TEXT` | `NOT NULL` | — | `CHECK (~ '^https://')` |
+| `r2_object_key` | `TEXT` | `NOT NULL` | — | `UNIQUE`, `CHECK` khóa chuẩn định dạng key `products/...` hoặc `staging/...` |
+| `sha256` / `processed_sha256` | `CHAR(64)` | `NOT NULL` / `NULL` | — | Băm SHA-256 ảnh gốc và ảnh WebP sau xử lý (`^[a-f0-9]{64}$`) |
+| `perceptual_hash` | `VARCHAR(64)` | `NULL` | — | Perceptual hash phát hiện gần trùng |
+| `mime_type` / `width` / `height` | `VARCHAR(20)` / `INTEGER` | `NOT NULL` | — | Chỉ `image/jpeg`, `image/png`, `image/webp`; `<= 8192px`, tổng `<= 16MP` |
+| `verification_status` / `rights_status` | `VARCHAR(20)` | `NOT NULL` | `'NEEDS_REVIEW'` | Bắt buộc có `verification_evidence` & `rights_evidence` khi `VERIFIED` |
+| `source_image_locator` / `attribution` / `transformations` / `uploaded_at` | `TEXT` / `TIMESTAMPTZ` | `NULL` / `NOT NULL` | — | Vị trí tệp trong archive gốc, ghi công CC BY 4.0, mô tả chuyển đổi WebP và thời điểm tải lên R2 |

@@ -43,3 +43,46 @@
 1. Kết quả trên đo trên `127.0.0.1` với PostgreSQL cục bộ; trên môi trường cloud (Vercel `sin1` ↔ Supabase `ap-southeast-1`), mỗi truy vấn mạng phát sinh thêm khoảng `20–40 ms` RTT và có thể gặp cold-start ở request đầu tiên sau thời gian nghỉ.
 2. Trên kiến trúc serverless (`VERCEL=1`), mỗi instance giữ pool tối đa `DB_POOL_MAX = 5` và gọi `attachDatabasePool(pool)` (`@vercel/functions`) để giải phóng kết nối nhàn rỗi trước khi container tạm dừng.
 3. Bộ đếm rate-limiter auth hiện lưu trong bộ nhớ tiến trình Express (xem thêm [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)).
+
+
+---
+
+## 4. Benchmark Hiệu Năng & `EXPLAIN (ANALYZE, BUFFERS)` Phiên bản `v1.1.0` trên Dataset `6.968` Dòng (`2026-12-13`)
+
+- **Môi trường kiểm thử**: PostgreSQL `17.12` cục bộ (`127.0.0.1:55442`), database staging **`lucid_test_t10_stage`** (`6.968` bản ghi nghiệp vụ, `649` sản phẩm, `649` SKU, `695` ảnh WebP R2, `151` thương hiệu, `9` danh mục, `168` đơn hàng, `1.267` stock movements), kết nối qua role hạn quyền **`lucid_app`** (`DB_POOL_MAX = 10`).
+- **Tối ưu bổ sung tại Migration `026`**:
+  1. `idx_orders_completed_customer` (`ON orders (user_id) WHERE status = 'COMPLETED'`): Chuyển truy vấn đếm/tổng hợp đơn hoàn thành sang **`Index Only Scan`** (`0.004–0.021 ms`, `2` shared hit blocks, `0` disk reads).
+  2. `idx_product_images_product_primary_order` (`ON product_images (product_id, is_primary DESC, sort_order ASC, image_id ASC) INCLUDE (image_url)`): Covering index chuyển truy vấn lấy ảnh chính trong `vw_product_catalog` sang **`Index Only Scan`** (`0.005–0.014 ms`, `3` shared hit blocks, `0` disk reads — loại bỏ heap fetch trên bảng `product_images`).
+
+### 4.1. Kế hoạch Thực thi (`EXPLAIN (ANALYZE, BUFFERS)` — Warm Cache trên `6.968` dòng)
+| Truy vấn | Planning (ms) | Execution (ms) | Shared Hits / Reads | Plan chính |
+| --- | :---: | :---: | :---: | --- |
+| Primary image lookup (`INCLUDE (image_url)`) | `0.133` | **`0.028`** | `3 / 0` | `Limit → Index Only Scan` (`idx_product_images_product_primary_order`) |
+| Completed orders by customer | `0.158` | **`0.041`** | `2 / 0` | `Aggregate → Index Only Scan` (`idx_orders_completed_customer`) |
+| Pending orders capacity (`status = 'PENDING'`) | `0.072` | **`0.019`** | `2 / 0` | `Aggregate → Index Only Scan` (`idx_orders_user_pending`) |
+| Exact SKU + inventory lookup | `0.112` | **`0.028`** | `6 / 0` | `Nested Loop → Index Scan` (`product_variants_sku_key` + `inventory_pkey`) |
+| Catalog category + price filter (`LIMIT 20`) | `1.120` | **`2.207`** | — | `Limit → Sort → Hash Join` (`vw_product_catalog`) |
+
+### 4.2. Độ trễ HTTP API (30 mẫu/endpoint + Burst 40 request đồng thời qua `lucid_app`)
+| Endpoint (`100% HTTP 200`, `0%` lỗi) | P50 (ms) | P95 (ms) | Payload (bytes) |
+| --- | :---: | :---: | ---: |
+| `GET /api/v1/health` | `0.67` | `1.64` | `76` |
+| `GET /api/v1/categories` | `1.06` | `1.65` | `802` |
+| `GET /api/v1/products?page=1&limit=20` | `5.31` | `6.28` | `11,071` |
+| `GET /api/v1/products?category=ao-thun&minPrice=150000&maxPrice=1500000` | `8.01` | `9.75` | `10,409` |
+| `GET /api/v1/products?search=shirt&limit=20` *(Vietnamese accent folding)* | `35.04` | `36.73` | `601` |
+| `GET /api/v1/products/:slug` | `3.77` | `20.49` | `1,756` |
+| `GET /api/v1/membership/me` | `3.13` | `3.99` | `264` |
+| `GET /api/v1/cart` | `4.62` | `6.28` | `39` |
+| `GET /api/v1/orders/pending-capacity` | `1.36` | `2.00` | `45` |
+| `GET /api/v1/admin/dashboard` | `16.79` | `24.27` | `13,996` |
+| `GET /api/v1/admin/reports/inventory` | `9.42` | `9.84` | `45,778` |
+| `GET /api/v1/admin/reports/revenue` | `2.34` | `2.90` | `571` |
+| `GET /api/v1/admin/reports/profit` | `5.64` | `7.32` | `375` |
+| `GET /api/v1/admin/reports/customers` | `5.48` | `6.72` | `5,585` |
+| `GET /api/v1/admin/reports/membership` | `5.53` | `6.43` | `6,439` |
+| `GET /api/v1/admin/reports/pending-orders` | `2.33` | `4.40` | `8,695` |
+| **Concurrent Read Burst (40 parallel mixed reqs)** | **`107.82`** | **`185.44`** | **`0 / 40` errors (`0.00%`), wall `196.81 ms`** |
+
+- **Pool & Memory sau tải**: `totalCount = 10`, `idleCount = 10`, `waitingCount = 0` (**0 connection leak**), `heapUsed = 42.23 MB`.
+- **Đánh giá ngưỡng đề xuất cho đồ án**: Mọi truy vấn đơn mục tiêu `< 50 ms` P95 (thực đạt `1.64–36.73 ms`), burst đồng thời `< 500 ms` P95 (thực đạt `185.44 ms`) → **ĐẠT** vượt xa ngưỡng NFR `< 2.000 ms`.

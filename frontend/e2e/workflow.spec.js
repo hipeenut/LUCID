@@ -189,7 +189,7 @@ test('Customer self-cancels PENDING order via UI and releases reserved inventory
   expect(afterInv).toEqual(beforeInv);
 });
 
-test('Admin uploads multiple decoded images, changes primary/order and persists gallery after reload', async ({ page }) => {
+test('Admin uploads multiple decoded images, replaces the main file and persists gallery after reload', async ({ page }) => {
   await login(page, 'admin');
   const stamp = Date.now();
   const categories = await api(page, 'get', '/admin/categories');
@@ -224,9 +224,18 @@ test('Admin uploads multiple decoded images, changes primary/order and persists 
   await page.reload();
   await page.getByLabel('Chọn sản phẩm').selectOption(String(product.productId));
   await expect(page.getByRole('button', { name: 'Ảnh chính', exact: true })).toHaveCount(1);
-  const dbImgs = (await pool.query('SELECT image_id, is_primary, sort_order FROM product_images WHERE product_id=$1 ORDER BY sort_order ASC, image_id ASC', [product.productId])).rows;
+  const readGallery = async () => (await pool.query('SELECT image_id, image_url, is_primary, sort_order FROM product_images WHERE product_id=$1 ORDER BY sort_order ASC, image_id ASC', [product.productId])).rows;
+  const dbImgs = await readGallery();
   expect(dbImgs).toHaveLength(2);
   expect(dbImgs.filter((i) => i.is_primary)).toHaveLength(1);
+  const primaryIndex = dbImgs.findIndex((image) => image.is_primary);
+  const pngC = await sharp({ create: { width: 20, height: 20, channels: 3, background: 'blue' } }).png().toBuffer();
+  await page.getByLabel(`Thay ảnh ${primaryIndex + 1}`, { exact: true }).setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: pngC });
+  await expect(page.getByText('Đã thay ảnh sản phẩm.', { exact: true })).toBeVisible();
+  const updated = await readGallery();
+  const galleryOrder = (images) => images.map(({ image_id, is_primary, sort_order }) => ({ image_id, is_primary, sort_order }));
+  expect(galleryOrder(updated)).toEqual(galleryOrder(dbImgs));
+  expect(updated[primaryIndex].image_url).not.toBe(dbImgs[primaryIndex].image_url);
 });
 
 test('Admin creates and edits promotion via UI and navigates multi-page pagination cleanly', async ({ page }) => {
@@ -340,7 +349,9 @@ test('EXCHANGE full UI workflow creates replacement order and reconciles stock i
     await customer.goto(`/account/returns?orderId=${order.order_id}`);
     const modal = customer.getByRole('dialog', { name: 'Gửi yêu cầu Đổi / Trả hàng' });
     await modal.getByLabel('Hình thức yêu cầu').selectOption('EXCHANGE');
-    await modal.getByRole('checkbox').first().check();
+    const exchangeLine = modal.getByRole('checkbox', { name: product.name });
+    await exchangeLine.check();
+    await expect(exchangeLine).toBeChecked();
     await expect.poll(async () => modal.getByLabel('Đổi sang phiên bản').locator(`option[value="${varB.variantId}"]`).count()).toBe(1);
     await modal.getByLabel('Đổi sang phiên bản').selectOption(String(varB.variantId));
     await modal.getByLabel('Lý do đổi / trả chi tiết').fill('E2E exchange: need next size');

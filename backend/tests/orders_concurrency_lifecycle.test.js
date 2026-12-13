@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
@@ -16,6 +17,16 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
   async function loginAs(email) {
     const res = await request(app).post('/api/v1/auth/login').send({ email, password: demoPassword });
     expect(res.status).toBe(200);
+    return res.body.accessToken;
+  }
+
+  async function registerCustomer(label) {
+    const res = await request(app).post('/api/v1/auth/register').send({
+      email: `order-lifecycle-${randomUUID()}@lucid.test`,
+      fullName: `Khách kiểm thử ${label}`,
+      password: demoPassword,
+    });
+    expect(res.status).toBe(201);
     return res.body.accessToken;
   }
 
@@ -92,11 +103,14 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     tokens.warehouse = await loginAs('warehouse@lucid.local');
     tokens.order = await loginAs('orders@lucid.local');
     tokens.promo = await loginAs('promo@lucid.local');
-    tokens.cust1 = await loginAs('customer1@lucid.local');
-    tokens.cust2 = await loginAs('customer2@lucid.local');
-
     supplierId = (await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')).rows[0]
       .supplier_id;
+  });
+
+  beforeEach(async () => {
+    // Keep pending orders and membership progress from other scenarios out of this test.
+    tokens.cust1 = await registerCustomer('C1');
+    tokens.cust2 = await registerCustomer('C2');
     addrCust1 = await ensureAddress(tokens.cust1, 'C1');
     addrCust2 = await ensureAddress(tokens.cust2, 'C2');
   });
@@ -265,7 +279,7 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', idemKey)
       .send({ addressId: addrCust1, voucherCode: code });
-    expect(first.status).toBe(201);
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
 
     // Gửi lặp cùng Idempotency-Key trả lại đúng đơn cũ, KHÔNG giữ kho lần 2
     const replay = await request(app)

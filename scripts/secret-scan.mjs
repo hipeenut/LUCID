@@ -40,7 +40,7 @@ const CONTENT_SECRET_RULES = [
   { id: 'cloudinary-url', regex: /\bcloudinary:\/\/[0-9]+:[A-Za-z0-9_-]{10,}@[A-Za-z0-9_-]+/i },
   { id: 'postgres-uri-secret', regex: /\bpostgres(?:ql)?:\/\/[^/\s:@]+:[^/\s@]{4,}@[^\s"'`]+/i },
   { id: 'lucid-session-jwt-cookie', regex: /\b(?:lucid_access_token|lucid_refresh_token)=eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
-  { id: 'hardcoded-env-secret', regex: /\b(?:JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|SUPABASE_SERVICE_ROLE_KEY|BLOB_READ_WRITE_TOKEN|CLOUDINARY_API_SECRET|DB_PASSWORD|TEST_DB_PASSWORD|DB_APP_PASSWORD|DB_OWNER_PASSWORD|DB_REPORT_PASSWORD|POSTGRES_PASSWORD|SEED_DEMO_PASSWORD)\s*[:=]\s*["']?(?!change_me|replace_with|<|\$\{|process\.env)[^\s"'`#]{8,}["']?/i },
+  { id: 'hardcoded-env-secret', regex: /\b(?:JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|SUPABASE_SERVICE_ROLE_KEY|BLOB_READ_WRITE_TOKEN|CLOUDINARY_API_SECRET|R2_SECRET_ACCESS_KEY|R2_SESSION_TOKEN|DB_PASSWORD|TEST_DB_PASSWORD|DB_APP_PASSWORD|DB_OWNER_PASSWORD|DB_REPORT_PASSWORD|POSTGRES_PASSWORD|SEED_DEMO_PASSWORD)\s*[:=]\s*["']?(?!change_me|replace_with|<|\$\{|process\.env)[^\s"'`#]{8,}["']?/i },
 ];
 
 const PLACEHOLDER_ALLOWLIST = [

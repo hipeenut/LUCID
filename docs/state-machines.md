@@ -182,3 +182,33 @@ sequenceDiagram
   OS->>SYS: POST /admin/orders/:id/cancel (DELIVERY_FAILED -> CANCELLED)
   SYS-->>OS: Kiểm return_reconciled_at IS NOT NULL -> OK, giải phóng lượt KM 1 lần
 ```
+
+
+---
+
+## Phụ lục v1.1.0 — Máy Trạng thái Hạng Thành Viên & Hàng đợi Dọn dẹp R2 (`2026-12-13`)
+
+### 1. Chuyển trạng thái Hạng Thành Viên (`customer_memberships.tier_id`)
+```mermaid
+stateDiagram-v2
+  [*] --> MEMBER : Khởi tạo (0 đ)
+  MEMBER --> SILVER : fn_membership_spending >= 10M
+  SILVER --> GOLD : fn_membership_spending >= 30M
+  GOLD --> DIAMOND : fn_membership_spending >= 70M
+  DIAMOND --> GOLD : Hoàn tiền / Chính sách tăng ngưỡng (< 70M)
+  GOLD --> SILVER : Hoàn tiền / Chính sách tăng ngưỡng (< 30M)
+  SILVER --> MEMBER : Hoàn tiền / Chính sách tăng ngưỡng (< 10M)
+  MEMBER --> GOLD : 1 đơn lớn >= 30M
+  MEMBER --> DIAMOND : 1 đơn lớn >= 70M
+```
+- Mọi chuyển trạng thái được bảo vệ bởi `SELECT ... FROM users FOR UPDATE`, tính chi tiêu độc lập từ `fn_membership_spending(user_id)` và ghi 1 bản ghi bất biến vào `membership_history`.
+
+### 2. Vòng đời Hàng đợi Bù trừ R2 (`storage_cleanup_jobs`)
+```mermaid
+stateDiagram-v2
+  [*] --> RESERVED : reserveR2Upload() trước khi PutObject
+  RESERVED --> COMPLETED : finishR2Upload() cùng TX ghi product_images
+  RESERVED --> PENDING_CLEANUP : Lỗi TX DB / thay ảnh / xóa ảnh (scheduleImmediateR2Cleanup)
+  PENDING_CLEANUP --> COMPLETED : R2 DeleteObject thành công hoặc object còn tham chiếu trong product_images
+  PENDING_CLEANUP --> PENDING_CLEANUP : Lỗi mạng R2 -> tăng attempts & lùi next_attempt_at
+```

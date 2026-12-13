@@ -3,7 +3,22 @@ import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toVndString } from '../../utils/money.js';
 import { escapeLike } from '../../utils/sql.js';
-import { removeLocalImageIfOwned, saveProductImage } from '../../services/storage.service.js';
+import { env } from '../../config/env.js';
+import {
+  prepareHeroBannerImage,
+  prepareProductImage,
+  removeLocalImageIfOwned,
+  saveHeroBannerImage,
+  saveProductImage,
+} from '../../services/storage.service.js';
+import {
+  ensureR2Object,
+  getR2Config,
+  ownedR2Key,
+  prepareR2BannerObject,
+  prepareR2Object,
+} from '../../services/r2.service.js';
+import { finishR2Upload, lockR2Upload, queueR2Cleanup, reserveR2Upload, runR2Cleanup, scheduleImmediateR2Cleanup } from '../../services/storageCleanup.service.js';
 
 const PUBLIC_SORT_WHITELIST = {
   newest: 'p.created_at DESC, p.product_id DESC',
@@ -148,7 +163,7 @@ export async function listPublicProducts({
   params.push(limit, offset);
   const dataRes = await pool.query(
     `${baseCte}
-     SELECT p.product_id, p.name, p.slug, p.gender,
+     SELECT p.product_id, p.name, p.slug, p.gender, p.catalog_price_basis,
             b.name AS brand_name, b.slug AS brand_slug,
             c.name AS category_name, c.slug AS category_slug,
             vs.min_price, vs.max_price, vs.total_available,
@@ -171,6 +186,7 @@ export async function listPublicProducts({
     name: r.name,
     slug: r.slug,
     gender: r.gender,
+    priceBasis: r.catalog_price_basis,
     brandName: r.brand_name,
     brandSlug: r.brand_slug,
     categoryName: r.category_name,
@@ -187,12 +203,15 @@ export async function listPublicProducts({
 
 export async function getPublicProductBySlug(slug) {
   const prodRes = await pool.query(
-    `SELECT p.product_id, p.name, p.slug, p.description, p.gender,
+    `SELECT p.product_id, p.name, p.slug, p.description, p.gender, p.catalog_price_basis,
+            pp.source_product_url, pp.attribution, cs.terms_url, cs.website_url AS source_dataset_url,
             b.brand_id, b.name AS brand_name, b.slug AS brand_slug,
             c.category_id, c.name AS category_name, c.slug AS category_slug
      FROM products p
      JOIN categories c ON c.category_id = p.category_id
      JOIN brands b ON b.brand_id = p.brand_id
+     LEFT JOIN product_provenance pp ON pp.product_id = p.product_id AND pp.verification_status = 'VERIFIED'
+     LEFT JOIN catalog_sources cs ON cs.source_id = pp.source_id AND cs.rights_status = 'VERIFIED'
      WHERE p.slug = $1 AND p.status = 'ACTIVE' AND c.status = 'ACTIVE' AND b.status = 'ACTIVE'`,
     [slug]
   );
@@ -201,7 +220,7 @@ export async function getPublicProductBySlug(slug) {
   }
   const p = prodRes.rows[0];
 
-  const [variantsRes, imagesRes, reviewsRes, ratingSummaryRes, promoRes] = await Promise.all([
+  const [variantsRes, imagesRes, reviewsRes, ratingSummaryRes, promoRes, flashSaleRes] = await Promise.all([
     pool.query(
       `SELECT pv.variant_id, pv.sku, pv.selling_price,
               co.color_id, co.name AS color_name, co.hex_code,
@@ -264,9 +283,35 @@ export async function getPublicProductBySlug(slug) {
        ORDER BY priority ASC, promotion_id ASC`,
       [p.product_id]
     ),
+    pool.query(
+      `SELECT flash_sale_id, title, discount_percent, quantity_limit, quantity_used, start_at, end_at
+       FROM flash_sales
+       WHERE product_id = $1
+         AND status = 'ACTIVE'
+         AND NOW() BETWEEN start_at AND end_at
+         AND quantity_used < quantity_limit
+       LIMIT 1`,
+      [p.product_id]
+    ),
   ]);
 
   const ratingStats = ratingSummaryRes.rows[0] || { total_reviews: 0, avg_rating: 0 };
+  const dedicatedFlash = flashSaleRes.rows[0] || null;
+  const dedicatedFlashEntries = dedicatedFlash
+    ? variantsRes.rows.map((v) => ({
+        promotionId: null,
+        flashSaleId: dedicatedFlash.flash_sale_id,
+        name: dedicatedFlash.title || 'Flash Sale',
+        type: 'FLASH_SALE',
+        discountType: 'PERCENT',
+        discountValue: dedicatedFlash.discount_percent,
+        maxDiscount: null,
+        variantId: v.variant_id,
+        endAt: dedicatedFlash.end_at,
+        quotaRemaining: Math.max(0, dedicatedFlash.quantity_limit - dedicatedFlash.quantity_used),
+        stackableWithVoucher: true,
+      }))
+    : [];
 
   return {
     productId: p.product_id,
@@ -274,8 +319,25 @@ export async function getPublicProductBySlug(slug) {
     slug: p.slug,
     description: p.description,
     gender: p.gender,
+    priceBasis: p.catalog_price_basis,
+    attribution: p.attribution && p.terms_url ? {
+      credit: p.attribution, sourceUrl: p.source_product_url, licenseUrl: p.terms_url, datasetUrl: p.source_dataset_url,
+    } : null,
     brand: { brandId: p.brand_id, name: p.brand_name, slug: p.brand_slug },
     category: { categoryId: p.category_id, name: p.category_name, slug: p.category_slug },
+    flashSale: dedicatedFlash
+      ? {
+          flashSaleId: dedicatedFlash.flash_sale_id,
+          title: dedicatedFlash.title,
+          discountPercent: dedicatedFlash.discount_percent,
+          quantityLimit: dedicatedFlash.quantity_limit,
+          quantityUsed: dedicatedFlash.quantity_used,
+          quotaRemaining: Math.max(0, dedicatedFlash.quantity_limit - dedicatedFlash.quantity_used),
+          startAt: dedicatedFlash.start_at,
+          endAt: dedicatedFlash.end_at,
+          stackableWithVoucher: true,
+        }
+      : null,
     variants: variantsRes.rows.map((v) => ({
       variantId: v.variant_id,
       sku: v.sku,
@@ -296,18 +358,21 @@ export async function getPublicProductBySlug(slug) {
       sortOrder: im.sort_order,
       isPrimary: im.is_primary,
     })),
-    activePromotions: promoRes.rows.map((pr) => ({
-      promotionId: pr.promotion_id,
-      name: pr.name,
-      type: pr.type,
-      discountType: pr.discount_type,
-      discountValue: pr.discount_value,
-      maxDiscount: pr.max_discount,
-      variantId: pr.variant_id,
-      endAt: pr.end_at,
-      quotaRemaining:
-        pr.quantity_limit != null ? Math.max(0, pr.quantity_limit - pr.quantity_used) : null,
-    })),
+    activePromotions: [
+      ...dedicatedFlashEntries,
+      ...promoRes.rows.map((pr) => ({
+        promotionId: pr.promotion_id,
+        name: pr.name,
+        type: pr.type,
+        discountType: pr.discount_type,
+        discountValue: pr.discount_value,
+        maxDiscount: pr.max_discount,
+        variantId: pr.variant_id,
+        endAt: pr.end_at,
+        quotaRemaining:
+          pr.quantity_limit != null ? Math.max(0, pr.quantity_limit - pr.quantity_used) : null,
+      })),
+    ],
     ratingSummary: { average: Number(ratingStats.avg_rating || 0), count: Number(ratingStats.total_reviews || 0) },
     reviews: reviewsRes.rows.map((rv) => ({
       reviewId: rv.review_id,
@@ -320,56 +385,126 @@ export async function getPublicProductBySlug(slug) {
 }
 
 export async function listActiveFlashSales() {
-  const res = await pool.query(
-    `SELECT pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
-            pr.start_at, pr.end_at,
-            p.product_id, p.name AS product_name, p.slug,
-            b.name AS brand_name,
-            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id
-             ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url,
-            MIN(pv.variant_id)::text AS variant_id,
-            MIN(pv.sku) AS sku,
-            MIN(pv.selling_price) AS selling_price,
-            COUNT(DISTINCT pv.variant_id)::int AS variant_count,
-            COALESCE(SUM(inv.quantity_available), 0)::int AS quantity_available,
-            CASE WHEN BOOL_OR(pp.quantity_limit IS NULL) THEN NULL
-                 ELSE SUM(pp.quantity_limit)::int END AS quantity_limit,
-            COALESCE(SUM(pp.quantity_used), 0)::int AS quantity_used
-     FROM promotions pr
-     JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
-     JOIN product_variants pv ON pv.variant_id = pp.variant_id AND pv.status = 'ACTIVE'
-     JOIN products p ON p.product_id = pv.product_id AND p.status = 'ACTIVE'
-     JOIN categories c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
-     JOIN brands b ON b.brand_id = p.brand_id AND b.status = 'ACTIVE'
-     JOIN inventory inv ON inv.variant_id = pv.variant_id
-     WHERE pr.type = 'FLASH_SALE' AND pr.status = 'ACTIVE' AND NOW() BETWEEN pr.start_at AND pr.end_at
-       AND (pr.usage_limit IS NULL OR pr.usage_count < pr.usage_limit)
-     GROUP BY pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
-              pr.start_at, pr.end_at, p.product_id, p.name, p.slug, b.name
-     ORDER BY pr.end_at ASC, p.product_id DESC`
-  );
-  return res.rows.map((r) => ({
-    promotionId: r.promotion_id,
-    promotionName: r.name,
-    discountType: r.discount_type,
-    discountValue: r.discount_value,
-    maxDiscount: r.max_discount,
-    startAt: r.start_at,
-    endAt: r.end_at,
-    productId: r.product_id,
-    productName: r.product_name,
-    brandName: r.brand_name,
-    slug: r.slug,
-    productSlug: r.slug,
-    primaryImageUrl: r.primary_image_url,
-    variantId: r.variant_id,
-    sku: r.sku,
-    variantCount: r.variant_count,
-    sellingPrice: r.selling_price,
-    availableQuantity: r.quantity_available,
-    quantityLimit: r.quantity_limit,
-    quantityUsed: r.quantity_used,
-  }));
+  const [dedicatedRes, legacyRes] = await Promise.all([
+    pool.query(
+      `SELECT fs.flash_sale_id, fs.title, fs.discount_percent, fs.quantity_limit, fs.quantity_used,
+              fs.start_at, fs.end_at,
+              p.product_id, p.name AS product_name, p.slug, p.catalog_price_basis,
+              b.name AS brand_name,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id
+               ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url,
+              MIN(pv.variant_id)::text AS variant_id,
+              MIN(pv.sku) AS sku,
+              MIN(pv.selling_price) AS selling_price,
+              COUNT(DISTINCT pv.variant_id)::int AS variant_count,
+              COALESCE(SUM(inv.quantity_available), 0)::int AS quantity_available
+       FROM flash_sales fs
+       JOIN products p ON p.product_id = fs.product_id AND p.status = 'ACTIVE'
+       JOIN categories c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
+       JOIN brands b ON b.brand_id = p.brand_id AND b.status = 'ACTIVE'
+       JOIN product_variants pv ON pv.product_id = p.product_id AND pv.status = 'ACTIVE'
+       JOIN inventory inv ON inv.variant_id = pv.variant_id
+       WHERE fs.status = 'ACTIVE'
+         AND NOW() BETWEEN fs.start_at AND fs.end_at
+         AND fs.quantity_used < fs.quantity_limit
+       GROUP BY fs.flash_sale_id, fs.title, fs.discount_percent, fs.quantity_limit, fs.quantity_used,
+                fs.start_at, fs.end_at, p.product_id, p.name, p.slug, p.catalog_price_basis, b.name
+       ORDER BY fs.end_at ASC, fs.flash_sale_id DESC`
+    ),
+    pool.query(
+      `SELECT pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
+              pr.start_at, pr.end_at,
+              p.product_id, p.name AS product_name, p.slug, p.catalog_price_basis,
+              b.name AS brand_name,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id
+               ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url,
+              MIN(pv.variant_id)::text AS variant_id,
+              MIN(pv.sku) AS sku,
+              MIN(pv.selling_price) AS selling_price,
+              COUNT(DISTINCT pv.variant_id)::int AS variant_count,
+              COALESCE(SUM(inv.quantity_available), 0)::int AS quantity_available,
+              CASE WHEN BOOL_OR(pp.quantity_limit IS NULL) THEN NULL
+                   ELSE SUM(pp.quantity_limit)::int END AS quantity_limit,
+              COALESCE(SUM(pp.quantity_used), 0)::int AS quantity_used
+       FROM promotions pr
+       JOIN promotion_products pp ON pp.promotion_id = pr.promotion_id
+       JOIN product_variants pv ON pv.variant_id = pp.variant_id AND pv.status = 'ACTIVE'
+       JOIN products p ON p.product_id = pv.product_id AND p.status = 'ACTIVE'
+       JOIN categories c ON c.category_id = p.category_id AND c.status = 'ACTIVE'
+       JOIN brands b ON b.brand_id = p.brand_id AND b.status = 'ACTIVE'
+       JOIN inventory inv ON inv.variant_id = pv.variant_id
+       WHERE pr.type = 'FLASH_SALE' AND pr.status = 'ACTIVE' AND NOW() BETWEEN pr.start_at AND pr.end_at
+         AND (pr.usage_limit IS NULL OR pr.usage_count < pr.usage_limit)
+       GROUP BY pr.promotion_id, pr.name, pr.discount_type, pr.discount_value, pr.max_discount,
+                pr.start_at, pr.end_at, p.product_id, p.name, p.slug, p.catalog_price_basis, b.name
+       ORDER BY pr.end_at ASC, p.product_id DESC`
+    ),
+  ]);
+
+  const seenProducts = new Set();
+  const rows = [];
+
+  for (const r of dedicatedRes.rows) {
+    seenProducts.add(String(r.product_id));
+    rows.push({
+      flashSaleId: r.flash_sale_id,
+      promotionId: null,
+      promotionName: r.title,
+      title: r.title,
+      discountType: 'PERCENT',
+      discountValue: r.discount_percent,
+      discountPercent: r.discount_percent,
+      maxDiscount: null,
+      stackableWithVoucher: true,
+      startAt: r.start_at,
+      endAt: r.end_at,
+      productId: r.product_id,
+      productName: r.product_name,
+      brandName: r.brand_name,
+      slug: r.slug,
+      productSlug: r.slug,
+      primaryImageUrl: r.primary_image_url,
+      variantId: r.variant_id,
+      sku: r.sku,
+      variantCount: r.variant_count,
+      sellingPrice: r.selling_price,
+      ...(r.catalog_price_basis && { priceBasis: r.catalog_price_basis }),
+      availableQuantity: r.quantity_available,
+      quantityLimit: r.quantity_limit,
+      quantityUsed: r.quantity_used,
+    });
+  }
+
+  for (const r of legacyRes.rows) {
+    if (seenProducts.has(String(r.product_id))) continue;
+    rows.push({
+      flashSaleId: null,
+      promotionId: r.promotion_id,
+      promotionName: r.name,
+      title: r.name,
+      discountType: r.discount_type,
+      discountValue: r.discount_value,
+      maxDiscount: r.max_discount,
+      stackableWithVoucher: true,
+      startAt: r.start_at,
+      endAt: r.end_at,
+      productId: r.product_id,
+      productName: r.product_name,
+      brandName: r.brand_name,
+      slug: r.slug,
+      productSlug: r.slug,
+      primaryImageUrl: r.primary_image_url,
+      variantId: r.variant_id,
+      sku: r.sku,
+      variantCount: r.variant_count,
+      sellingPrice: r.selling_price,
+      ...(r.catalog_price_basis && { priceBasis: r.catalog_price_basis }),
+      availableQuantity: r.quantity_available,
+      quantityLimit: r.quantity_limit,
+      quantityUsed: r.quantity_used,
+    });
+  }
+  return rows;
 }
 
 // ==================== ADMIN CATALOG CRUD ====================
@@ -743,6 +878,55 @@ export async function updateVariant(variantId, { sellingPrice, status }) {
   };
 }
 
+function imageResource(row) {
+  return { imageId: row.image_id, productId: row.product_id, variantId: row.variant_id, imageUrl: row.image_url,
+    altText: row.alt_text, sortOrder: row.sort_order, isPrimary: row.is_primary };
+}
+
+async function writeProductImage(productId, file, write) {
+  const config = env.storage.driver === 'r2' ? getR2Config() : null;
+  const image = config
+    ? prepareR2Object(productId, await prepareProductImage(file, { optimize: true }), config)
+    : await saveProductImage(file);
+  if (config) {
+    // Commit cleanup intent and perform R2 S3 network I/O outside any PostgreSQL transaction
+    // so DB connections and row locks are never held across external storage latency.
+    await reserveR2Upload(image.url);
+    await ensureR2Object(image, config);
+  }
+  try {
+    return await withTransaction(async (client) => {
+      const parent = await client.query('SELECT product_id FROM products WHERE product_id = $1 FOR UPDATE', [productId]);
+      if (!parent.rowCount) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
+      if (config) await lockR2Upload(client, image.url);
+      const result = await write(client, image.url, config);
+      if (config) await finishR2Upload(client, image.url);
+      return result;
+    });
+  } catch (error) {
+    if (config) {
+      await scheduleImmediateR2Cleanup(image.url).catch(() => {});
+      await runR2Cleanup({ limit: 1, imageUrl: image.url }).catch(() => {});
+    } else {
+      await removeLocalImageIfOwned(image.url);
+    }
+    throw error;
+  }
+}
+
+async function queueRemovedImage(client, url, config) {
+  if (config && ownedR2Key(url, config)) await queueR2Cleanup(client, url);
+}
+
+async function cleanRemovedImage(url, config) {
+  if (config) {
+    if (ownedR2Key(url, config)) await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
+    return;
+  }
+  const used = await pool.query('SELECT 1 FROM product_images WHERE image_url = $1 LIMIT 1', [url]);
+  if (!used.rowCount) await removeLocalImageIfOwned(url);
+}
+
 export async function uploadProductImage(productId, file, { variantId = null, altText = null, sortOrder = 0, isPrimary = false }) {
   // M-06: Verify product (and optional variant ownership) BEFORE uploading to external storage
   const preCheck = await pool.query('SELECT product_id FROM products WHERE product_id = $1', [productId]);
@@ -759,36 +943,40 @@ export async function uploadProductImage(productId, file, { variantId = null, al
     }
   }
 
-  const saved = await saveProductImage(file);
-  try {
-    return await withTransaction(async (client) => {
-      const parent = await client.query('SELECT product_id FROM products WHERE product_id=$1 FOR UPDATE', [productId]);
-      if (!parent.rowCount) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
-      const existing = await client.query('SELECT 1 FROM product_images WHERE product_id=$1 LIMIT 1', [productId]);
-      isPrimary = isPrimary || existing.rowCount === 0;
-      if (isPrimary) {
-        await client.query('UPDATE product_images SET is_primary = FALSE WHERE product_id = $1', [productId]);
-      }
-      const res = await client.query(
-        `INSERT INTO product_images (product_id, variant_id, image_url, alt_text, sort_order, is_primary)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        [productId, variantId || null, saved.url, altText, sortOrder, isPrimary]
+  return writeProductImage(productId, file, async (client, url, config) => {
+    if (config) {
+      const { rows: [replay] } = await client.query(
+        `SELECT * FROM product_images WHERE product_id = $1 AND variant_id IS NOT DISTINCT FROM $2
+           AND image_url = $3 ORDER BY image_id LIMIT 1`, [productId, variantId, url]
       );
-      const im = res.rows[0];
-      return {
-        imageId: im.image_id,
-        productId: im.product_id,
-        variantId: im.variant_id,
-        imageUrl: im.image_url,
-        altText: im.alt_text,
-        sortOrder: im.sort_order,
-        isPrimary: im.is_primary,
-      };
-    });
-  } catch (err) {
-    await removeLocalImageIfOwned(saved.url);
-    throw err;
-  }
+      if (replay) return imageResource(replay);
+    }
+    const existing = await client.query('SELECT 1 FROM product_images WHERE product_id = $1 LIMIT 1', [productId]);
+    const primary = isPrimary || existing.rowCount === 0;
+    if (primary) await client.query('UPDATE product_images SET is_primary = FALSE WHERE product_id = $1', [productId]);
+    const { rows: [created] } = await client.query(
+      `INSERT INTO product_images (product_id, variant_id, image_url, alt_text, sort_order, is_primary)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, [productId, variantId, url, altText, sortOrder, primary]
+    );
+    return imageResource(created);
+  });
+}
+
+export async function replaceProductImage(imageId, file) {
+  const { rows: [image] } = await pool.query('SELECT product_id FROM product_images WHERE image_id = $1', [imageId]);
+  if (!image) throw AppError.notFound('IMAGE_NOT_FOUND', 'Hình ảnh không tồn tại.');
+  const result = await writeProductImage(image.product_id, file, async (client, url, config) => {
+    const { rows: [previous] } = await client.query('SELECT * FROM product_images WHERE image_id = $1', [imageId]);
+    if (!previous) throw AppError.notFound('IMAGE_NOT_FOUND', 'Hình ảnh không tồn tại.');
+    if (previous.image_url === url) return { image: previous, config };
+    const { rows: [updated] } = await client.query(
+      'UPDATE product_images SET image_url = $1 WHERE image_id = $2 RETURNING *', [url, imageId]
+    );
+    await queueRemovedImage(client, previous.image_url, config);
+    return { image: updated, oldUrl: previous.image_url, config };
+  });
+  if (result.oldUrl) await cleanRemovedImage(result.oldUrl, result.config);
+  return imageResource(result.image);
 }
 
 export async function updateProductImages(productId, { imageIds, primaryImageId }) {
@@ -805,6 +993,7 @@ export async function updateProductImages(productId, { imageIds, primaryImageId 
 }
 
 export async function deleteProductImage(imageId) {
+  const config = env.storage.driver === 'r2' ? getR2Config() : null;
   const url=await withTransaction(async client=>{
     const found=await client.query('SELECT product_id FROM product_images WHERE image_id=$1',[imageId]);
     if(!found.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
@@ -813,7 +1002,493 @@ export async function deleteProductImage(imageId) {
     const removed=await client.query('DELETE FROM product_images WHERE image_id=$1 RETURNING image_url,is_primary',[imageId]);
     if(!removed.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
     if(removed.rows[0].is_primary)await client.query('UPDATE product_images SET is_primary=TRUE WHERE image_id=(SELECT image_id FROM product_images WHERE product_id=$1 ORDER BY sort_order,image_id LIMIT 1)',[productId]);
+    await queueRemovedImage(client, removed.rows[0].image_url, config);
     return removed.rows[0].image_url;
   });
-  await removeLocalImageIfOwned(url);
+  await cleanRemovedImage(url, config);
+}
+
+// ==================== RECOMMENDED / SUGGESTED PRODUCTS CAROUSEL (MAX 15 SLOTS) ====================
+const MAX_RECOMMENDED_SLOTS = 15;
+
+export async function listPublicRecommendedProducts() {
+  const res = await pool.query(
+    `WITH variant_summary AS (
+       SELECT pv.product_id,
+              MIN(pv.selling_price) AS min_price,
+              MAX(pv.selling_price) AS max_price,
+              COALESCE(SUM(inv.quantity_available), 0)::int AS total_available
+       FROM product_variants pv
+       JOIN inventory inv ON inv.variant_id = pv.variant_id
+       WHERE pv.status = 'ACTIVE'
+       GROUP BY pv.product_id
+     )
+     SELECT rp.slot,
+            p.product_id, p.name, p.slug, p.gender, p.catalog_price_basis,
+            b.name AS brand_name, b.slug AS brand_slug,
+            c.name AS category_name, c.slug AS category_slug,
+            vs.min_price, vs.max_price, vs.total_available,
+            (SELECT pi.image_url FROM product_images pi
+             WHERE pi.product_id = p.product_id
+             ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+     FROM recommended_products rp
+     JOIN products p ON p.product_id = rp.product_id
+     JOIN categories c ON c.category_id = p.category_id
+     JOIN brands b ON b.brand_id = p.brand_id
+     JOIN variant_summary vs ON vs.product_id = p.product_id
+     WHERE p.status = 'ACTIVE' AND c.status = 'ACTIVE' AND b.status = 'ACTIVE'
+     ORDER BY rp.slot ASC
+     LIMIT $1`,
+    [MAX_RECOMMENDED_SLOTS]
+  );
+
+  return {
+    maxSlots: MAX_RECOMMENDED_SLOTS,
+    data: res.rows.map((r) => ({
+      slot: r.slot,
+      productId: r.product_id,
+      name: r.name,
+      slug: r.slug,
+      gender: r.gender,
+      priceBasis: r.catalog_price_basis,
+      brandName: r.brand_name,
+      brandSlug: r.brand_slug,
+      categoryName: r.category_name,
+      categorySlug: r.category_slug,
+      minPrice: r.min_price,
+      maxPrice: r.max_price,
+      primaryImageUrl: r.primary_image_url,
+      inStock: r.total_available > 0,
+      totalAvailable: r.total_available,
+    })),
+  };
+}
+
+export async function listAdminRecommendedProducts() {
+  const res = await pool.query(
+    `WITH variant_summary AS (
+       SELECT pv.product_id,
+              MIN(pv.selling_price) AS min_price,
+              MAX(pv.selling_price) AS max_price,
+              COUNT(pv.variant_id)::int AS variant_count
+       FROM product_variants pv
+       WHERE pv.status = 'ACTIVE'
+       GROUP BY pv.product_id
+     )
+     SELECT rp.slot, rp.updated_at, rp.updated_by,
+            p.product_id, p.name, p.slug, p.status, p.gender,
+            b.name AS brand_name, c.name AS category_name,
+            vs.min_price, vs.max_price, COALESCE(vs.variant_count, 0)::int AS variant_count,
+            (SELECT pi.image_url FROM product_images pi
+             WHERE pi.product_id = p.product_id
+             ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+     FROM recommended_products rp
+     JOIN products p ON p.product_id = rp.product_id
+     JOIN categories c ON c.category_id = p.category_id
+     JOIN brands b ON b.brand_id = p.brand_id
+     LEFT JOIN variant_summary vs ON vs.product_id = p.product_id
+     ORDER BY rp.slot ASC`
+  );
+
+  return {
+    maxSlots: MAX_RECOMMENDED_SLOTS,
+    data: res.rows.map((r) => ({
+      slot: r.slot,
+      productId: r.product_id,
+      name: r.name,
+      slug: r.slug,
+      status: r.status,
+      gender: r.gender,
+      brandName: r.brand_name,
+      categoryName: r.category_name,
+      minPrice: r.min_price,
+      maxPrice: r.max_price,
+      variantCount: r.variant_count,
+      primaryImageUrl: r.primary_image_url,
+      updatedBy: r.updated_by,
+      updatedAt: r.updated_at,
+    })),
+  };
+}
+
+export async function saveAdminRecommendedProducts(productIds, actorId) {
+  const uniqueIds = new Set(productIds.map(String));
+  if (uniqueIds.size !== productIds.length) {
+    throw AppError.badRequest('DUPLICATE_RECOMMENDED_PRODUCT', 'Danh sách sản phẩm đề xuất không được chứa sản phẩm trùng lặp.');
+  }
+  if (productIds.length > MAX_RECOMMENDED_SLOTS) {
+    throw AppError.badRequest('RECOMMENDED_SLOTS_EXCEEDED', `Chỉ được chọn tối đa ${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất.`);
+  }
+
+  await withTransaction(async (client) => {
+    // Serialize concurrent Admin curation updates (avoid slot/product unique collisions)
+    await client.query('SELECT pg_advisory_xact_lock(2026121327)');
+
+    if (productIds.length > 0) {
+      const checkRes = await client.query(
+        `SELECT p.product_id, p.status AS product_status, c.status AS category_status, b.status AS brand_status
+         FROM products p
+         JOIN categories c ON c.category_id = p.category_id
+         JOIN brands b ON b.brand_id = p.brand_id
+         WHERE p.product_id = ANY($1::bigint[])`,
+        [productIds]
+      );
+      if (checkRes.rowCount !== productIds.length) {
+        throw AppError.notFound('PRODUCT_NOT_FOUND', 'Một hoặc nhiều sản phẩm được chọn không tồn tại.');
+      }
+      const inactive = checkRes.rows.find(
+        (r) => r.product_status !== 'ACTIVE' || r.category_status !== 'ACTIVE' || r.brand_status !== 'ACTIVE'
+      );
+      if (inactive) {
+        throw AppError.badRequest(
+          'RECOMMENDED_PRODUCT_INACTIVE',
+          'Chỉ có thể chọn sản phẩm đang kinh doanh (ACTIVE) thuộc danh mục và thương hiệu đang hoạt động để đề xuất.'
+        );
+      }
+    }
+
+    await client.query('DELETE FROM recommended_products');
+    for (let i = 0; i < productIds.length; i += 1) {
+      await client.query(
+        `INSERT INTO recommended_products (slot, product_id, updated_by, updated_at)
+         VALUES ($1, $2, $3, NOW())`,
+        [i + 1, productIds[i], actorId]
+      );
+    }
+  });
+
+  return listAdminRecommendedProducts();
+}
+
+// ==================== HERO COVER BANNERS (MAX 10 LANDSCAPE IMAGES) ====================
+const MAX_HERO_BANNERS = 10;
+
+function heroBannerDto(r) {
+  return {
+    bannerId: r.banner_id,
+    imageUrl: r.image_url,
+    title: r.title,
+    subtitle: r.subtitle,
+    linkUrl: r.link_url,
+    width: r.width,
+    height: r.height,
+    sortOrder: r.sort_order,
+    isActive: r.is_active,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+export async function listPublicHeroBanners() {
+  const res = await pool.query(
+    `SELECT banner_id, image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_at, updated_at
+     FROM hero_banners
+     WHERE is_active = TRUE
+     ORDER BY sort_order ASC, banner_id ASC
+     LIMIT $1`,
+    [MAX_HERO_BANNERS]
+  );
+  return {
+    maxBanners: MAX_HERO_BANNERS,
+    data: res.rows.map(heroBannerDto),
+  };
+}
+
+export async function listAdminHeroBanners() {
+  const res = await pool.query(
+    `SELECT * FROM hero_banners ORDER BY sort_order ASC, banner_id ASC LIMIT $1`,
+    [MAX_HERO_BANNERS]
+  );
+  return {
+    maxBanners: MAX_HERO_BANNERS,
+    data: res.rows.map(heroBannerDto),
+  };
+}
+
+export async function uploadAdminHeroBanner(
+  file,
+  { title = null, subtitle = null, linkUrl = null, sortOrder = null, isActive = true } = {},
+  actorId = null
+) {
+  const countRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM hero_banners');
+  if (countRes.rows[0].cnt >= MAX_HERO_BANNERS) {
+    throw AppError.conflict(
+      'HERO_BANNERS_LIMIT_REACHED',
+      `Chỉ được lưu tối đa ${MAX_HERO_BANNERS} ảnh bìa trang chủ. Vui lòng xóa bớt ảnh cũ trước khi tải lên.`
+    );
+  }
+
+  const nextSort = sortOrder ?? Math.min(MAX_HERO_BANNERS, countRes.rows[0].cnt + 1);
+
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const prepared = await prepareHeroBannerImage(file);
+    const object = prepareR2BannerObject(prepared, config);
+    await reserveR2Upload(object.url);
+    try {
+      await ensureR2Object(object, config);
+      const row = await withTransaction(async (client) => {
+        await lockR2Upload(client, object.url);
+        const ins = await client.query(
+          `INSERT INTO hero_banners (image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING *`,
+          [object.url, title, subtitle, linkUrl, prepared.width, prepared.height, nextSort, Boolean(isActive), actorId]
+        );
+        await finishR2Upload(client, object.url);
+        return ins.rows[0];
+      });
+      return heroBannerDto(row);
+    } catch (error) {
+      await scheduleImmediateR2Cleanup(object.url).catch(() => {});
+      await runR2Cleanup({ limit: 1, imageUrl: object.url }).catch(() => {});
+      throw error;
+    }
+  }
+
+  const saved = await saveHeroBannerImage(file);
+  try {
+    const ins = await pool.query(
+      `INSERT INTO hero_banners (image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [saved.url, title, subtitle, linkUrl, saved.width, saved.height, nextSort, Boolean(isActive), actorId]
+    );
+    return heroBannerDto(ins.rows[0]);
+  } catch (error) {
+    await removeLocalImageIfOwned(saved.url).catch(() => {});
+    throw error;
+  }
+}
+
+export async function updateAdminHeroBanner(bannerId, input) {
+  const hasTitle = Object.prototype.hasOwnProperty.call(input, 'title');
+  const hasSubtitle = Object.prototype.hasOwnProperty.call(input, 'subtitle');
+  const hasLink = Object.prototype.hasOwnProperty.call(input, 'linkUrl');
+  const res = await pool.query(
+    `UPDATE hero_banners
+     SET title = CASE WHEN $1::boolean THEN $2 ELSE title END,
+         subtitle = CASE WHEN $3::boolean THEN $4 ELSE subtitle END,
+         link_url = CASE WHEN $5::boolean THEN $6 ELSE link_url END,
+         sort_order = COALESCE($7, sort_order),
+         is_active = COALESCE($8, is_active)
+     WHERE banner_id = $9
+     RETURNING *`,
+    [
+      hasTitle,
+      input.title ?? null,
+      hasSubtitle,
+      input.subtitle ?? null,
+      hasLink,
+      input.linkUrl ?? null,
+      input.sortOrder ?? null,
+      input.isActive ?? null,
+      bannerId,
+    ]
+  );
+  if (res.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
+  return heroBannerDto(res.rows[0]);
+}
+
+export async function deleteAdminHeroBanner(bannerId) {
+  const config = env.storage.driver === 'r2' ? getR2Config() : null;
+  const imageUrl = await withTransaction(async (client) => {
+    const del = await client.query('DELETE FROM hero_banners WHERE banner_id = $1 RETURNING image_url', [bannerId]);
+    if (del.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
+    const url = del.rows[0].image_url;
+    if (config && ownedR2Key(url, config)) {
+      await queueR2Cleanup(client, url, 0);
+    }
+    return url;
+  });
+  if (config && ownedR2Key(imageUrl, config)) {
+    await runR2Cleanup({ limit: 1, imageUrl }).catch(() => {});
+  } else {
+    await removeLocalImageIfOwned(imageUrl).catch(() => {});
+  }
+}
+
+// ==================== DEDICATED FLASH SALES CRUD (ADMIN & PROMOTION_STAFF) ====================
+function flashSaleAdminDto(r) {
+  return {
+    flashSaleId: r.flash_sale_id,
+    productId: r.product_id,
+    productName: r.product_name,
+    productSlug: r.product_slug,
+    brandName: r.brand_name,
+    categoryName: r.category_name,
+    primaryImageUrl: r.primary_image_url,
+    minPrice: r.min_price,
+    title: r.title,
+    discountPercent: r.discount_percent,
+    quantityLimit: r.quantity_limit,
+    quantityUsed: r.quantity_used,
+    quotaRemaining: Math.max(0, r.quantity_limit - r.quantity_used),
+    startAt: r.start_at,
+    endAt: r.end_at,
+    status: r.status,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+export async function listAdminFlashSales({ status, search, page, limit, offset }) {
+  const params = [];
+  const conds = [];
+  if (status) {
+    params.push(status);
+    conds.push(`fs.status = $${params.length}`);
+  }
+  if (search && search.trim()) {
+    params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
+    conds.push(`(LOWER(fs.title) LIKE $${params.length} ESCAPE '\\' OR LOWER(p.name) LIKE $${params.length} ESCAPE '\\' OR LOWER(b.name) LIKE $${params.length} ESCAPE '\\')`);
+  }
+  const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total
+     FROM flash_sales fs
+     JOIN products p ON p.product_id = fs.product_id
+     JOIN brands b ON b.brand_id = p.brand_id
+     ${where}`,
+    params
+  );
+  params.push(limit, offset);
+  const res = await pool.query(
+    `SELECT fs.*, p.name AS product_name, p.slug AS product_slug,
+            b.name AS brand_name, c.name AS category_name,
+            (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.status = 'ACTIVE') AS min_price,
+            (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+     FROM flash_sales fs
+     JOIN products p ON p.product_id = fs.product_id
+     JOIN brands b ON b.brand_id = p.brand_id
+     JOIN categories c ON c.category_id = p.category_id
+     ${where}
+     ORDER BY fs.flash_sale_id DESC
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params
+  );
+  return formatPaginated(res.rows.map(flashSaleAdminDto), cnt.rows[0].total, page, limit);
+}
+
+export async function createAdminFlashSale(actorId, input) {
+  if (new Date(input.startAt) >= new Date(input.endAt)) {
+    throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.');
+  }
+  const pCheck = await pool.query("SELECT product_id FROM products WHERE product_id = $1 AND status = 'ACTIVE'", [
+    input.productId,
+  ]);
+  if (pCheck.rowCount === 0) {
+    throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại hoặc đang ngừng bán.');
+  }
+  try {
+    const ins = await pool.query(
+      `INSERT INTO flash_sales (product_id, title, discount_percent, quantity_limit, start_at, end_at, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING flash_sale_id`,
+      [
+        input.productId,
+        (input.title || 'Flash Sale').trim(),
+        toVndString(input.discountPercent),
+        input.quantityLimit,
+        input.startAt,
+        input.endAt,
+        input.status || 'ACTIVE',
+        actorId,
+      ]
+    );
+    const id = ins.rows[0].flash_sale_id;
+    const rowRes = await pool.query(
+      `SELECT fs.*, p.name AS product_name, p.slug AS product_slug,
+              b.name AS brand_name, c.name AS category_name,
+              (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.status = 'ACTIVE') AS min_price,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+       FROM flash_sales fs
+       JOIN products p ON p.product_id = fs.product_id
+       JOIN brands b ON b.brand_id = p.brand_id
+       JOIN categories c ON c.category_id = p.category_id
+       WHERE fs.flash_sale_id = $1`,
+      [id]
+    );
+    return flashSaleAdminDto(rowRes.rows[0]);
+  } catch (err) {
+    if (err?.code === '23505' && err?.constraint?.includes('uq_flash_sales_active_product')) {
+      throw AppError.conflict(
+        'DUPLICATE_ACTIVE_FLASH_SALE',
+        'Sản phẩm này hiện đã có một chương trình Flash Sale đang hoạt động. Vui lòng tạm dừng hoặc kết thúc chương trình cũ trước.'
+      );
+    }
+    throw err;
+  }
+}
+
+export async function updateAdminFlashSale(flashSaleId, input) {
+  return withTransaction(async (client) => {
+    const curRes = await client.query('SELECT * FROM flash_sales WHERE flash_sale_id = $1 FOR UPDATE', [flashSaleId]);
+    if (curRes.rowCount === 0) throw AppError.notFound('FLASH_SALE_NOT_FOUND', 'Chương trình Flash Sale không tồn tại.');
+    const cur = curRes.rows[0];
+    const nextStart = input.startAt ?? cur.start_at;
+    const nextEnd = input.endAt ?? cur.end_at;
+    if (new Date(nextStart) >= new Date(nextEnd)) {
+      throw AppError.badRequest('INVALID_TIME_WINDOW', 'Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.');
+    }
+    if (input.quantityLimit != null && input.quantityLimit < cur.quantity_used) {
+      throw AppError.conflict('QUOTA_BELOW_USAGE', `Số lượng áp dụng không được nhỏ hơn số suất đã bán (${cur.quantity_used}).`);
+    }
+    try {
+      await client.query(
+        `UPDATE flash_sales
+         SET title = COALESCE($1, title),
+             discount_percent = COALESCE($2, discount_percent),
+             quantity_limit = COALESCE($3, quantity_limit),
+             start_at = COALESCE($4, start_at),
+             end_at = COALESCE($5, end_at),
+             status = COALESCE($6, status)
+         WHERE flash_sale_id = $7`,
+        [
+          input.title?.trim() ?? null,
+          input.discountPercent !== undefined ? toVndString(input.discountPercent) : null,
+          input.quantityLimit ?? null,
+          input.startAt ?? null,
+          input.endAt ?? null,
+          input.status ?? null,
+          flashSaleId,
+        ]
+      );
+    } catch (err) {
+      if (err?.code === '23505' && err?.constraint?.includes('uq_flash_sales_active_product')) {
+        throw AppError.conflict(
+          'DUPLICATE_ACTIVE_FLASH_SALE',
+          'Sản phẩm này đã có Flash Sale khác đang hoạt động.'
+        );
+      }
+      throw err;
+    }
+    const rowRes = await client.query(
+      `SELECT fs.*, p.name AS product_name, p.slug AS product_slug,
+              b.name AS brand_name, c.name AS category_name,
+              (SELECT MIN(pv.selling_price) FROM product_variants pv WHERE pv.product_id = p.product_id AND pv.status = 'ACTIVE') AS min_price,
+              (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+       FROM flash_sales fs
+       JOIN products p ON p.product_id = fs.product_id
+       JOIN brands b ON b.brand_id = p.brand_id
+       JOIN categories c ON c.category_id = p.category_id
+       WHERE fs.flash_sale_id = $1`,
+      [flashSaleId]
+    );
+    return flashSaleAdminDto(rowRes.rows[0]);
+  });
+}
+
+export async function deleteAdminFlashSale(flashSaleId) {
+  const cur = await pool.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [flashSaleId]);
+  if (cur.rowCount === 0) throw AppError.notFound('FLASH_SALE_NOT_FOUND', 'Chương trình Flash Sale không tồn tại.');
+  if (cur.rows[0].quantity_used > 0) {
+    throw AppError.conflict(
+      'FLASH_SALE_IN_USE',
+      'Flash Sale đã có đơn hàng sử dụng. Vui lòng chuyển trạng thái sang Tạm dừng hoặc Kết thúc thay vì xóa.'
+    );
+  }
+  await pool.query('DELETE FROM flash_sales WHERE flash_sale_id = $1', [flashSaleId]);
 }

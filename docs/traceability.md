@@ -167,3 +167,22 @@
 - **PostgreSQL Schema (`001–011`)**: **39 bảng** (`36` SRS core + `#37 schema_migrations` + `#38 return_status_history` + `#39 user_saved_vouchers`), **10 views**, **15 functions** (`8` domain + `7` trigger), **8 procedures**, **25 triggers**, **98 indexes** (gồm `uq_product_images_one_primary` đã áp dụng trên cả local và Supabase production), **258 constraints** ([ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md), [database/README.md](../database/README.md)).
 - **Hợp đồng REST API `/api/v1`**: [openapi.yaml](openapi.yaml) — **97 paths**, **121 operations** khớp **121 / 121** Express routes (`js-yaml` strict parse `OK`, `289` `$ref`, `0` lỗi).
 - **Giao diện (`34+` màn hình)**: 17 nhóm Storefront (`SF-01..17` + Ví Voucher `/account/vouchers` + `BrandBannerSlider`) & 17 nhóm Admin (`AD-01..17` + `/admin/profile` + full Edit Modals + Colors/Sizes Modals + Category `parentId` + Gallery Manager + Multi-page Pagination gồm Vouchers).
+
+
+---
+
+## Phụ lục Truy vết Yêu cầu `v1.1.0` (`V110-01..V110-30`, `2026-12-13`)
+
+> Ma trận đầy đủ dạng CSV kèm bằng chứng chi tiết lưu tại `C:/ProjectGit/LUCID-V110-FINAL-AUDIT/REQUIREMENT_TRACEABILITY.csv`. Tóm tắt trạng thái nghiệm thu trung thực:
+
+| Nhóm yêu cầu | Mã yêu cầu | Trạng thái Staging/Local | Trạng thái Production | Ghi chú bằng chứng |
+| --- | --- | :---: | :---: | --- |
+| Clean Rebuild & Bảo toàn v1.0.1 | `V110-01`, `V110-02`, `V110-04` | **PASS** | **PASS (chưa cutover)** | Branch sạch từ `3f64baf`, bảo toàn TLS CA + SAVEPOINT + 45 fix cũ; diễn tập reset giữ đủ `126` tài khoản trùng SHA-256. |
+| Reset Supabase & Reset R2 cũ | `V110-03`, `V110-05` | **PASS (Diễn tập & Backup)** | **BLOCKED (Chờ xác nhận Owner)** | `rehearseReset.js` đạt `--dry-run`/`--rollback`/`--simulate-failure` trên `41` bảng; `2.000` ảnh R2 cũ đã backup SHA-256, chưa xóa production vì chờ duyệt cutover. |
+| Dataset 5.000+ & Chất lượng ảnh CC BY 4.0 | `V110-06`..`V110-11` | **PASS** | Chờ Cutover | `6.968` dòng nghiệp vụ, `649` SP (9 danh mục: 8×73 + 65), `695` ảnh WebP CC BY 4.0 (Zenodo + ABO), `0` ảnh stock/giả mạo, đối soát R2 `695/695`. |
+| Cloudflare R2 thay Vercel Blob | `V110-12` | **PASS** | Chờ Cutover | `STORAGE_DRIVER=r2` + `storage_cleanup_jobs` + `writeProductImage` ngoài TX; giữ phương án rollback Vercel Blob; `r2.dev` chờ chốt Custom Domain. |
+| Membership 4 hạng & Quản trị | `V110-13`..`V110-17` | **PASS** | Chờ Cutover | Migration `020` + `026`, `membership.test.js` (`9/9`), `v110_reporting_security_audit.test.js` (`5/5`), `membership.spec.js` & `v110-audit-uat.spec.js` PASS. |
+| Strict Cart Limit, Order Limit & 5 PENDING | `V110-18`..`V110-22` | **PASS** | Chờ Cutover | Migrations `021–023`, `026`; `cart_sku_limit.test.js` (`8/8`), `order_value_limit.test.js` (`8/8`), `pending_order_limit.test.js` (`5/5`) kèm concurrent & stale snapshot tests PASS. |
+| PostgreSQL Integrity, Optimization & Reports | `V110-23`..`V110-25` | **PASS** | Chờ Cutover | `18/18` bất biến = `0` vi phạm; `Index Only Scan` (`0.004–0.005 ms`); API P50 `0.67–35.04 ms`, `0%` lỗi; `vw_membership_tier_summary` & `vw_pending_orders_summary`. |
+| Bảo mật, UAT 6 tác nhân, Backup/Restore & Docs | `V110-26`..`V110-29` | **PASS** *(GitHub Native toggle chờ Owner)* | Chờ Cutover | `0` secrets, `0` npm vulns, `0` grants `anon`/`authenticated`, `152` Backend + `22` Frontend + Chromium/Firefox/WebKit E2E + 6-Actor UAT PASS. |
+| Nghiệm thu triển khai thực tế | `V110-30` | **PASS (Staging)** | **BLOCKED (Chờ xác nhận Cutover)** | Production read-only smoke `6/6` `200 OK` (vẫn là `v1.0.1`); chưa triển khai `v1.1.0` & chưa tạo tag `v1.1.0` cho đến khi chủ dự án duyệt cutover. |

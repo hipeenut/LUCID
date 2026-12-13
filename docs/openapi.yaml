@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: LUCID E-Commerce & Warehouse API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     Hợp đồng REST API v1 cho website thương mại điện tử thời trang LUCID (1 cửa hàng,
     1 kho, COD, phí ship mặc định 30.000 VND, 5 vai trò RBAC, PostgreSQL + Express).
@@ -20,6 +20,8 @@ tags:
     description: Đăng ký, đăng nhập, refresh, đăng xuất, đổi mật khẩu (FR-01)
   - name: Users
     description: Hồ sơ cá nhân, sổ địa chỉ và quản trị tài khoản/RBAC (FR-01)
+  - name: Membership
+    description: Hạng thành viên, chi tiêu COD ròng và quản lý chính sách
   - name: Catalog
     description: Danh mục, thương hiệu, màu/size, sản phẩm, biến thể SKU và hình ảnh (FR-02)
   - name: Inventory
@@ -35,7 +37,7 @@ tags:
   - name: Reviews
     description: Đánh giá 1-5 sao sau khi nhận hàng và kiểm duyệt Admin (FR-07)
   - name: Reports
-    description: 7 nhóm báo cáo doanh thu, lợi nhuận gộp, kho, khách hàng, KM và trạng thái đơn (FR-08)
+    description: 9 nhóm báo cáo doanh thu, lợi nhuận gộp, kho, khách hàng, hạng thành viên, đơn chờ xác nhận, KM và trạng thái đơn (FR-08 & v1.1.0)
 
 components:
   securitySchemes:
@@ -96,6 +98,55 @@ components:
         maxLength: 100
 
   schemas:
+    MembershipTierCode:
+      type: string
+      enum: [MEMBER, SILVER, GOLD, DIAMOND]
+    MembershipPolicy:
+      type: object
+      required: [minimumSpend, cartSkuLimit, orderValueLimit]
+      additionalProperties: false
+      properties:
+        minimumSpend:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$'
+        cartSkuLimit:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        orderValueLimit:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$'
+    MembershipTier:
+      type: object
+      required: [code, name, minimumSpend, cartSkuLimit, orderValueLimit, pendingOrderLimit]
+      properties:
+        code: { $ref: '#/components/schemas/MembershipTierCode' }
+        name: { type: string }
+        minimumSpend: { $ref: '#/components/schemas/MoneyVnd' }
+        cartSkuLimit: { type: integer }
+        orderValueLimit: { $ref: '#/components/schemas/MoneyVnd' }
+        pendingOrderLimit: { type: integer, enum: [5] }
+        customerCount:
+          type: integer
+          description: Chỉ có trong kết quả thống kê Admin.
+    MembershipHistoryPage:
+      type: object
+      required: [data, pagination]
+      properties:
+        pagination: { $ref: '#/components/schemas/PaginationMeta' }
+        data:
+          type: array
+          items:
+            type: object
+            required: [historyId, oldTier, newTier, spending, actorId, reason, createdAt]
+            properties:
+              historyId: { $ref: '#/components/schemas/BigIntId' }
+              oldTier: { type: string, nullable: true }
+              newTier: { type: string }
+              spending: { $ref: '#/components/schemas/MoneyVnd' }
+              actorId: { type: string, nullable: true }
+              reason: { type: string }
+              createdAt: { type: string, format: date-time }
     BigIntId:
       type: string
       pattern: '^[1-9][0-9]*$'
@@ -156,14 +207,17 @@ components:
           type: string
           example: Sản phẩm không đủ số lượng tồn kho khả dụng.
         details:
-          type: array
-          items:
-            type: object
-            properties:
-              field:
-                type: string
-              reason:
-                type: string
+          oneOf:
+            - type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  reason:
+                    type: string
+            - type: object
+              additionalProperties: true
         requestId:
           type: string
     UserProfile:
@@ -234,7 +288,7 @@ components:
           type: string
         gender:
           type: string
-          enum: [MEN, WOMEN, UNISEX]
+          enum: [MEN, WOMEN, UNISEX, UNKNOWN]
         brandName:
           type: string
         categoryName:
@@ -243,6 +297,10 @@ components:
           $ref: '#/components/schemas/MoneyVnd'
         maxPrice:
           $ref: '#/components/schemas/MoneyVnd'
+        priceBasis:
+          type: string
+          nullable: true
+          enum: [SIMULATED_VND, VERIFIED_VND, null]
         primaryImageUrl:
           type: string
           nullable: true
@@ -271,6 +329,43 @@ components:
         availableQuantity:
           type: integer
           minimum: 0
+    PendingOrderCapacity:
+      type: object
+      required: [pendingOrderCount, pendingOrderLimit]
+      properties:
+        pendingOrderCount:
+          type: integer
+          minimum: 0
+        pendingOrderLimit:
+          type: integer
+          enum: [5]
+    CartResponse:
+      type: object
+      required: [items, skuCount, skuLimit]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [cartItemId, variantId, sku, quantity]
+            properties:
+              cartItemId:
+                $ref: '#/components/schemas/BigIntId'
+              variantId:
+                $ref: '#/components/schemas/BigIntId'
+              sku:
+                type: string
+              quantity:
+                type: integer
+                minimum: 1
+        skuCount:
+          type: integer
+          minimum: 0
+          description: Số SKU khác nhau trong giỏ, mỗi SKU tính một lần.
+        skuLimit:
+          type: integer
+          minimum: 1
+          description: Giới hạn số SKU theo hạng hiện tại.
     CheckoutPreviewRequest:
       type: object
       properties:
@@ -498,6 +593,30 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    OrderValueConflict:
+      description: Xung đột nghiệp vụ. Khi vượt hạn mức, hệ thống trả ORDER_VALUE_LIMIT_EXCEEDED kèm tổng COD và hạn mức của hạng hiện tại.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: ORDER_VALUE_LIMIT_EXCEEDED
+            message: Hạng thành viên hiện tại của bạn không cho phép đặt đơn hàng vượt quá hạn mức quy định. Vui lòng điều chỉnh giỏ hàng.
+            details:
+              totalAmount: '30000001.00'
+              orderValueLimit: '30000000.00'
+    OrderSubmissionConflict:
+      description: Xung đột nghiệp vụ khi tạo đơn. Vượt giá trị đơn trả ORDER_VALUE_LIMIT_EXCEEDED. Đủ 5 đơn PENDING trả PENDING_ORDER_LIMIT_EXCEEDED.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: PENDING_ORDER_LIMIT_EXCEEDED
+            message: Bạn đang có 5 đơn hàng chờ xác nhận. Vui lòng chờ nhân viên xác nhận đơn hàng hiện tại trước khi đặt thêm.
+            details:
+              pendingOrderCount: 5
+              pendingOrderLimit: 5
 
 paths:
   # ==================== HEALTH ====================
@@ -1006,7 +1125,164 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
-  # ==================== CATALOG (FR-02) ====================
+  /membership/me:
+    get:
+      tags: [Membership]
+      summary: Hạng, chi tiêu COD ròng và tiến độ của khách đang đăng nhập
+      x-roles: [CUSTOMER]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Thông tin thành viên
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tier, spending, nextTier]
+                properties:
+                  tier: { $ref: '#/components/schemas/MembershipTier' }
+                  spending: { $ref: '#/components/schemas/MoneyVnd' }
+                  nextTier:
+                    type: object
+                    nullable: true
+                    required: [code, name, minimumSpend, remaining]
+                    properties:
+                      code: { $ref: '#/components/schemas/MembershipTierCode' }
+                      name: { type: string }
+                      minimumSpend: { $ref: '#/components/schemas/MoneyVnd' }
+                      remaining: { $ref: '#/components/schemas/MoneyVnd' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /membership/me/history:
+    get:
+      tags: [Membership]
+      summary: Lịch sử đổi hạng của khách đang đăng nhập
+      x-roles: [CUSTOMER]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Lịch sử theo thứ tự mới nhất
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipHistoryPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/membership/tiers:
+    get:
+      tags: [Membership]
+      summary: Chính sách và số khách theo hạng
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Bốn chính sách hạng hiện hành
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/MembershipTier' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/membership/tiers/{code}:
+    patch:
+      tags: [Membership]
+      summary: Chỉnh ngưỡng và hạn mức của một hạng
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/MembershipTierCode' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MembershipPolicy' }
+      responses:
+        '204':
+          description: Đã lưu và tính lại hạng nếu ngưỡng thay đổi
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/membership/customers:
+    get:
+      tags: [Membership]
+      summary: Tìm, lọc và phân trang khách hàng theo hạng
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: tier
+          in: query
+          schema: { $ref: '#/components/schemas/MembershipTierCode' }
+      responses:
+        '200':
+          description: Danh sách khách hàng cùng chi tiêu hợp lệ
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  pagination: { $ref: '#/components/schemas/PaginationMeta' }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, fullName, email, tierCode, tierName, spending]
+                      properties:
+                        userId: { $ref: '#/components/schemas/BigIntId' }
+                        fullName: { type: string }
+                        email: { type: string, format: email }
+                        tierCode: { $ref: '#/components/schemas/MembershipTierCode' }
+                        tierName: { type: string }
+                        spending: { $ref: '#/components/schemas/MoneyVnd' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/membership/customers/{userId}/history:
+    get:
+      tags: [Membership]
+      summary: Lịch sử hạng của khách được chọn
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Lịch sử hạng theo thứ tự mới nhất
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MembershipHistoryPage' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /categories:
     get:
       tags: [Catalog]
@@ -1046,7 +1322,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [MEN, WOMEN, UNISEX]
+            enum: [MEN, WOMEN, UNISEX, UNKNOWN]
         - name: colorId
           in: query
           schema:
@@ -1087,6 +1363,35 @@ paths:
                   pagination:
                     $ref: '#/components/schemas/PaginationMeta'
 
+  /banners:
+    get:
+      tags: [Catalog]
+      summary: Danh sách ảnh bìa đầu trang đang hiển thị (tối đa 10 ảnh định dạng ngang)
+      responses:
+        '200':
+          description: Danh sách ảnh bìa đầu trang đang hoạt động
+
+  /products/recommended:
+    get:
+      tags: [Catalog]
+      summary: Danh sách tối đa 15 sản phẩm "Gợi ý cho bạn" cho băng chuyền trang chủ (slot 1..15)
+      responses:
+        '200':
+          description: Danh sách sản phẩm gợi ý đang hoạt động
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  maxSlots:
+                    type: integer
+                    example: 15
+                  data:
+                    type: array
+                    maxItems: 15
+                    items:
+                      $ref: '#/components/schemas/ProductPublicSummary'
+
   /products/{slug}:
     get:
       tags: [Catalog]
@@ -1099,7 +1404,24 @@ paths:
             type: string
       responses:
         '200':
-          description: Chi tiết sản phẩm công khai
+          description: Chi tiết sản phẩm công khai có nguồn và nhãn giá khi có dữ liệu provenance.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  priceBasis:
+                    type: string
+                    nullable: true
+                    enum: [SIMULATED_VND, VERIFIED_VND, null]
+                  attribution:
+                    type: object
+                    nullable: true
+                    properties:
+                      credit: { type: string }
+                      sourceUrl: { type: string, format: uri }
+                      datasetUrl: { type: string, format: uri }
+                      licenseUrl: { type: string, format: uri }
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1332,6 +1654,189 @@ paths:
         '201':
           description: Tạo thành công
 
+  /admin/recommended-products:
+    get:
+      tags: [Catalog]
+      summary: Xem danh sách tối đa 15 sản phẩm "Gợi ý cho bạn" (ADMIN hoặc PROMOTION_STAFF)
+      x-roles: [ADMIN, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách slot 1..15 hiện tại
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Catalog]
+      summary: Lưu danh sách tối đa 15 sản phẩm ACTIVE cho băng chuyền "Gợi ý cho bạn" (ADMIN hoặc PROMOTION_STAFF)
+      x-roles: [ADMIN, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productIds]
+              additionalProperties: false
+              properties:
+                productIds:
+                  type: array
+                  maxItems: 15
+                  items:
+                    $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã cập nhật danh sách Gợi ý cho bạn
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/banners:
+    get:
+      tags: [Catalog]
+      summary: Danh sách ảnh bìa đầu trang trong quản trị (tối đa 10 ảnh ngang, chỉ ADMIN)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách ảnh bìa
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Catalog]
+      summary: Tải lên ảnh bìa trang chủ định dạng ngang (width > height, tối đa 10 ảnh, chỉ ADMIN)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Đã tạo ảnh bìa
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/banners/{bannerId}:
+    patch:
+      tags: [Catalog]
+      summary: Cập nhật tiêu đề, mô tả, đường dẫn, thứ tự hoặc trạng thái ảnh bìa (chỉ ADMIN)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: bannerId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Catalog]
+      summary: Xóa ảnh bìa trang chủ và đưa tệp R2 vào hàng đợi dọn dẹp (chỉ ADMIN)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: bannerId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa ảnh bìa
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/flash-sales:
+    get:
+      tags: [Promotions]
+      summary: Danh sách Flash Sale theo sản phẩm từ bảng riêng flash_sales
+      x-roles: [ADMIN, PROMOTION_STAFF, ORDER_STAFF]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách Flash Sale phân trang
+    post:
+      tags: [Promotions]
+      summary: Tạo Flash Sale cho sản phẩm với % giảm giá và số suất áp dụng riêng (cộng dồn được với Voucher)
+      x-roles: [ADMIN, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Đã tạo Flash Sale
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /admin/flash-sales/{flashSaleId}:
+    patch:
+      tags: [Promotions]
+      summary: Cập nhật Flash Sale sản phẩm (phần trăm giảm, số lượng suất, thời gian, trạng thái)
+      x-roles: [ADMIN, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: flashSaleId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Cập nhật thành công
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Promotions]
+      summary: Xóa Flash Sale chưa phát sinh lượt mua
+      x-roles: [ADMIN, PROMOTION_STAFF]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: flashSaleId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '204':
+          description: Đã xóa Flash Sale
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /admin/products:
     get:
       tags: [Catalog]
@@ -1383,7 +1888,7 @@ paths:
                   type: string
                 gender:
                   type: string
-                  enum: [MEN, WOMEN, UNISEX]
+                  enum: [MEN, WOMEN, UNISEX, UNKNOWN]
                 status:
                   type: string
                   enum: [ACTIVE, INACTIVE]
@@ -1589,6 +2094,41 @@ paths:
           $ref: '#/components/responses/Conflict'
 
   /admin/images/{imageId}:
+    patch:
+      tags: [Catalog]
+      summary: Thay tệp ảnh và giữ nguyên vị trí, biến thể và trạng thái ảnh chính
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: imageId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG hoặc WebP tĩnh.
+      responses:
+        '200':
+          description: Ảnh sản phẩm đã được thay
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Lưu trữ ảnh hoặc xác minh object thất bại. Ảnh hiện có vẫn được giữ.
     delete:
       tags: [Catalog]
       summary: Xóa ảnh sản phẩm
@@ -2186,6 +2726,10 @@ paths:
       responses:
         '200':
           description: Chi tiết giỏ hàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartResponse'
     delete:
       tags: [Shopping]
       summary: Xóa toàn bộ sản phẩm trong giỏ hàng ACTIVE của khách hiện tại
@@ -2202,7 +2746,8 @@ paths:
   /cart/items:
     post:
       tags: [Shopping]
-      summary: Thêm SKU vào giỏ hàng (kiểm ACTIVE & available)
+      summary: Thêm sản phẩm vào giỏ hàng
+      description: Mọi thao tác thêm hàng khi đã đạt giới hạn SKU đều trả CART_SKU_LIMIT_REACHED (409).
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2225,13 +2770,18 @@ paths:
       responses:
         '200':
           description: Đã cập nhật giỏ hàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartResponse'
         '409':
           $ref: '#/components/responses/Conflict'
 
   /cart/items/{cartItemId}:
     patch:
       tags: [Shopping]
-      summary: Cập nhật số lượng dòng giỏ hàng (kiểm ownership & available)
+      summary: Cập nhật số lượng dòng giỏ hàng
+      description: Khi đã đạt giới hạn SKU, khách hàng có thể giảm số lượng. Yêu cầu tăng số lượng trả CART_SKU_LIMIT_REACHED (409).
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2258,6 +2808,10 @@ paths:
       responses:
         '200':
           description: Cập nhật thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartResponse'
         '409':
           $ref: '#/components/responses/Conflict'
     delete:
@@ -2283,6 +2837,7 @@ paths:
     post:
       tags: [Shopping]
       summary: Xem trước giá, 5 loại KM, quà tặng, phân bổ voucher, phí ship 30k và freeship (Read-only, không giữ tồn)
+      description: Giỏ vượt số SKU trả CART_SKU_LIMIT_EXCEEDED (409). Tổng COD được kiểm tra sau giảm giá, voucher và phí giao hàng. Cho phép bằng đúng hạn mức của hạng hiện tại. Quà tặng tự động được tính khi định giá.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2305,7 +2860,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/OrderValueConflict'
 
   # ==================== PROMOTIONS (FR-05) ====================
   /vouchers/saved:
@@ -2661,6 +3216,7 @@ paths:
     post:
       tags: [Orders]
       summary: Tạo đơn COD nguyên tử (khóa SKU+quà+quota ASC, giữ reserved, idempotent)
+      description: Giao dịch tính lại tổng COD, kiểm tra giới hạn SKU, hạn mức giá trị theo hạng và tối đa 5 đơn PENDING. Replay Idempotency-Key trả đơn đã có.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2685,7 +3241,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/OrderSubmissionConflict'
     get:
       tags: [Orders]
       summary: Lịch sử đơn hàng cá nhân của khách
@@ -2704,6 +3260,27 @@ paths:
       responses:
         '200':
           description: Danh sách đơn cá nhân phân trang
+
+  /orders/pending-capacity:
+    get:
+      tags: [Orders]
+      summary: Xem số đơn chờ xác nhận và giới hạn của khách đang đăng nhập
+      x-roles: [CUSTOMER]
+      x-ownership: OWN
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Số đơn PENDING và giới hạn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PendingOrderCapacity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /orders/{orderId}:
     get:
@@ -3248,7 +3825,7 @@ paths:
         '200':
           description: Đã chốt hoàn tiền / tạo đơn thay thế thành công
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/OrderSubmissionConflict'
 
   /reviews/mine:
     get:
@@ -3509,7 +4086,7 @@ paths:
   /admin/reports/customers:
     get:
       tags: [Reports]
-      summary: Báo cáo thống kê khách hàng (số đơn, giá trị mua ròng)
+      summary: Báo cáo thống kê khách hàng (số đơn, giá trị mua ròng, hạng thành viên, đơn PENDING)
       x-roles: [ADMIN]
       security:
         - cookieAuth: []
@@ -3519,11 +4096,42 @@ paths:
         - $ref: '#/components/parameters/LimitParam'
         - $ref: '#/components/parameters/DateFromParam'
         - $ref: '#/components/parameters/DateToParam'
+        - name: tier
+          in: query
+          schema: { $ref: '#/components/schemas/MembershipTierCode' }
       responses:
         '200':
           description: Thống kê khách hàng
         '400':
           $ref: '#/components/responses/BadRequest'
+
+  /admin/reports/membership:
+    get:
+      tags: [Reports]
+      summary: Báo cáo phân bổ khách hàng và chi tiêu tích lũy theo 4 hạng thành viên (vw_membership_tier_summary)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Thống kê phân bổ hạng thành viên và nhóm khách hàng chi tiêu cao nhất
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/reports/pending-orders:
+    get:
+      tags: [Reports]
+      summary: Báo cáo hàng đợi đơn PENDING theo khách hàng và ngưỡng tối đa 5 đơn (vw_pending_orders_summary)
+      x-roles: [ORDER_STAFF, ADMIN]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Thống kê hàng đợi đơn PENDING theo khách hàng
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /admin/reports/promotions:
     get:

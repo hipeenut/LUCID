@@ -273,64 +273,159 @@ export async function getInventoryReport() {
   };
 }
 
-export async function getCustomersReport({ page, limit, offset, from = null, to = null }) {
+export async function getCustomersReport({ page, limit, offset, from = null, to = null, tier = null }) {
   if (!from && !to) {
+    const whereTier = tier ? 'WHERE tier_code = $1' : '';
+    const countParams = tier ? [tier] : [];
+    const dataParams = tier ? [tier, limit, offset] : [limit, offset];
+    const limitOffsetSql = tier ? 'LIMIT $2 OFFSET $3' : 'LIMIT $1 OFFSET $2';
     const [countRes, dataRes] = await Promise.all([
-      pool.query('SELECT COUNT(*)::int AS total FROM vw_customer_statistics'),
-      pool.query('SELECT * FROM vw_customer_statistics LIMIT $1 OFFSET $2', [limit, offset]),
+      pool.query(`SELECT COUNT(*)::int AS total FROM vw_customer_statistics ${whereTier}`, countParams),
+      pool.query(
+        `SELECT * FROM vw_customer_statistics ${whereTier} ORDER BY net_spend DESC, user_id ASC ${limitOffsetSql}`,
+        dataParams
+      ),
     ]);
     return formatPaginated(dataRes.rows, countRes.rows[0].total, page, limit);
   }
 
-  // H-07: Date-bounded customer spend & order statistics (Asia/Ho_Chi_Minh)
+  // H-07 & v1.1.0: Date-bounded customer spend & order statistics (Asia/Ho_Chi_Minh), aligned with COD membership formula
   const cteSql = `
-    WITH cust_orders AS (
+    WITH eligible_payments AS (
       SELECT o.user_id,
-             COUNT(o.order_id)::int AS completed_order_count,
-             COALESCE(SUM(GREATEST(0, (o.subtotal - o.discount_amount) - o.exchange_credit_amount)), 0)::numeric(15,2) AS gross_spend,
-             MAX(o.created_at) AS last_order_at
+             o.order_id,
+             o.created_at,
+             p.payment_id,
+             GREATEST(0, (o.subtotal - o.discount_amount) - o.exchange_credit_amount) AS merchandise,
+             p.collected_at
       FROM orders o
       JOIN payments p ON p.order_id = o.order_id
-      WHERE o.status IN ('DELIVERED', 'COMPLETED')
+      WHERE o.status = 'COMPLETED'
+        AND p.method = 'COD'
         AND p.status IN ('COLLECTED', 'PARTIALLY_REFUNDED', 'REFUNDED')
         AND p.collected_at IS NOT NULL
-        AND ($1::date IS NULL OR (p.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date)
-        AND ($2::date IS NULL OR (p.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date)
-      GROUP BY o.user_id
+    ),
+    cust_orders AS (
+      SELECT ep.user_id,
+             COUNT(ep.order_id)::int AS completed_order_count,
+             COALESCE(SUM(ep.merchandise), 0)::numeric(15,2) AS gross_spend,
+             MAX(ep.created_at) AS last_order_at
+      FROM eligible_payments ep
+      WHERE ($1::date IS NULL OR (ep.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date)
+        AND ($2::date IS NULL OR (ep.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date)
+      GROUP BY ep.user_id
     ),
     cust_refunds AS (
-      SELECT o.user_id,
+      SELECT ep.user_id,
              COALESCE(SUM(rf.merchandise_amount), 0)::numeric(15,2) AS refunded_amount
       FROM refunds rf
-      LEFT JOIN returns r ON r.return_id = rf.return_id
-      JOIN orders o ON o.order_id = COALESCE(r.order_id, rf.cancelled_replacement_order_id)
+      JOIN eligible_payments ep ON ep.payment_id = rf.payment_id
       WHERE rf.status = 'COMPLETED'
         AND ($1::date IS NULL OR (rf.refunded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date)
         AND ($2::date IS NULL OR (rf.refunded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date)
-      GROUP BY o.user_id
+      GROUP BY ep.user_id
+    ),
+    cust_pending AS (
+      SELECT user_id, COUNT(*)::int AS pending_order_count
+      FROM orders
+      WHERE status = 'PENDING'
+      GROUP BY user_id
     ),
     filtered AS (
       SELECT u.user_id, u.full_name, u.email, u.status,
              COALESCE(co.completed_order_count, 0)::int AS completed_order_count,
-             (COALESCE(co.gross_spend, 0.00) - COALESCE(cr.refunded_amount, 0.00))::numeric(15,2) AS net_spend,
-             co.last_order_at
+             ROUND(GREATEST(0, COALESCE(co.gross_spend, 0.00) - COALESCE(cr.refunded_amount, 0.00)), 2)::numeric(15,2) AS net_spend,
+             co.last_order_at,
+             COALESCE(mt.code, member_tier.code) AS tier_code,
+             COALESCE(mt.name, member_tier.name) AS tier_name,
+             COALESCE(cp.pending_order_count, 0)::int AS pending_order_count
       FROM users u
       JOIN user_roles ur ON ur.user_id = u.user_id
       JOIN roles r ON r.role_id = ur.role_id AND r.role_code = 'CUSTOMER'
+      CROSS JOIN (SELECT code, name FROM membership_tiers WHERE code = 'MEMBER') member_tier
+      LEFT JOIN customer_memberships cm ON cm.user_id = u.user_id
+      LEFT JOIN membership_tiers mt ON mt.tier_id = cm.tier_id
       LEFT JOIN cust_orders co ON co.user_id = u.user_id
       LEFT JOIN cust_refunds cr ON cr.user_id = u.user_id
-      WHERE co.completed_order_count IS NOT NULL OR cr.refunded_amount IS NOT NULL
+      LEFT JOIN cust_pending cp ON cp.user_id = u.user_id
+      WHERE (co.completed_order_count IS NOT NULL OR cr.refunded_amount IS NOT NULL)
+        AND ($3::text IS NULL OR COALESCE(mt.code, member_tier.code) = $3)
     )
   `;
 
   const [countRes, dataRes] = await Promise.all([
-    pool.query(`${cteSql} SELECT COUNT(*)::int AS total FROM filtered`, [from, to]),
+    pool.query(`${cteSql} SELECT COUNT(*)::int AS total FROM filtered`, [from, to, tier]),
     pool.query(
-      `${cteSql} SELECT * FROM filtered ORDER BY net_spend DESC, user_id ASC LIMIT $3 OFFSET $4`,
-      [from, to, limit, offset]
+      `${cteSql} SELECT * FROM filtered ORDER BY net_spend DESC, user_id ASC LIMIT $4 OFFSET $5`,
+      [from, to, tier, limit, offset]
     ),
   ]);
   return formatPaginated(dataRes.rows, countRes.rows[0].total, page, limit);
+}
+
+export async function getMembershipReport() {
+  const [tiersRes, topRes] = await Promise.all([
+    pool.query('SELECT * FROM vw_membership_tier_summary ORDER BY tier_id ASC'),
+    pool.query(
+      `SELECT user_id, full_name, email, tier_code, tier_name, completed_order_count, net_spend, pending_order_count, last_order_at
+       FROM vw_customer_statistics
+       ORDER BY net_spend DESC, user_id ASC
+       LIMIT 20`
+    ),
+  ]);
+  const totals = tiersRes.rows.reduce(
+    (acc, r) => ({
+      totalCustomers: acc.totalCustomers + Number(r.customer_count || 0),
+      totalCompletedOrders: acc.totalCompletedOrders + Number(r.completed_order_count || 0),
+      totalNetSpend: acc.totalNetSpend.plus(r.total_net_spend || 0),
+      totalPendingOrders: acc.totalPendingOrders + Number(r.total_pending_orders || 0),
+    }),
+    {
+      totalCustomers: 0,
+      totalCompletedOrders: 0,
+      totalNetSpend: new Decimal(0),
+      totalPendingOrders: 0,
+    }
+  );
+  return {
+    summary: {
+      totalCustomers: totals.totalCustomers,
+      totalCompletedOrders: totals.totalCompletedOrders,
+      totalNetSpend: totals.totalNetSpend.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+      totalPendingOrders: totals.totalPendingOrders,
+    },
+    tiers: tiersRes.rows,
+    topCustomers: topRes.rows,
+  };
+}
+
+export async function getPendingOrdersReport() {
+  const res = await pool.query(
+    'SELECT * FROM vw_pending_orders_summary ORDER BY pending_order_count DESC, oldest_pending_at ASC, user_id ASC'
+  );
+  const totals = res.rows.reduce(
+    (acc, r) => ({
+      customersWithPending: acc.customersWithPending + 1,
+      customersAtLimit: acc.customersAtLimit + (r.is_at_limit ? 1 : 0),
+      totalPendingOrders: acc.totalPendingOrders + Number(r.pending_order_count || 0),
+      totalPendingAmount: acc.totalPendingAmount.plus(r.total_pending_amount || 0),
+    }),
+    {
+      customersWithPending: 0,
+      customersAtLimit: 0,
+      totalPendingOrders: 0,
+      totalPendingAmount: new Decimal(0),
+    }
+  );
+  return {
+    summary: {
+      customersWithPending: totals.customersWithPending,
+      customersAtLimit: totals.customersAtLimit,
+      totalPendingOrders: totals.totalPendingOrders,
+      totalPendingAmount: totals.totalPendingAmount.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+    },
+    data: res.rows,
+  };
 }
 
 export async function getPromotionsReport({ from = null, to = null } = {}) {
@@ -409,18 +504,27 @@ export async function getDashboardOverview(roles = []) {
   const payload = { roles };
 
   if (isAdmin) {
-    const [rev, prof] = await Promise.all([
+    const [rev, prof, mem] = await Promise.all([
       getRevenueReport({ granularity: 'month' }),
       getProfitReport({}),
+      getMembershipReport(),
     ]);
     payload.revenue = rev;
     payload.profit = prof;
+    payload.membership = { summary: mem.summary, tiers: mem.tiers };
   }
 
-  // M-08: Align with ACCESS_MATRIX — orderStatus is ADMIN/ORDER_STAFF only; pendingReturns is shared with WAREHOUSE_STAFF
+  // M-08: Align with ACCESS_MATRIX — orderStatus & pendingQueue are ADMIN/ORDER_STAFF only; pendingReturns is shared with WAREHOUSE_STAFF
   if (isOrder) {
-    const statusCounts = await getOrderStatusReport({});
+    const [statusCounts, pendingReport] = await Promise.all([
+      getOrderStatusReport({}),
+      getPendingOrdersReport(),
+    ]);
     payload.orderStatus = statusCounts.data;
+    payload.pendingQueue = {
+      summary: pendingReport.summary,
+      topCustomers: pendingReport.data.slice(0, 10),
+    };
   }
 
   if (isOrder || isWarehouse) {
