@@ -38,6 +38,14 @@ export function BrandBannerCropper({
   onFileSelect,
   onRemove,
   disabled = false,
+  hideHeaderControls = false,
+  title = 'Thêm banner ảnh thương hiệu (không bắt buộc)',
+  subtitle = 'Nếu không thêm ảnh banner, thương hiệu sẽ hiển thị nền đen tối giản (tỉ lệ ngang 16:9). Khi tải ảnh, bạn có thể kéo và cắt xén phần ảnh thừa theo khung ngang 16:9 — ảnh gốc luôn được giữ lại để căn chỉnh lại sau.',
+  previewLabel = 'Xem trước hiển thị thực tế trên trang chủ (tỉ lệ banner ngang 16:9):',
+  previewEyebrow = 'Bộ sưu tập tuyển chọn',
+  previewTitle = '',
+  previewSubtitle = '',
+  ariaLabel = 'Khung cắt ảnh banner',
 }) {
   const fileInputRef = useRef(null);
   const stageRef = useRef(null);
@@ -54,7 +62,7 @@ export function BrandBannerCropper({
     if (!w || !h) return;
     setNaturalSize({ width: w, height: h });
     if (!crop) {
-      onCropChange(computeDefaultCrop(w, h));
+      onCropChange(computeDefaultCrop(w, h), { isInitial: true });
     }
   };
 
@@ -141,42 +149,41 @@ export function BrandBannerCropper({
         <div>
           <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-ink uppercase">
             <Crop className="h-3.5 w-3.5 text-bronze-text" aria-hidden="true" />
-            Thêm banner ảnh thương hiệu (không bắt buộc)
+            {title}
           </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-muted-strong">
-            Nếu không thêm ảnh banner, thương hiệu sẽ hiển thị nền đen tối giản (tỉ lệ ngang 16:9). Khi tải ảnh, bạn có
-            thể kéo và cắt xén phần ảnh thừa theo khung ngang 16:9 — ảnh gốc luôn được giữ lại để căn chỉnh lại sau.
-          </p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted-strong">{subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              const picked = e.target.files?.[0];
-              if (picked) onFileSelect(picked);
-              e.target.value = '';
-            }}
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            {imageUrl ? 'Chọn ảnh khác' : 'Chọn ảnh banner'}
-          </Button>
-          {imageUrl && (
-            <Button type="button" variant="subtle" size="sm" disabled={disabled} onClick={onRemove}>
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Xóa banner
+        {!hideHeaderControls && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const picked = e.target.files?.[0];
+                if (picked && onFileSelect) onFileSelect(picked);
+                e.target.value = '';
+              }}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={disabled}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              {imageUrl ? 'Chọn ảnh khác' : 'Chọn ảnh banner'}
             </Button>
-          )}
-        </div>
+            {imageUrl && onRemove && (
+              <Button type="button" variant="subtle" size="sm" disabled={disabled} onClick={onRemove}>
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Xóa banner
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {imageUrl ? (
@@ -212,7 +219,7 @@ export function BrandBannerCropper({
                 {/* Highlighted Crop Box */}
                 <div
                   role="application"
-                  aria-label="Khung cắt ảnh banner thương hiệu"
+                  aria-label={ariaLabel}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
@@ -315,9 +322,7 @@ export function BrandBannerCropper({
 
           {/* Exact 16:9 Live Storefront Preview */}
           <div>
-            <p className="mb-1 text-[11px] font-medium text-muted-strong">
-              Xem trước hiển thị thực tế trên trang chủ (tỉ lệ banner ngang 16:9):
-            </p>
+            <p className="mb-1 text-[11px] font-medium text-muted-strong">{previewLabel}</p>
             <div className="relative aspect-video w-full overflow-hidden border border-border bg-[#0A0A0A] text-canvas">
               <img
                 src={imageUrl}
@@ -332,8 +337,13 @@ export function BrandBannerCropper({
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/80" />
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">Bộ sưu tập tuyển chọn</p>
-                <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">{brandName || 'Tên thương hiệu'}</p>
+                <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">{previewEyebrow}</p>
+                <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+                  {previewTitle || brandName || 'Tên thương hiệu'}
+                </p>
+                {previewSubtitle && (
+                  <p className="mt-1.5 max-w-md truncate text-xs text-neutral-300">{previewSubtitle}</p>
+                )}
               </div>
             </div>
           </div>

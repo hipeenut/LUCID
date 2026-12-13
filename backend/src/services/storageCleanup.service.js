@@ -24,7 +24,7 @@ export async function lockR2Upload(client, url) {
   const referenced = await client.query(
     `SELECT 1 FROM product_images WHERE image_url = $1
      UNION ALL
-     SELECT 1 FROM hero_banners WHERE image_url = $1
+     SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
      UNION ALL
      SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
      LIMIT 1`,
@@ -66,7 +66,7 @@ export async function runR2Cleanup({ limit = 25, imageUrl = null } = {}) {
       const used = await client.query(
         `SELECT 1 FROM product_images WHERE image_url = $1
          UNION ALL
-         SELECT 1 FROM hero_banners WHERE image_url = $1
+         SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
          UNION ALL
          SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
          LIMIT 1`,

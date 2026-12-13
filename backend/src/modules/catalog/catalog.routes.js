@@ -541,11 +541,55 @@ export function createCatalogRouter() {
           .union([z.boolean(), z.enum(['true', 'false', ''])])
           .optional()
           .transform((v) => (v === undefined || v === '' ? true : v === true || v === 'true')),
+        crop: z.any().optional(),
       }),
     }),
     async (req, res) => {
-      const created = await catalogService.uploadAdminHeroBanner(req.file, req.validatedBody, req.user.userId);
+      let parsedCrop = null;
+      const rawCropInput = req.body?.crop;
+      if (rawCropInput !== undefined && rawCropInput !== '') {
+        let rawObj = rawCropInput;
+        if (typeof rawObj === 'string') {
+          try {
+            rawObj = JSON.parse(rawObj);
+          } catch {
+            return res.status(400).json({
+              code: 'INVALID_CROP_CONFIG',
+              message: 'Tham số crop phải là chuỗi JSON hợp lệ.',
+            });
+          }
+        }
+        const checked = cropConfigSchema.safeParse(rawObj);
+        if (!checked.success) {
+          return res.status(400).json({
+            code: 'INVALID_CROP_CONFIG',
+            message: checked.error.issues[0]?.message || 'Khung cắt ảnh bìa không hợp lệ.',
+          });
+        }
+        parsedCrop = checked.data;
+      }
+      const created = await catalogService.uploadAdminHeroBanner(
+        req.file,
+        { ...req.validatedBody, crop: parsedCrop },
+        req.user.userId
+      );
       res.status(201).json(created);
+    }
+  );
+
+  router.patch(
+    '/admin/banners/:bannerId/crop',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    validate({
+      params: z.object({ bannerId: bigIntIdSchema }),
+      body: z.object({ crop: cropConfigSchema }).strict(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await catalogService.recropAdminHeroBanner(req.validatedParams.bannerId, req.validatedBody.crop)
+      );
     }
   );
 

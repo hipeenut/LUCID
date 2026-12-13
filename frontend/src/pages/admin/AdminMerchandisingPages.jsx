@@ -9,10 +9,11 @@ import {
   ArrowDown,
   X,
   Plus,
-  Edit3,
   Eye,
   EyeOff,
+  Crop,
 } from 'lucide-react';
+import { BrandBannerCropper } from '../../components/admin/BrandBannerCropper.jsx';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
@@ -47,12 +48,24 @@ export function AdminBannersPage() {
   const [uploading, setUploading] = useState(false);
 
   const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
   const [previewMeta, setPreviewMeta] = useState(null);
+  const [uploadCrop, setUploadCrop] = useState(null);
   const [form, setForm] = useState({ title: '', subtitle: '', linkUrl: '', sortOrder: '' });
   const [editing, setEditing] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,6 +89,7 @@ export function AdminBannersPage() {
     if (!picked) {
       setFile(null);
       setPreviewMeta(null);
+      setUploadCrop(null);
       return;
     }
     const objectUrl = URL.createObjectURL(picked);
@@ -87,6 +101,7 @@ export function AdminBannersPage() {
       if (!(width > height)) {
         setFile(null);
         setPreviewMeta(null);
+        setUploadCrop(null);
         e.target.value = '';
         toast.error(
           `Ảnh bìa bắt buộc phải có định dạng ngang (chiều rộng > chiều cao). Ảnh vừa chọn có kích thước ${width}×${height}px.`
@@ -94,12 +109,14 @@ export function AdminBannersPage() {
         return;
       }
       setFile(picked);
+      setUploadCrop(null);
       setPreviewMeta({ width, height, name: picked.name, size: picked.size });
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
       setFile(null);
       setPreviewMeta(null);
+      setUploadCrop(null);
       e.target.value = '';
       toast.error('Không thể đọc kích thước ảnh. Vui lòng chọn tệp JPEG, PNG hoặc WebP hợp lệ.');
     };
@@ -122,9 +139,11 @@ export function AdminBannersPage() {
       if (form.subtitle.trim()) body.append('subtitle', form.subtitle.trim());
       if (form.linkUrl.trim()) body.append('linkUrl', form.linkUrl.trim());
       if (form.sortOrder) body.append('sortOrder', String(form.sortOrder));
+      if (uploadCrop) body.append('crop', JSON.stringify(uploadCrop));
       await api.post('/admin/banners', body);
       setFile(null);
       setPreviewMeta(null);
+      setUploadCrop(null);
       setForm({ title: '', subtitle: '', linkUrl: '', sortOrder: '' });
       const inputEl = document.getElementById('hero-banner-file-input');
       if (inputEl) inputEl.value = '';
@@ -159,7 +178,14 @@ export function AdminBannersPage() {
         sortOrder: Number(editing.sortOrder || 1),
         isActive: Boolean(editing.isActive),
       });
-      toast.success('Đã cập nhật thông tin ảnh bìa.');
+      if (editing.cropDirty && editing.cropConfig) {
+        await api.patch(`/admin/banners/${editing.bannerId}/crop`, {
+          crop: editing.cropConfig,
+        });
+      }
+      toast.success(
+        editing.cropDirty ? 'Đã cập nhật thông tin và căn chỉnh lại ảnh bìa.' : 'Đã cập nhật thông tin ảnh bìa.'
+      );
       setEditing(null);
       await load();
     } catch (err) {
@@ -270,6 +296,23 @@ export function AdminBannersPage() {
             </Button>
           </div>
         </div>
+
+        {previewUrl && (
+          <BrandBannerCropper
+            hideHeaderControls
+            imageUrl={previewUrl}
+            crop={uploadCrop}
+            onCropChange={(nextCrop) => setUploadCrop(nextCrop)}
+            disabled={uploading}
+            title="Căn chỉnh & cắt xén khung hiển thị ảnh bìa (16:9)"
+            subtitle="Kéo khung sáng hoặc điều chỉnh thu phóng, dịch ngang/dọc để chọn vùng hiển thị tối ưu cho đầu trang chủ. Ảnh gốc luôn được giữ nguyên để căn chỉnh lại bất cứ lúc nào."
+            previewLabel="Xem trước ảnh bìa đầu trang chủ (tỉ lệ 16:9):"
+            previewEyebrow="LUCID Fashion Boutique • Đa thương hiệu"
+            previewTitle={form.title.trim() || 'Tối giản tinh tế, chuẩn mực đương đại.'}
+            previewSubtitle={form.subtitle.trim()}
+            ariaLabel="Khung cắt ảnh bìa trang chủ"
+          />
+        )}
       </form>
 
       {/* Banner List */}
@@ -327,11 +370,14 @@ export function AdminBannersPage() {
                         linkUrl: b.linkUrl || '',
                         sortOrder: String(b.sortOrder),
                         isActive: b.isActive,
+                        originalImageUrl: b.originalImageUrl || b.imageUrl,
+                        cropConfig: b.cropConfig || null,
+                        cropDirty: false,
                       })
                     }
                   >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sửa
+                    <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+                    Căn chỉnh / Sửa
                   </Button>
                   <Button size="xs" variant="subtle" onClick={() => handleToggleActive(b)}>
                     {b.isActive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -349,23 +395,56 @@ export function AdminBannersPage() {
       )}
 
       {editing && (
-        <Modal open onClose={() => !savingEdit && setEditing(null)} title="Chỉnh sửa thông tin ảnh bìa" size="md">
+        <Modal
+          open
+          onClose={() => !savingEdit && setEditing(null)}
+          title="Căn chỉnh & Chỉnh sửa ảnh bìa trang chủ"
+          size="lg"
+        >
           <form onSubmit={handleSaveEdit} className="space-y-4">
-            <Input
-              label="Tiêu đề"
-              value={editing.title}
-              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-            />
+            {editing.originalImageUrl && (
+              <BrandBannerCropper
+                hideHeaderControls
+                imageUrl={editing.originalImageUrl}
+                crop={editing.cropConfig}
+                onCropChange={(nextCrop, meta) =>
+                  setEditing((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          cropConfig: nextCrop,
+                          cropDirty: prev.cropDirty || !meta?.isInitial,
+                        }
+                      : prev
+                  )
+                }
+                disabled={savingEdit}
+                title="Căn chỉnh lại khung hiển thị từ ảnh gốc (16:9)"
+                subtitle="Kéo khung sáng hoặc dùng thanh trượt thu phóng / dịch chuyển để lấy góc hiển thị đẹp nhất — ảnh gốc luôn được giữ nguyên không giảm chất lượng."
+                previewLabel="Xem trước ảnh bìa đầu trang chủ sau căn chỉnh (tỉ lệ 16:9):"
+                previewEyebrow="LUCID Fashion Boutique • Đa thương hiệu"
+                previewTitle={editing.title.trim() || 'Tối giản tinh tế, chuẩn mực đương đại.'}
+                previewSubtitle={editing.subtitle.trim()}
+                ariaLabel="Khung căn chỉnh lại ảnh bìa trang chủ"
+              />
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Tiêu đề"
+                value={editing.title}
+                onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+              />
+              <Input
+                label="Đường dẫn CTA"
+                placeholder="/products"
+                value={editing.linkUrl}
+                onChange={(e) => setEditing({ ...editing, linkUrl: e.target.value })}
+              />
+            </div>
             <Input
               label="Mô tả ngắn"
               value={editing.subtitle}
               onChange={(e) => setEditing({ ...editing, subtitle: e.target.value })}
-            />
-            <Input
-              label="Đường dẫn CTA"
-              placeholder="/products"
-              value={editing.linkUrl}
-              onChange={(e) => setEditing({ ...editing, linkUrl: e.target.value })}
             />
             <div className="grid grid-cols-2 gap-3">
               <Input
@@ -387,11 +466,11 @@ export function AdminBannersPage() {
               </Select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => setEditing(null)}>
+              <Button type="button" variant="secondary" onClick={() => setEditing(null)} disabled={savingEdit}>
                 Hủy
               </Button>
               <Button type="submit" loading={savingEdit}>
-                Lưu thay đổi
+                {editing.cropDirty ? 'Lưu thông tin & Căn chỉnh' : 'Lưu thay đổi'}
               </Button>
             </div>
           </form>

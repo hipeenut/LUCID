@@ -100,40 +100,15 @@ function HeroBannerSlider({ banners }) {
           />
         </>
       ) : (
-        /* Obsidian & Champagne Gold Luxury Backdrop when no custom hero banners exist */
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#070708]">
-          {/* Primary warm champagne-gold radial illumination */}
+        /* Deep matte black with subtle whisper of warm champagne gold */
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#060607]">
           <div
             className="absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(196, 169, 121, 0.24) 0%, rgba(180, 155, 114, 0.08) 42%, rgba(7, 7, 8, 0) 74%), radial-gradient(ellipse 55% 40% at 50% 100%, rgba(180, 155, 114, 0.14) 0%, rgba(7, 7, 8, 0) 70%)',
+                'radial-gradient(ellipse 60% 50% at 50% 46%, rgba(196, 169, 121, 0.14) 0%, rgba(180, 155, 114, 0.04) 46%, rgba(6, 6, 7, 0) 76%)',
             }}
           />
-          {/* Subtle architectural diagonal gold sheen */}
-          <div
-            className="absolute inset-0 opacity-30"
-            style={{
-              background:
-                'linear-gradient(125deg, rgba(7,7,8,0) 32%, rgba(212,184,134,0.12) 49%, rgba(212,184,134,0.03) 53%, rgba(7,7,8,0) 68%)',
-            }}
-          />
-          {/* Faint monumental LUCID watermark */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="select-none font-serif text-[clamp(6rem,20vw,16rem)] leading-none font-semibold tracking-[0.38em] text-[#D4B886]/[0.045] uppercase">
-              LUCID
-            </span>
-          </div>
-          {/* Double hairline champagne-gold editorial border + corner accents */}
-          <div className="absolute inset-4 border border-[#C4A979]/25 sm:inset-7 lg:inset-9">
-            <span className="absolute -top-px -left-px h-5 w-5 border-t-2 border-l-2 border-[#D4B886]/75" />
-            <span className="absolute -top-px -right-px h-5 w-5 border-t-2 border-r-2 border-[#D4B886]/75" />
-            <span className="absolute -bottom-px -left-px h-5 w-5 border-b-2 border-l-2 border-[#D4B886]/75" />
-            <span className="absolute -right-px -bottom-px h-5 w-5 border-r-2 border-b-2 border-[#D4B886]/75" />
-          </div>
-          {/* Top & bottom delicate gold horizon gleam */}
-          <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-[#D4B886]/55 to-transparent" />
-          <div className="absolute right-0 bottom-0 left-0 h-px bg-gradient-to-r from-transparent via-[#D4B886]/55 to-transparent" />
         </div>
       )}
 
@@ -163,12 +138,6 @@ function HeroBannerSlider({ banners }) {
           hasCustomBanners ? 'justify-end pb-16 lg:pb-20' : 'justify-center py-14'
         }`}
       >
-        {!hasCustomBanners && (
-          <div
-            aria-hidden="true"
-            className="mb-5 h-px w-16 bg-gradient-to-r from-transparent via-[#D4B886] to-transparent"
-          />
-        )}
         <p className="text-[11px] font-medium tracking-[0.34em] text-[#D4B886] uppercase">
           LUCID Fashion Boutique • Đa thương hiệu
         </p>

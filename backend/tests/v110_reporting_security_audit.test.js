@@ -666,4 +666,60 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       await owner.query('DELETE FROM brands WHERE brand_id = $1', [brandId]);
     }
   });
+
+  it('Migration 033: Hero cover banner supports upload crop, preserves original image for re-alignment, and enforces landscape crop', async () => {
+    const { default: sharp } = await import('sharp');
+    const wideImage = await sharp({
+      create: { width: 1600, height: 1000, channels: 3, background: { r: 18, g: 16, b: 14 } },
+    }).jpeg().toBuffer();
+
+    await owner.query('DELETE FROM hero_banners');
+    try {
+      // Upload landscape hero banner with custom crop region (1600x1000 -> 1280x720)
+      const created = await request(app)
+        .post('/api/v1/admin/banners')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('title', 'Hero Crop Test')
+        .field('crop', JSON.stringify({ x: 0.1, y: 0.14, width: 0.8, height: 0.72 }))
+        .attach('file', wideImage, 'hero-wide.jpg');
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      expect(created.body.originalImageUrl).toBeTruthy();
+      expect(created.body.imageUrl).toBeTruthy();
+      expect(created.body.imageUrl).not.toBe(created.body.originalImageUrl);
+      expect(created.body.width).toBeGreaterThan(created.body.height);
+      expect(created.body.cropConfig).toMatchObject({ x: 0.1, y: 0.14, width: 0.8, height: 0.72 });
+
+      const bannerId = created.body.bannerId;
+      const originalUrl = created.body.originalImageUrl;
+      const firstCroppedUrl = created.body.imageUrl;
+
+      // Non-admin cannot re-crop hero banner
+      const forbidden = await request(app)
+        .patch(`/api/v1/admin/banners/${bannerId}/crop`)
+        .set('Authorization', `Bearer ${promoToken}`)
+        .send({ crop: { x: 0, y: 0.05, width: 1, height: 0.9 } });
+      expect(forbidden.status).toBe(403);
+
+      // Portrait crop region rejected with 400 HERO_BANNER_LANDSCAPE_REQUIRED
+      const rejectPortraitCrop = await request(app)
+        .patch(`/api/v1/admin/banners/${bannerId}/crop`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ crop: { x: 0.25, y: 0, width: 0.2, height: 0.9 } });
+      expect(rejectPortraitCrop.status).toBe(400);
+      expect(rejectPortraitCrop.body.code).toBe('HERO_BANNER_LANDSCAPE_REQUIRED');
+
+      // Re-crop from preserved original image -> updates imageUrl & cropConfig while keeping originalImageUrl
+      const recropped = await request(app)
+        .patch(`/api/v1/admin/banners/${bannerId}/crop`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ crop: { x: 0.05, y: 0.05, width: 0.9, height: 0.81 } });
+      expect(recropped.status, JSON.stringify(recropped.body)).toBe(200);
+      expect(recropped.body.originalImageUrl).toBe(originalUrl);
+      expect(recropped.body.imageUrl).not.toBe(firstCroppedUrl);
+      expect(recropped.body.width).toBeGreaterThan(recropped.body.height);
+      expect(recropped.body.cropConfig).toMatchObject({ x: 0.05, y: 0.05, width: 0.9, height: 0.81 });
+    } finally {
+      await owner.query('DELETE FROM hero_banners');
+    }
+  });
 });

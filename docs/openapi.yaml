@@ -1833,7 +1833,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       tags: [Catalog]
-      summary: Tải lên ảnh bìa trang chủ định dạng ngang (width > height, tối đa 10 ảnh, chỉ ADMIN)
+      summary: Tải lên ảnh bìa trang chủ định dạng ngang (width > height, tối đa 10 ảnh, hỗ trợ căn chỉnh crop & lưu ảnh gốc, chỉ ADMIN)
       x-roles: [ADMIN]
       security:
         - cookieAuth: []
@@ -1884,6 +1884,57 @@ paths:
       responses:
         '204':
           description: Đã xóa ảnh bìa
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/banners/{bannerId}/crop:
+    patch:
+      tags: [Catalog]
+      summary: Căn chỉnh / cắt xén lại ảnh bìa trang chủ từ ảnh gốc đã lưu (chỉ ADMIN)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: bannerId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [crop]
+              properties:
+                crop:
+                  type: object
+                  required: [x, y, width, height]
+                  properties:
+                    x:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    y:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+                    width:
+                      type: number
+                      minimum: 0.05
+                      maximum: 1
+                    height:
+                      type: number
+                      minimum: 0.05
+                      maximum: 1
+      responses:
+        '200':
+          description: Đã căn chỉnh lại ảnh bìa từ ảnh gốc
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
 

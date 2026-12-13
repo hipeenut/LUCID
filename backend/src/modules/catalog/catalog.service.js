@@ -11,7 +11,6 @@ import {
   readOwnedImageBuffer,
   removeLocalImageIfOwned,
   renderCroppedBrandBanner,
-  saveHeroBannerImage,
   savePreparedBuffer,
   saveProductImage,
 } from '../../services/storage.service.js';
@@ -1426,10 +1425,16 @@ export async function saveAdminRecommendedProducts(productIds, actorId) {
 // ==================== HERO COVER BANNERS (MAX 10 LANDSCAPE IMAGES) ====================
 const MAX_HERO_BANNERS = 10;
 
-function heroBannerDto(r) {
+function heroBannerDto(r, { includeAdmin = false } = {}) {
   return {
     bannerId: r.banner_id,
     imageUrl: r.image_url,
+    ...(includeAdmin
+      ? {
+          originalImageUrl: r.original_image_url || r.image_url,
+          cropConfig: r.crop_config || null,
+        }
+      : {}),
     title: r.title,
     subtitle: r.subtitle,
     linkUrl: r.link_url,
@@ -1454,7 +1459,7 @@ export async function listPublicHeroBanners() {
   );
   return {
     maxBanners: MAX_HERO_BANNERS,
-    data: res.rows.map(heroBannerDto),
+    data: res.rows.map((r) => heroBannerDto(r)),
   };
 }
 
@@ -1465,13 +1470,13 @@ export async function listAdminHeroBanners() {
   );
   return {
     maxBanners: MAX_HERO_BANNERS,
-    data: res.rows.map(heroBannerDto),
+    data: res.rows.map((r) => heroBannerDto(r, { includeAdmin: true })),
   };
 }
 
 export async function uploadAdminHeroBanner(
   file,
-  { title = null, subtitle = null, linkUrl = null, sortOrder = null, isActive = true } = {},
+  { title = null, subtitle = null, linkUrl = null, sortOrder = null, isActive = true, crop = null } = {},
   actorId = null
 ) {
   const countRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM hero_banners');
@@ -1483,44 +1488,213 @@ export async function uploadAdminHeroBanner(
   }
 
   const nextSort = sortOrder ?? Math.min(MAX_HERO_BANNERS, countRes.rows[0].cnt + 1);
+  const original = await prepareHeroBannerImage(file);
+  let cropped = null;
+  if (crop) {
+    cropped = await renderCroppedBrandBanner(original.buffer, crop);
+    if (!(cropped.width > cropped.height)) {
+      throw AppError.badRequest(
+        'HERO_BANNER_LANDSCAPE_REQUIRED',
+        `Vùng cắt ảnh bìa phải có định dạng ngang (chiều rộng > chiều cao). Vùng chọn hiện tại là ${cropped.width}×${cropped.height}px.`
+      );
+    }
+  }
+  const finalAsset = cropped || original;
+  const cropJson = cropped ? JSON.stringify(cropped.normalizedCrop) : null;
 
   if (env.storage.driver === 'r2') {
     const config = getR2Config();
-    const prepared = await prepareHeroBannerImage(file);
-    const object = prepareR2BannerObject(prepared, config);
-    await reserveR2Upload(object.url);
+    const origObj = prepareR2BannerObject(original, config);
+    const cropObj = cropped ? prepareR2BannerObject(cropped, config) : origObj;
+    const uniqueUrls = Array.from(new Set([origObj.url, cropObj.url])).sort();
+    for (const url of uniqueUrls) {
+      await reserveR2Upload(url);
+    }
     try {
-      await ensureR2Object(object, config);
+      await ensureR2Object(origObj, config);
+      if (cropObj.url !== origObj.url) {
+        await ensureR2Object(cropObj, config);
+      }
       const row = await withTransaction(async (client) => {
-        await lockR2Upload(client, object.url);
+        for (const url of uniqueUrls) {
+          await lockR2Upload(client, url);
+        }
         const ins = await client.query(
-          `INSERT INTO hero_banners (image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          `INSERT INTO hero_banners (image_url, original_image_url, crop_config, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
+           VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10, $11)
            RETURNING *`,
-          [object.url, title, subtitle, linkUrl, prepared.width, prepared.height, nextSort, Boolean(isActive), actorId]
+          [
+            cropObj.url,
+            origObj.url,
+            cropJson,
+            title,
+            subtitle,
+            linkUrl,
+            finalAsset.width,
+            finalAsset.height,
+            nextSort,
+            Boolean(isActive),
+            actorId,
+          ]
         );
-        await finishR2Upload(client, object.url);
+        for (const url of uniqueUrls) {
+          await finishR2Upload(client, url);
+        }
         return ins.rows[0];
       });
-      return heroBannerDto(row);
+      return heroBannerDto(row, { includeAdmin: true });
     } catch (error) {
-      await scheduleImmediateR2Cleanup(object.url).catch(() => {});
-      await runR2Cleanup({ limit: 1, imageUrl: object.url }).catch(() => {});
+      for (const url of uniqueUrls) {
+        await scheduleImmediateR2Cleanup(url).catch(() => {});
+        await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
+      }
       throw error;
     }
   }
 
-  const saved = await saveHeroBannerImage(file);
+  const savedOrig = await savePreparedBuffer(original.buffer, original.detected);
+  let savedCrop = savedOrig;
+  if (cropped) {
+    try {
+      savedCrop = await savePreparedBuffer(cropped.buffer, cropped.detected);
+    } catch (error) {
+      await removeLocalImageIfOwned(savedOrig.url).catch(() => {});
+      throw error;
+    }
+  }
   try {
     const ins = await pool.query(
-      `INSERT INTO hero_banners (image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO hero_banners (image_url, original_image_url, crop_config, title, subtitle, link_url, width, height, sort_order, is_active, created_by)
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
-      [saved.url, title, subtitle, linkUrl, saved.width, saved.height, nextSort, Boolean(isActive), actorId]
+      [
+        savedCrop.url,
+        savedOrig.url,
+        cropJson,
+        title,
+        subtitle,
+        linkUrl,
+        finalAsset.width,
+        finalAsset.height,
+        nextSort,
+        Boolean(isActive),
+        actorId,
+      ]
     );
-    return heroBannerDto(ins.rows[0]);
+    return heroBannerDto(ins.rows[0], { includeAdmin: true });
   } catch (error) {
-    await removeLocalImageIfOwned(saved.url).catch(() => {});
+    await removeLocalImageIfOwned(savedOrig.url).catch(() => {});
+    if (savedCrop.url !== savedOrig.url) {
+      await removeLocalImageIfOwned(savedCrop.url).catch(() => {});
+    }
+    throw error;
+  }
+}
+
+export async function recropAdminHeroBanner(bannerId, rawCrop) {
+  const curRes = await pool.query(
+    'SELECT banner_id, image_url, original_image_url FROM hero_banners WHERE banner_id = $1',
+    [bannerId]
+  );
+  if (curRes.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
+  const origUrl = curRes.rows[0].original_image_url || curRes.rows[0].image_url;
+  if (!origUrl) {
+    throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy ảnh bìa gốc để căn chỉnh.');
+  }
+
+  let originalBuffer;
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const key = ownedR2Key(origUrl, config);
+    if (!key) {
+      throw AppError.badRequest('ORIGINAL_BANNER_UNREADABLE', 'Ảnh bìa gốc không nằm trong vùng lưu trữ R2 hợp lệ.');
+    }
+    originalBuffer = await getR2ObjectBuffer(key, config);
+  } else {
+    originalBuffer = await readOwnedImageBuffer(origUrl);
+  }
+
+  const cropped = await renderCroppedBrandBanner(originalBuffer, rawCrop);
+  if (!(cropped.width > cropped.height)) {
+    throw AppError.badRequest(
+      'HERO_BANNER_LANDSCAPE_REQUIRED',
+      `Vùng cắt ảnh bìa phải có định dạng ngang (chiều rộng > chiều cao). Vùng chọn hiện tại là ${cropped.width}×${cropped.height}px.`
+    );
+  }
+
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const cropObj = prepareR2BannerObject(cropped, config);
+    await reserveR2Upload(cropObj.url);
+    try {
+      await ensureR2Object(cropObj, config);
+      const { row, oldUrl } = await withTransaction(async (client) => {
+        const cur = await client.query(
+          'SELECT image_url, original_image_url FROM hero_banners WHERE banner_id = $1 FOR UPDATE',
+          [bannerId]
+        );
+        if (cur.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
+        const currentOrig = cur.rows[0].original_image_url || cur.rows[0].image_url;
+        if (currentOrig !== origUrl) {
+          throw AppError.conflict('BANNER_CHANGED', 'Ảnh bìa gốc vừa được thay đổi. Vui lòng tải lại trang và thử lại.');
+        }
+        await lockR2Upload(client, cropObj.url);
+        const upd = await client.query(
+          `UPDATE hero_banners
+           SET image_url = $1,
+               original_image_url = COALESCE(original_image_url, $2),
+               crop_config = $3::jsonb,
+               width = $4,
+               height = $5
+           WHERE banner_id = $6
+           RETURNING *`,
+          [cropObj.url, origUrl, JSON.stringify(cropped.normalizedCrop), cropped.width, cropped.height, bannerId]
+        );
+        await finishR2Upload(client, cropObj.url);
+        const prevCrop = cur.rows[0].image_url;
+        const stale =
+          prevCrop && prevCrop !== cropObj.url && prevCrop !== origUrl && ownedR2Key(prevCrop, config)
+            ? prevCrop
+            : null;
+        if (stale) await queueR2Cleanup(client, stale, 0);
+        return { row: upd.rows[0], oldUrl: stale };
+      });
+      if (oldUrl) await runR2Cleanup({ limit: 1, imageUrl: oldUrl }).catch(() => {});
+      return heroBannerDto(row, { includeAdmin: true });
+    } catch (error) {
+      await scheduleImmediateR2Cleanup(cropObj.url).catch(() => {});
+      await runR2Cleanup({ limit: 1, imageUrl: cropObj.url }).catch(() => {});
+      throw error;
+    }
+  }
+
+  const savedCrop = await savePreparedBuffer(cropped.buffer, cropped.detected);
+  try {
+    const { row, oldUrl } = await withTransaction(async (client) => {
+      const cur = await client.query(
+        'SELECT image_url, original_image_url FROM hero_banners WHERE banner_id = $1 FOR UPDATE',
+        [bannerId]
+      );
+      if (cur.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
+      const upd = await client.query(
+        `UPDATE hero_banners
+         SET image_url = $1,
+             original_image_url = COALESCE(original_image_url, $2),
+             crop_config = $3::jsonb,
+             width = $4,
+             height = $5
+         WHERE banner_id = $6
+         RETURNING *`,
+        [savedCrop.url, origUrl, JSON.stringify(cropped.normalizedCrop), cropped.width, cropped.height, bannerId]
+      );
+      const prevCrop = cur.rows[0].image_url;
+      const stale = prevCrop && prevCrop !== savedCrop.url && prevCrop !== origUrl ? prevCrop : null;
+      return { row: upd.rows[0], oldUrl: stale };
+    });
+    if (oldUrl) await removeLocalImageIfOwned(oldUrl).catch(() => {});
+    return heroBannerDto(row, { includeAdmin: true });
+  } catch (error) {
+    await removeLocalImageIfOwned(savedCrop.url).catch(() => {});
     throw error;
   }
 }
@@ -1551,24 +1725,33 @@ export async function updateAdminHeroBanner(bannerId, input) {
     ]
   );
   if (res.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
-  return heroBannerDto(res.rows[0]);
+  return heroBannerDto(res.rows[0], { includeAdmin: true });
 }
 
 export async function deleteAdminHeroBanner(bannerId) {
   const config = env.storage.driver === 'r2' ? getR2Config() : null;
-  const imageUrl = await withTransaction(async (client) => {
-    const del = await client.query('DELETE FROM hero_banners WHERE banner_id = $1 RETURNING image_url', [bannerId]);
+  const staleUrls = await withTransaction(async (client) => {
+    const del = await client.query(
+      'DELETE FROM hero_banners WHERE banner_id = $1 RETURNING image_url, original_image_url',
+      [bannerId]
+    );
     if (del.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
-    const url = del.rows[0].image_url;
-    if (config && ownedR2Key(url, config)) {
-      await queueR2Cleanup(client, url, 0);
+    const urls = Array.from(
+      new Set([del.rows[0].image_url, del.rows[0].original_image_url].filter(Boolean))
+    );
+    if (config) {
+      for (const u of urls) {
+        if (ownedR2Key(u, config)) await queueR2Cleanup(client, u, 0);
+      }
     }
-    return url;
+    return urls;
   });
-  if (config && ownedR2Key(imageUrl, config)) {
-    await runR2Cleanup({ limit: 1, imageUrl }).catch(() => {});
-  } else {
-    await removeLocalImageIfOwned(imageUrl).catch(() => {});
+  for (const url of staleUrls) {
+    if (config && ownedR2Key(url, config)) {
+      await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
+    } else {
+      await removeLocalImageIfOwned(url).catch(() => {});
+    }
   }
 }
 
