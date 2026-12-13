@@ -1,4 +1,5 @@
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
+import { BrandBannerCropper } from '../../components/admin/BrandBannerCropper.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3, Star, ArrowUp, ArrowDown, X } from 'lucide-react';
@@ -1119,9 +1120,303 @@ const categoryFields = [
   },
   { key: 'sortOrder', label: 'Thứ tự', type: 'number' },
 ];
-const brandFields = [{key:'name',label:'Tên thương hiệu',required:true,maxLength:120},{key:'slug',label:'Slug',required:true,maxLength:140},{key:'description',label:'Mô tả'}];
 export function AdminCategoriesPage() { return <ReferenceManager title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
-export function AdminBrandsPage() { return <ReferenceManager title="Quản lý Thương hiệu" endpoint="/admin/brands" idKey="brandId" fields={brandFields} />; }
+
+export function AdminBrandsPage() {
+  const toast = useToast();
+  const [items, setItems] = useState([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [form, setForm] = useState({ name: '', slug: '', description: '', status: 'ACTIVE' });
+  const [bannerFile, setBannerFile] = useState(null);
+  const [bannerPreviewUrl, setBannerPreviewUrl] = useState(null);
+  const [bannerCrop, setBannerCrop] = useState(null);
+  const [cropDirty, setCropDirty] = useState(false);
+  const [removeBannerFlag, setRemoveBannerFlag] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/admin/brands');
+      setItems(res?.data || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Clean up local object URL when preview file changes or unmounts
+  useEffect(() => {
+    if (!bannerFile) return undefined;
+    const url = URL.createObjectURL(bannerFile);
+    setBannerPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [bannerFile]);
+
+  const closeModal = () => {
+    if (saving) return;
+    setModalOpen(false);
+    setEditing(null);
+    setBannerFile(null);
+    setBannerPreviewUrl(null);
+    setBannerCrop(null);
+    setCropDirty(false);
+    setRemoveBannerFlag(false);
+  };
+
+  const openModal = (brand = null) => {
+    setEditing(brand);
+    setSlugTouched(Boolean(brand));
+    setForm({
+      name: brand?.name || '',
+      slug: brand?.slug || '',
+      description: brand?.description || '',
+      status: brand?.status || 'ACTIVE',
+    });
+    setBannerFile(null);
+    setBannerPreviewUrl(brand?.bannerOriginalImageUrl || brand?.bannerImageUrl || null);
+    setBannerCrop(brand?.bannerCropConfig || null);
+    setCropDirty(false);
+    setRemoveBannerFlag(false);
+    setModalOpen(true);
+  };
+
+  const handleSelectFile = (file) => {
+    setBannerFile(file);
+    setBannerCrop(null);
+    setCropDirty(true);
+    setRemoveBannerFlag(false);
+  };
+
+  const handleRemoveBanner = () => {
+    setBannerFile(null);
+    setBannerPreviewUrl(null);
+    setBannerCrop(null);
+    setCropDirty(false);
+    setRemoveBannerFlag(true);
+  };
+
+  const handleCropChange = (nextCrop) => {
+    setBannerCrop(nextCrop);
+    setCropDirty(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        slug: form.slug.trim().toLowerCase(),
+        description: form.description.trim() || null,
+      };
+      let brandId;
+      if (editing) {
+        await api.patch(`/admin/brands/${editing.brandId}`, { ...payload, status: form.status });
+        brandId = editing.brandId;
+      } else {
+        const created = await api.post('/admin/brands', payload);
+        brandId = created.brandId;
+      }
+
+      if (removeBannerFlag && editing?.bannerImageUrl) {
+        await api.delete(`/admin/brands/${brandId}/banner`);
+      } else if (bannerFile) {
+        const fd = new FormData();
+        fd.append('image', bannerFile);
+        if (bannerCrop) fd.append('crop', JSON.stringify(bannerCrop));
+        await api.post(`/admin/brands/${brandId}/banner`, fd);
+      } else if (editing?.bannerOriginalImageUrl && cropDirty && bannerCrop) {
+        await api.patch(`/admin/brands/${brandId}/banner/crop`, { crop: bannerCrop });
+      }
+
+      toast.success(editing ? 'Đã cập nhật thương hiệu và banner.' : 'Đã thêm thương hiệu mới.');
+      setModalOpen(false);
+      setEditing(null);
+      setBannerFile(null);
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const q = search.toLocaleLowerCase('vi');
+  const filtered = items.filter(
+    (b) =>
+      String(b.name || '').toLocaleLowerCase('vi').includes(q) ||
+      String(b.slug || '').toLocaleLowerCase('vi').includes(q) ||
+      String(b.description || '').toLocaleLowerCase('vi').includes(q)
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Thương hiệu</h1>
+          <p className="mt-1 text-xs text-muted-strong">
+            Hỗ trợ thêm ảnh banner thương hiệu (không bắt buộc), cắt xén theo tỉ lệ 3:1 và giữ nguyên ảnh gốc để căn
+            chỉnh lại. Thương hiệu không có ảnh banner hiển thị nền đen tối giản.
+          </p>
+        </div>
+        <Button onClick={() => openModal()}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Thêm mới
+        </Button>
+      </div>
+
+      <Input label="Tìm kiếm thương hiệu" value={search} onChange={(e) => setSearch(e.target.value)} />
+
+      {loading ? (
+        <LoadingSkeleton rows={4} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : filtered.length === 0 ? (
+        <EmptyState title="Không có thương hiệu phù hợp" />
+      ) : (
+        <>
+          <p className="text-xs text-muted-strong">
+            {filtered.length} / {items.length} thương hiệu
+          </p>
+          <div className="overflow-x-auto border border-border bg-canvas">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="border-b border-border bg-cream uppercase">
+                <tr>
+                  <th className="px-4 py-3">Banner</th>
+                  <th className="px-4 py-3">Tên thương hiệu</th>
+                  <th className="px-4 py-3">Slug</th>
+                  <th className="px-4 py-3">Mô tả</th>
+                  <th className="px-4 py-3">Trạng thái</th>
+                  <th className="px-4 py-3 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filtered.map((item) => (
+                  <tr key={item.brandId}>
+                    <td className="px-4 py-2.5">
+                      {item.bannerImageUrl ? (
+                        <div className="h-9 w-24 overflow-hidden border border-border bg-ink">
+                          <img
+                            src={item.bannerImageUrl}
+                            alt={`Banner ${item.name}`}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex h-9 w-24 items-center justify-center border border-border bg-[#0A0A0A] text-[10px] tracking-wider text-neutral-300 uppercase">
+                          Nền đen
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-ink">{item.name}</td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-muted-strong">{item.slug}</td>
+                    <td className="max-w-xs px-4 py-3 text-muted-strong break-words">{item.description || '—'}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={item.status} />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button size="sm" variant="subtle" onClick={() => openModal(item)}>
+                        Chỉnh sửa
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={closeModal}
+        title={editing ? `Chỉnh sửa thương hiệu: ${editing.name}` : 'Thêm thương hiệu mới'}
+        size="lg"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Tên thương hiệu"
+              required
+              minLength={2}
+              maxLength={120}
+              value={form.name}
+              onChange={(e) => {
+                const name = e.target.value;
+                setForm((prev) => ({
+                  ...prev,
+                  name,
+                  slug: !editing && !slugTouched ? slugify(name) : prev.slug,
+                }));
+              }}
+            />
+            <Input
+              label="Slug"
+              required
+              minLength={2}
+              maxLength={140}
+              value={form.slug}
+              onChange={(e) => {
+                setSlugTouched(true);
+                setForm((prev) => ({ ...prev, slug: e.target.value }));
+              }}
+            />
+          </div>
+
+          <Input
+            label="Mô tả"
+            value={form.description}
+            onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+          />
+
+          {editing && (
+            <Select
+              label="Trạng thái"
+              value={form.status}
+              onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
+            >
+              <option value="ACTIVE">Hoạt động</option>
+              <option value="INACTIVE">Ngừng hoạt động</option>
+            </Select>
+          )}
+
+          <BrandBannerCropper
+            imageUrl={bannerPreviewUrl}
+            brandName={form.name}
+            crop={bannerCrop}
+            onCropChange={handleCropChange}
+            onFileSelect={handleSelectFile}
+            onRemove={handleRemoveBanner}
+            disabled={saving}
+          />
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={closeModal} disabled={saving}>
+              Hủy
+            </Button>
+            <Button type="submit" loading={saving}>
+              Lưu thương hiệu
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
 
 // ==================== REVIEW MODERATION (ADMIN) ====================
 export function AdminReviewsPage() {

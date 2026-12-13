@@ -5,15 +5,20 @@ import { toVndString } from '../../utils/money.js';
 import { escapeLike } from '../../utils/sql.js';
 import { env } from '../../config/env.js';
 import {
+  prepareBrandBannerSource,
   prepareHeroBannerImage,
   prepareProductImage,
+  readOwnedImageBuffer,
   removeLocalImageIfOwned,
+  renderCroppedBrandBanner,
   saveHeroBannerImage,
+  savePreparedBuffer,
   saveProductImage,
 } from '../../services/storage.service.js';
 import {
   ensureR2Object,
   getR2Config,
+  getR2ObjectBuffer,
   ownedR2Key,
   prepareR2BannerObject,
   prepareR2Object,
@@ -43,14 +48,24 @@ export async function listPublicCategories() {
 
 export async function listPublicBrands() {
   const res = await pool.query(
-    `SELECT brand_id, name, slug, description
-     FROM brands WHERE status = 'ACTIVE' ORDER BY name ASC`
+    `SELECT b.brand_id, b.name, b.slug, b.description, b.banner_image_url,
+            COUNT(p.product_id)::int AS product_count
+     FROM brands b
+     LEFT JOIN products p
+       ON p.brand_id = b.brand_id
+      AND p.status = 'ACTIVE'
+      AND EXISTS (SELECT 1 FROM categories c WHERE c.category_id = p.category_id AND c.status = 'ACTIVE')
+     WHERE b.status = 'ACTIVE'
+     GROUP BY b.brand_id
+     ORDER BY b.name ASC`
   );
   return res.rows.map((r) => ({
     brandId: r.brand_id,
     name: r.name,
     slug: r.slug,
     description: r.description,
+    bannerImageUrl: r.banner_image_url || null,
+    productCount: r.product_count,
   }));
 }
 
@@ -573,15 +588,22 @@ export async function updateCategory(categoryId, input) {
   return { categoryId: r.category_id, parentId: r.parent_id, name: r.name, slug: r.slug, status: r.status, sortOrder: r.sort_order };
 }
 
-export async function listAdminBrands() {
-  const res = await pool.query('SELECT * FROM brands ORDER BY brand_id ASC');
-  return res.rows.map((r) => ({
+function adminBrandDto(r) {
+  return {
     brandId: r.brand_id,
     name: r.name,
     slug: r.slug,
     description: r.description,
+    bannerImageUrl: r.banner_image_url || null,
+    bannerOriginalImageUrl: r.banner_original_image_url || null,
+    bannerCropConfig: r.banner_crop_config || null,
     status: r.status,
-  }));
+  };
+}
+
+export async function listAdminBrands() {
+  const res = await pool.query('SELECT * FROM brands ORDER BY brand_id ASC');
+  return res.rows.map(adminBrandDto);
 }
 
 export async function createBrand({ name, slug, description = null }) {
@@ -589,8 +611,7 @@ export async function createBrand({ name, slug, description = null }) {
     `INSERT INTO brands (name, slug, description, status) VALUES ($1, $2, $3, 'ACTIVE') RETURNING *`,
     [name.trim(), slug.trim().toLowerCase(), description]
   );
-  const r = res.rows[0];
-  return { brandId: r.brand_id, name: r.name, slug: r.slug, description: r.description, status: r.status };
+  return adminBrandDto(res.rows[0]);
 }
 
 export async function updateBrand(brandId, input) {
@@ -605,8 +626,250 @@ export async function updateBrand(brandId, input) {
     [input.name?.trim() ?? null, input.slug?.trim().toLowerCase() ?? null, hasDesc, input.description ?? null, input.status ?? null, brandId]
   );
   if (res.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
-  const r = res.rows[0];
-  return { brandId: r.brand_id, name: r.name, slug: r.slug, description: r.description, status: r.status };
+  return adminBrandDto(res.rows[0]);
+}
+
+export async function uploadBrandBanner(brandId, file, rawCrop = null) {
+  const exists = await pool.query('SELECT brand_id FROM brands WHERE brand_id = $1', [brandId]);
+  if (exists.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+
+  const original = await prepareBrandBannerSource(file);
+  const cropped = await renderCroppedBrandBanner(original.buffer, rawCrop);
+
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const origObj = prepareR2BannerObject(original, config);
+    const cropObj = prepareR2BannerObject(cropped, config);
+    const uniqueNewUrls = Array.from(new Set([origObj.url, cropObj.url])).sort();
+
+    for (const url of uniqueNewUrls) {
+      await reserveR2Upload(url);
+    }
+    try {
+      await ensureR2Object(origObj, config);
+      if (cropObj.url !== origObj.url) {
+        await ensureR2Object(cropObj, config);
+      }
+      const { row, oldUrls } = await withTransaction(async (client) => {
+        const cur = await client.query(
+          'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
+          [brandId]
+        );
+        if (cur.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+        for (const url of uniqueNewUrls) {
+          await lockR2Upload(client, url);
+        }
+        const upd = await client.query(
+          `UPDATE brands
+           SET banner_image_url = $1,
+               banner_original_image_url = $2,
+               banner_crop_config = $3::jsonb
+           WHERE brand_id = $4
+           RETURNING *`,
+          [cropObj.url, origObj.url, JSON.stringify(cropped.normalizedCrop), brandId]
+        );
+        for (const url of uniqueNewUrls) {
+          await finishR2Upload(client, url);
+        }
+        const stale = Array.from(
+          new Set([cur.rows[0].banner_image_url, cur.rows[0].banner_original_image_url].filter(Boolean))
+        ).filter((u) => !uniqueNewUrls.includes(u) && ownedR2Key(u, config));
+        for (const u of stale) {
+          await queueR2Cleanup(client, u, 0);
+        }
+        return { row: upd.rows[0], oldUrls: stale };
+      });
+      for (const u of oldUrls) {
+        await runR2Cleanup({ limit: 1, imageUrl: u }).catch(() => {});
+      }
+      return adminBrandDto(row);
+    } catch (error) {
+      for (const url of uniqueNewUrls) {
+        await scheduleImmediateR2Cleanup(url).catch(() => {});
+        await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
+      }
+      throw error;
+    }
+  }
+
+  const savedOrig = await savePreparedBuffer(original.buffer, original.detected);
+  let savedCrop;
+  try {
+    savedCrop = await savePreparedBuffer(cropped.buffer, cropped.detected);
+  } catch (err) {
+    await removeLocalImageIfOwned(savedOrig.url).catch(() => {});
+    throw err;
+  }
+
+  try {
+    const { row, oldUrls } = await withTransaction(async (client) => {
+      const cur = await client.query(
+        'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
+        [brandId]
+      );
+      if (cur.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+      const upd = await client.query(
+        `UPDATE brands
+         SET banner_image_url = $1,
+             banner_original_image_url = $2,
+             banner_crop_config = $3::jsonb
+         WHERE brand_id = $4
+         RETURNING *`,
+        [savedCrop.url, savedOrig.url, JSON.stringify(cropped.normalizedCrop), brandId]
+      );
+      const stale = Array.from(
+        new Set([cur.rows[0].banner_image_url, cur.rows[0].banner_original_image_url].filter(Boolean))
+      ).filter((u) => u !== savedCrop.url && u !== savedOrig.url);
+      return { row: upd.rows[0], oldUrls: stale };
+    });
+    for (const u of oldUrls) {
+      await removeLocalImageIfOwned(u).catch(() => {});
+    }
+    return adminBrandDto(row);
+  } catch (error) {
+    await removeLocalImageIfOwned(savedOrig.url).catch(() => {});
+    await removeLocalImageIfOwned(savedCrop.url).catch(() => {});
+    throw error;
+  }
+}
+
+export async function recropBrandBanner(brandId, rawCrop) {
+  const curRes = await pool.query(
+    'SELECT brand_id, banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1',
+    [brandId]
+  );
+  if (curRes.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+  const origUrl = curRes.rows[0].banner_original_image_url;
+  if (!origUrl) {
+    throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Thương hiệu này chưa có ảnh banner gốc để căn chỉnh lại.');
+  }
+
+  let originalBuffer;
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const key = ownedR2Key(origUrl, config);
+    if (!key) {
+      throw AppError.badRequest('ORIGINAL_BANNER_UNREADABLE', 'Ảnh banner gốc không nằm trong vùng lưu trữ R2 hợp lệ.');
+    }
+    originalBuffer = await getR2ObjectBuffer(key, config);
+  } else {
+    originalBuffer = await readOwnedImageBuffer(origUrl);
+  }
+
+  const cropped = await renderCroppedBrandBanner(originalBuffer, rawCrop);
+
+  if (env.storage.driver === 'r2') {
+    const config = getR2Config();
+    const cropObj = prepareR2BannerObject(cropped, config);
+    await reserveR2Upload(cropObj.url);
+    try {
+      await ensureR2Object(cropObj, config);
+      const { row, oldUrl } = await withTransaction(async (client) => {
+        const cur = await client.query(
+          'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
+          [brandId]
+        );
+        if (cur.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+        if (cur.rows[0].banner_original_image_url !== origUrl) {
+          throw AppError.conflict('BANNER_CHANGED', 'Ảnh banner gốc vừa được cập nhật. Vui lòng tải lại trang và thử lại.');
+        }
+        await lockR2Upload(client, cropObj.url);
+        const upd = await client.query(
+          `UPDATE brands
+           SET banner_image_url = $1,
+               banner_crop_config = $2::jsonb
+           WHERE brand_id = $3
+           RETURNING *`,
+          [cropObj.url, JSON.stringify(cropped.normalizedCrop), brandId]
+        );
+        await finishR2Upload(client, cropObj.url);
+        const prevCrop = cur.rows[0].banner_image_url;
+        const stale =
+          prevCrop && prevCrop !== cropObj.url && prevCrop !== origUrl && ownedR2Key(prevCrop, config)
+            ? prevCrop
+            : null;
+        if (stale) await queueR2Cleanup(client, stale, 0);
+        return { row: upd.rows[0], oldUrl: stale };
+      });
+      if (oldUrl) await runR2Cleanup({ limit: 1, imageUrl: oldUrl }).catch(() => {});
+      return adminBrandDto(row);
+    } catch (error) {
+      await scheduleImmediateR2Cleanup(cropObj.url).catch(() => {});
+      await runR2Cleanup({ limit: 1, imageUrl: cropObj.url }).catch(() => {});
+      throw error;
+    }
+  }
+
+  const savedCrop = await savePreparedBuffer(cropped.buffer, cropped.detected);
+  try {
+    const { row, oldUrl } = await withTransaction(async (client) => {
+      const cur = await client.query(
+        'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
+        [brandId]
+      );
+      if (cur.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+      if (cur.rows[0].banner_original_image_url !== origUrl) {
+        throw AppError.conflict('BANNER_CHANGED', 'Ảnh banner gốc vừa được cập nhật. Vui lòng tải lại trang và thử lại.');
+      }
+      const upd = await client.query(
+        `UPDATE brands
+         SET banner_image_url = $1,
+             banner_crop_config = $2::jsonb
+         WHERE brand_id = $3
+         RETURNING *`,
+        [savedCrop.url, JSON.stringify(cropped.normalizedCrop), brandId]
+      );
+      const prevCrop = cur.rows[0].banner_image_url;
+      const stale = prevCrop && prevCrop !== savedCrop.url && prevCrop !== origUrl ? prevCrop : null;
+      return { row: upd.rows[0], oldUrl: stale };
+    });
+    if (oldUrl) await removeLocalImageIfOwned(oldUrl).catch(() => {});
+    return adminBrandDto(row);
+  } catch (error) {
+    await removeLocalImageIfOwned(savedCrop.url).catch(() => {});
+    throw error;
+  }
+}
+
+export async function deleteBrandBanner(brandId) {
+  const isR2 = env.storage.driver === 'r2';
+  const r2Config = isR2 ? getR2Config() : null;
+  const { row, oldUrls } = await withTransaction(async (client) => {
+    const cur = await client.query(
+      'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
+      [brandId]
+    );
+    if (cur.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+    const upd = await client.query(
+      `UPDATE brands
+       SET banner_image_url = NULL,
+           banner_original_image_url = NULL,
+           banner_crop_config = NULL
+       WHERE brand_id = $1
+       RETURNING *`,
+      [brandId]
+    );
+    const stale = Array.from(
+      new Set([cur.rows[0].banner_image_url, cur.rows[0].banner_original_image_url].filter(Boolean))
+    );
+    if (isR2) {
+      for (const u of stale) {
+        if (ownedR2Key(u, r2Config)) await queueR2Cleanup(client, u, 0);
+      }
+    }
+    return { row: upd.rows[0], oldUrls: stale };
+  });
+
+  if (isR2) {
+    for (const u of oldUrls) {
+      if (ownedR2Key(u, r2Config)) await runR2Cleanup({ limit: 1, imageUrl: u }).catch(() => {});
+    }
+  } else {
+    for (const u of oldUrls) {
+      await removeLocalImageIfOwned(u).catch(() => {});
+    }
+  }
+  return adminBrandDto(row);
 }
 
 export async function listColors() {

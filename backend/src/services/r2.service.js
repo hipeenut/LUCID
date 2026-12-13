@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';
 import { AppError } from '../utils/errors.js';
 
@@ -99,6 +99,18 @@ export async function ensureR2Object(image, config, client = createR2Client(conf
     throw new AppError(502, 'STORAGE_UPLOAD_FAILED', 'Không thể tải lên hoặc xác minh ảnh trên Cloudflare R2.');
   } finally {
     if (!keepConnection) client.destroy();
+  }
+}
+
+export async function getR2ObjectBuffer(key, config, client = createR2Client(config)) {
+  try {
+    const res = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+    const bytes = await res.Body.transformToByteArray();
+    return Buffer.from(bytes);
+  } catch {
+    throw new AppError(404, 'ORIGINAL_BANNER_NOT_FOUND', 'Không thể đọc ảnh banner gốc trên Cloudflare R2.');
+  } finally {
+    client.destroy();
   }
 }
 

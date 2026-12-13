@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Zap, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -319,6 +319,8 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
 function BrandBannerSlider({ slides }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [showAllBrandTabs, setShowAllBrandTabs] = useState(false);
+  const railRef = useRef(null);
 
   const total = slides.length;
   const safeIndex = total > 0 ? activeIndex % total : 0;
@@ -336,6 +338,16 @@ function BrandBannerSlider({ slides }) {
     return () => window.clearInterval(timer);
   }, [paused, total]);
 
+  // Smoothly center active brand tab inside the horizontal rail (without scrolling the page)
+  useEffect(() => {
+    if (showAllBrandTabs || !railRef.current) return;
+    const activeBtn = railRef.current.querySelector('[aria-current="true"]');
+    if (!activeBtn) return;
+    const rail = railRef.current;
+    const targetLeft = activeBtn.offsetLeft - rail.clientWidth / 2 + activeBtn.clientWidth / 2;
+    rail.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }, [safeIndex, showAllBrandTabs]);
+
   if (total === 0) return null;
   const current = slides[safeIndex];
 
@@ -347,30 +359,25 @@ function BrandBannerSlider({ slides }) {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative mt-16 overflow-hidden bg-ink text-canvas"
+      className="relative mt-16 overflow-hidden bg-[#0A0A0A] text-canvas"
     >
-      <div className="absolute inset-0">
-        {slides.map((slide, idx) =>
-          slide.img ? (
-            <img
-              key={slide.id}
-              src={optimizeImageUrl(slide.img, { width: 1200, quality: 75 })}
-              onError={handleOptimizedImageError(slide.img)}
-              alt={`Sản phẩm thương hiệu ${slide.title} tại LUCID`}
-              loading={idx === 0 ? 'eager' : 'lazy'}
-              decoding="async"
-              aria-hidden={idx !== safeIndex}
-              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
-                idx === safeIndex ? 'opacity-35' : 'opacity-0'
-              }`}
-            />
-          ) : null
-        )}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/65 to-black/80"
-        />
-      </div>
+      {/* Pure solid black backdrop when brand has no banner image; cropped banner image when provided */}
+      {current.img ? (
+        <div className="absolute inset-0">
+          <img
+            key={current.id}
+            src={optimizeImageUrl(current.img, { width: 1600, quality: 82 })}
+            onError={handleOptimizedImageError(current.img)}
+            alt={`Banner thương hiệu ${current.title} tại LUCID`}
+            decoding="async"
+            className="h-full w-full object-cover object-center opacity-50 transition-opacity duration-500"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/80"
+          />
+        </div>
+      ) : null}
 
       {total > 1 && (
         <>
@@ -418,7 +425,15 @@ function BrandBannerSlider({ slides }) {
           </ButtonLink>
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+        {/* All Brands Navigation Rail (Scrollable by default, expandable to view all brands at once) */}
+        <div
+          ref={railRef}
+          className={`mt-10 w-full max-w-4xl ${
+            showAllBrandTabs
+              ? 'flex flex-wrap items-center justify-center gap-2'
+              : 'flex flex-nowrap items-center gap-2 overflow-x-auto pb-1.5 [scrollbar-width:thin]'
+          }`}
+        >
           {slides.map((slide, idx) => {
             const active = idx === safeIndex;
             return (
@@ -428,7 +443,7 @@ function BrandBannerSlider({ slides }) {
                 aria-label={`Xem banner ${slide.label}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
-                className={`border px-3 py-1.5 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors ${
+                className={`shrink-0 border px-3 py-1.5 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors ${
                   active
                     ? 'border-bronze bg-bronze text-ink'
                     : 'border-canvas/30 bg-black/30 text-neutral-200 hover:border-canvas/70 hover:text-canvas'
@@ -439,9 +454,21 @@ function BrandBannerSlider({ slides }) {
             );
           })}
         </div>
-        <p className="mt-3 text-[11px] tracking-[0.2em] text-neutral-300 tabular-nums">
-          {String(safeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-        </p>
+
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] tracking-[0.2em] text-neutral-300 tabular-nums">
+          <span>
+            {String(safeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+          </span>
+          {total > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowAllBrandTabs((v) => !v)}
+              className="border-b border-canvas/40 pb-0.5 text-[11px] font-medium tracking-[0.14em] text-bronze uppercase transition-colors hover:border-bronze hover:text-canvas"
+            >
+              {showAllBrandTabs ? 'Thu gọn thanh thương hiệu' : `Hiện toàn bộ ${total} thương hiệu`}
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -456,6 +483,7 @@ export function HomePage() {
   const [categories, setCategories] = useState([]);
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [brands, setBrands] = useState([]);
+  const [showAllBrands, setShowAllBrands] = useState(false);
   const [catalogSample, setCatalogSample] = useState([]);
   const [products, setProducts] = useState([]);
   const [suggestedProducts, setSuggestedProducts] = useState([]);
@@ -548,28 +576,28 @@ export function HomePage() {
   }, [suggestedProducts, catalogSample]);
 
   const brandSlides = useMemo(() => {
-    const byBrand = new Map();
-    for (const p of catalogSample) {
-      if (!p.brandSlug || !p.brandName || !p.primaryImageUrl) continue;
-      if (!byBrand.has(p.brandSlug)) {
-        byBrand.set(p.brandSlug, { slug: p.brandSlug, name: p.brandName, count: 0, img: p.primaryImageUrl });
-      }
-      byBrand.get(p.brandSlug).count += 1;
-    }
-    const top = Array.from(byBrand.values())
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6);
-    return top.map((b) => ({
+    const sorted = [...brands].sort((a, b) => {
+      const aBanner = a.bannerImageUrl ? 1 : 0;
+      const bBanner = b.bannerImageUrl ? 1 : 0;
+      if (bBanner !== aBanner) return bBanner - aBanner;
+      const aCount = Number(a.productCount || 0);
+      const bCount = Number(b.productCount || 0);
+      if (bCount !== aCount) return bCount - aCount;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+    });
+    return sorted.map((b) => ({
       id: b.slug,
       label: b.name,
       eyebrow: 'Bộ sưu tập Tuyển chọn • Catalog Thực tế',
       title: b.name,
-      description: `Khám phá các mẫu thời trang thuộc thương hiệu ${b.name} đã được chuẩn hóa danh mục, SKU và hình ảnh sản phẩm thực tế.`,
+      description:
+        b.description ||
+        `Khám phá các mẫu thời trang thuộc thương hiệu ${b.name} đã được chuẩn hóa danh mục, SKU và hình ảnh sản phẩm thực tế.`,
       primaryCta: { label: `Khám phá ${b.name}`, to: `/products?brand=${encodeURIComponent(b.slug)}` },
       secondaryCta: { label: 'Tất cả thương hiệu', to: '/brands' },
-      img: b.img,
+      img: b.bannerImageUrl || null,
     }));
-  }, [catalogSample]);
+  }, [brands]);
 
   const visibleCategories = showAllCategories ? categories : categories.slice(0, 15);
 
@@ -774,7 +802,7 @@ export function HomePage() {
               </h2>
             </div>
             <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-              {brands.slice(0, 16).map((brand) => (
+              {(showAllBrands ? brands : brands.slice(0, 16)).map((brand) => (
                 <Link
                   key={brand.brandId}
                   to={`/products?brand=${encodeURIComponent(brand.slug)}`}
@@ -785,9 +813,16 @@ export function HomePage() {
               ))}
             </div>
             {brands.length > 16 && (
-              <div className="mt-5 text-center">
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-4 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllBrands((v) => !v)}
+                  className="border border-border bg-canvas px-4 py-2 text-xs font-medium tracking-wider text-ink uppercase transition-colors hover:border-ink hover:bg-cream"
+                >
+                  {showAllBrands ? 'Thu gọn danh sách thương hiệu' : `Hiện toàn bộ ${brands.length} thương hiệu`}
+                </button>
                 <Link to="/brands" className="text-xs font-medium tracking-wider text-bronze-text uppercase hover:underline">
-                  Xem toàn bộ {brands.length} thương hiệu →
+                  Trang thương hiệu →
                 </Link>
               </div>
             )}

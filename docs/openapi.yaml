@@ -1610,6 +1610,91 @@ paths:
         '200':
           description: Cập nhật thành công
 
+  /admin/brands/{brandId}/banner:
+    post:
+      tags: [Catalog]
+      summary: Tải lên ảnh banner thương hiệu kèm khung cắt (giữ nguyên ảnh gốc để căn chỉnh lại)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: brandId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                crop:
+                  type: string
+                  description: JSON chuẩn hóa {x, y, width, height} trong [0, 1]
+      responses:
+        '200':
+          description: Đã lưu ảnh gốc và ảnh banner đã cắt xén
+    delete:
+      tags: [Catalog]
+      summary: Xóa ảnh banner thương hiệu (chuyển về nền đen tối giản)
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: brandId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      responses:
+        '200':
+          description: Đã xóa ảnh banner và dọn lưu trữ
+
+  /admin/brands/{brandId}/banner/crop:
+    patch:
+      tags: [Catalog]
+      summary: Căn chỉnh / cắt lại ảnh banner thương hiệu từ ảnh gốc đã lưu
+      x-roles: [ADMIN]
+      security:
+        - cookieAuth: []
+          csrfHeader: []
+        - bearerAuth: []
+      parameters:
+        - name: brandId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/BigIntId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [crop]
+              properties:
+                crop:
+                  type: object
+                  required: [x, y, width, height]
+                  properties:
+                    x: { type: number, minimum: 0, maximum: 1 }
+                    y: { type: number, minimum: 0, maximum: 1 }
+                    width: { type: number, minimum: 0.05, maximum: 1 }
+                    height: { type: number, minimum: 0.05, maximum: 1 }
+      responses:
+        '200':
+          description: Đã cắt lại banner từ ảnh gốc thành công
+
   /admin/colors:
     get:
       tags: [Catalog]

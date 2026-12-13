@@ -589,4 +589,81 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       await owner.query('DELETE FROM hero_banners');
     }
   });
+
+  it('Migration 032: Brand banner upload accepts any ratio, crops with sharp, preserves original for re-crop, and clears back to black backdrop', async () => {
+    const { default: sharp } = await import('sharp');
+    const slug = `brand-banner-test-${Date.now()}`;
+    const created = await request(app)
+      .post('/api/v1/admin/brands')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Atelier Test Banner', slug, description: 'Kiểm thử cắt ảnh banner thương hiệu' });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.bannerImageUrl).toBeNull();
+    expect(created.body.bannerOriginalImageUrl).toBeNull();
+    const brandId = created.body.brandId;
+
+    const tallImage = await sharp({
+      create: { width: 600, height: 900, channels: 3, background: { r: 45, g: 30, b: 20 } },
+    }).png().toBuffer();
+
+    try {
+      // Non-admin cannot upload brand banner
+      const forbidden = await request(app)
+        .post(`/api/v1/admin/brands/${brandId}/banner`)
+        .set('Authorization', `Bearer ${promoToken}`)
+        .attach('image', tallImage, 'tall.png');
+      expect(forbidden.status).toBe(403);
+
+      // Invalid crop rejected
+      const badCrop = await request(app)
+        .post(`/api/v1/admin/brands/${brandId}/banner`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('crop', JSON.stringify({ x: 0.7, y: 0, width: 0.5, height: 0.3 }))
+        .attach('image', tallImage, 'tall.png');
+      expect(badCrop.status).toBe(400);
+      expect(badCrop.body.code).toBe('INVALID_CROP_CONFIG');
+
+      // Upload portrait image with custom horizontal crop (600x900 -> 600x200 banner strip)
+      const uploaded = await request(app)
+        .post(`/api/v1/admin/brands/${brandId}/banner`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('crop', JSON.stringify({ x: 0, y: 0.25, width: 1, height: 0.2222 }))
+        .attach('image', tallImage, 'tall.png');
+      expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(200);
+      expect(uploaded.body.bannerImageUrl).toBeTruthy();
+      expect(uploaded.body.bannerOriginalImageUrl).toBeTruthy();
+      expect(uploaded.body.bannerImageUrl).not.toBe(uploaded.body.bannerOriginalImageUrl);
+      expect(uploaded.body.bannerCropConfig).toMatchObject({ x: 0, width: 1 });
+
+      const preservedOriginalUrl = uploaded.body.bannerOriginalImageUrl;
+      const firstCroppedUrl = uploaded.body.bannerImageUrl;
+
+      // Public /brands exposes bannerImageUrl & productCount
+      const pubBrands = await request(app).get('/api/v1/brands');
+      expect(pubBrands.status).toBe(200);
+      const pubEntry = pubBrands.body.data.find((b) => String(b.brandId) === String(brandId));
+      expect(pubEntry).toMatchObject({ bannerImageUrl: firstCroppedUrl, productCount: 0 });
+
+      // Re-crop from preserved original without re-uploading
+      const recropped = await request(app)
+        .patch(`/api/v1/admin/brands/${brandId}/banner/crop`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ crop: { x: 0.1, y: 0.5, width: 0.8, height: 0.2 } });
+      expect(recropped.status, JSON.stringify(recropped.body)).toBe(200);
+      expect(recropped.body.bannerOriginalImageUrl).toBe(preservedOriginalUrl);
+      expect(recropped.body.bannerImageUrl).not.toBe(firstCroppedUrl);
+      expect(recropped.body.bannerCropConfig).toMatchObject({ x: 0.1, y: 0.5, width: 0.8, height: 0.2 });
+
+      // Delete banner -> reverts cleanly to null (solid black backdrop)
+      const cleared = await request(app)
+        .delete(`/api/v1/admin/brands/${brandId}/banner`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+      expect(cleared.body.bannerImageUrl).toBeNull();
+      expect(cleared.body.bannerOriginalImageUrl).toBeNull();
+      expect(cleared.body.bannerCropConfig).toBeNull();
+    } finally {
+      await owner.query('DELETE FROM brands WHERE brand_id = $1', [brandId]);
+    }
+  });
 });

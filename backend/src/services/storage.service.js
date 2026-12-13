@@ -325,7 +325,10 @@ export async function saveHeroBannerImage(file) {
 
 export async function saveProductImage(file) {
   const { buffer: decodedBuffer, detected } = await prepareProductImage(file);
+  return savePreparedBuffer(decodedBuffer, detected);
+}
 
+export async function savePreparedBuffer(decodedBuffer, detected) {
   if (env.storage.driver === 'cloudinary') {
     return uploadToCloudinary(decodedBuffer, detected);
   }
@@ -347,6 +350,172 @@ export async function saveProductImage(file) {
     url: `/uploads/${filename}`,
     mime: detected.mime,
   };
+}
+
+export async function readOwnedImageBuffer(imageUrl) {
+  if (!imageUrl) {
+    throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy ảnh banner gốc.');
+  }
+  if (env.storage.driver === 'local' && imageUrl.startsWith('/uploads/')) {
+    const base = path.basename(imageUrl);
+    if (!SAFE_UPLOAD_KEY_REGEX.test(base)) {
+      throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Đường dẫn ảnh gốc không hợp lệ.');
+    }
+    try {
+      return await fs.readFile(path.join(env.storage.uploadDir, base));
+    } catch {
+      throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy tệp ảnh banner gốc trên máy chủ.');
+    }
+  }
+  if (['supabase', 'netlify-blobs'].includes(env.storage.driver) && imageUrl.startsWith('/api/v1/uploads/')) {
+    const asset = await readUploadedImage(path.basename(imageUrl));
+    if (!asset?.buffer) {
+      throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy ảnh banner gốc.');
+    }
+    return asset.buffer;
+  }
+  throw AppError.badRequest('ORIGINAL_BANNER_UNREADABLE', 'Không hỗ trợ đọc lại ảnh gốc với cấu hình lưu trữ hiện tại.');
+}
+
+export function normalizeBannerCrop(rawCrop, origWidth, origHeight, targetAspect = 3) {
+  if (!origWidth || !origHeight) {
+    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Kích thước ảnh gốc không hợp lệ.');
+  }
+  let x;
+  let y;
+  let width;
+  let height;
+  if (rawCrop && typeof rawCrop === 'object') {
+    x = Number(rawCrop.x);
+    y = Number(rawCrop.y);
+    width = Number(rawCrop.width);
+    height = Number(rawCrop.height);
+    if (
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      x < 0 ||
+      y < 0 ||
+      width <= 0.05 ||
+      height <= 0.05 ||
+      x + width > 1.001 ||
+      y + height > 1.001
+    ) {
+      throw AppError.badRequest(
+        'INVALID_CROP_CONFIG',
+        'Khung cắt banner không hợp lệ. Tọa độ phải nằm trong phạm vi 0–100% ảnh gốc.'
+      );
+    }
+  } else {
+    // Default centered horizontal banner window (aspect ~3:1) inside original image
+    const imgAspect = origWidth / origHeight;
+    if (imgAspect >= targetAspect) {
+      height = 1;
+      width = Math.min(1, targetAspect / imgAspect);
+    } else {
+      width = 1;
+      height = Math.min(1, imgAspect / targetAspect);
+    }
+    x = (1 - width) / 2;
+    y = (1 - height) / 2;
+  }
+
+  const clampedX = Math.max(0, Math.min(1, x));
+  const clampedY = Math.max(0, Math.min(1, y));
+  const clampedW = Math.max(0.05, Math.min(1 - clampedX, width));
+  const clampedH = Math.max(0.05, Math.min(1 - clampedY, height));
+
+  const left = Math.min(origWidth - 1, Math.max(0, Math.round(clampedX * origWidth)));
+  const top = Math.min(origHeight - 1, Math.max(0, Math.round(clampedY * origHeight)));
+  const extractWidth = Math.min(origWidth - left, Math.max(1, Math.round(clampedW * origWidth)));
+  const extractHeight = Math.min(origHeight - top, Math.max(1, Math.round(clampedH * origHeight)));
+
+  return {
+    normalizedCrop: {
+      x: Number((left / origWidth).toFixed(4)),
+      y: Number((top / origHeight).toFixed(4)),
+      width: Number((extractWidth / origWidth).toFixed(4)),
+      height: Number((extractHeight / origHeight).toFixed(4)),
+    },
+    extract: { left, top, width: extractWidth, height: extractHeight },
+  };
+}
+
+export async function prepareBrandBannerSource(file) {
+  if (!file || !file.buffer) {
+    throw AppError.badRequest('FILE_REQUIRED', 'Vui lòng chọn tệp ảnh banner thương hiệu.');
+  }
+  if (file.buffer.length > env.storage.maxSizeBytes) {
+    throw AppError.badRequest('FILE_TOO_LARGE', 'Kích thước ảnh vượt quá giới hạn 5 MB.');
+  }
+  const detected = detectImageType(file.buffer);
+  if (!detected) {
+    throw AppError.badRequest('INVALID_IMAGE_TYPE', 'Chỉ chấp nhận định dạng ảnh hợp lệ JPEG, PNG hoặc WebP.');
+  }
+
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
+  try {
+    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const meta = await image.metadata();
+    if (
+      meta.format !== expectedSharpFormat ||
+      !meta.width ||
+      !meta.height ||
+      meta.width > 8192 ||
+      meta.height > 8192 ||
+      (meta.pages || 1) > 1
+    ) {
+      throw new Error('Invalid image dimensions or format');
+    }
+    const { data, info } = await image
+      .rotate()
+      .resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true })
+      .withIccProfile('srgb')
+      .webp({ quality: 90 })
+      .toBuffer({ resolveWithObject: true });
+
+    if (data.length > env.storage.maxSizeBytes) {
+      throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh gốc sau chuẩn hóa vượt giới hạn dung lượng 5 MB.');
+    }
+    return {
+      buffer: data,
+      detected: { mime: 'image/webp', ext: '.webp' },
+      width: info.width,
+      height: info.height,
+    };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh banner bị hỏng hoặc vượt giới hạn kích thước cho phép.');
+  }
+}
+
+export async function renderCroppedBrandBanner(originalBuffer, rawCrop = null) {
+  try {
+    const image = sharp(originalBuffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const meta = await image.metadata();
+    if (!meta.width || !meta.height) {
+      throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh banner gốc không hợp lệ.');
+    }
+    const { normalizedCrop, extract } = normalizeBannerCrop(rawCrop, meta.width, meta.height);
+    const { data, info } = await sharp(originalBuffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false })
+      .extract(extract)
+      .resize({ width: 1920, height: 960, fit: 'inside', withoutEnlargement: true })
+      .withIccProfile('srgb')
+      .webp({ quality: 86 })
+      .toBuffer({ resolveWithObject: true });
+
+    return {
+      buffer: data,
+      detected: { mime: 'image/webp', ext: '.webp' },
+      width: info.width,
+      height: info.height,
+      normalizedCrop,
+    };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Không thể cắt xén ảnh banner từ ảnh gốc.');
+  }
 }
 
 export async function removeLocalImageIfOwned(imageUrl) {

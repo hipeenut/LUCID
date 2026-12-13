@@ -51,15 +51,37 @@ export function BrandsPage() {
               <Link
                 key={brand.brandId}
                 to={`/products?brand=${encodeURIComponent(brand.slug)}`}
-                className="group flex flex-col justify-between border border-border bg-canvas p-7 transition-colors hover:border-ink hover:bg-cream/40"
+                className="group flex flex-col justify-between overflow-hidden border border-border bg-canvas transition-colors hover:border-ink hover:bg-cream/40"
               >
                 <div>
-                  <p className="font-serif text-3xl font-semibold tracking-[0.14em] text-ink">{brand.name}</p>
-                  <p className="mt-3 text-sm leading-relaxed text-muted-strong">
-                    {brand.description || 'Bộ sưu tập tuyển chọn chính hãng tại LUCID.'}
-                  </p>
+                  <div className="relative aspect-[3/1] w-full overflow-hidden bg-[#0A0A0A]">
+                    {brand.bannerImageUrl && (
+                      <>
+                        <img
+                          src={optimizeImageUrl(brand.bannerImageUrl, { width: 720, quality: 78 })}
+                          onError={handleOptimizedImageError(brand.bannerImageUrl)}
+                          alt={`Banner thương hiệu ${brand.name}`}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover object-center opacity-60 transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/45"
+                        />
+                      </>
+                    )}
+                    <div className="absolute inset-0 flex items-center justify-center px-4 text-center">
+                      <p className="font-serif text-2xl font-semibold tracking-[0.14em] text-canvas">{brand.name}</p>
+                    </div>
+                  </div>
+                  <div className="p-6 pb-2">
+                    <p className="text-sm leading-relaxed text-muted-strong">
+                      {brand.description || 'Bộ sưu tập tuyển chọn chính hãng tại LUCID.'}
+                    </p>
+                  </div>
                 </div>
-                <span className="mt-6 inline-flex items-center gap-1.5 text-xs font-medium tracking-wider text-bronze-text uppercase">
+                <span className="inline-flex items-center gap-1.5 px-6 pt-3 pb-6 text-xs font-medium tracking-wider text-bronze-text uppercase">
                   Xem thiết kế
                   <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                 </span>

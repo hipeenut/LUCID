@@ -190,6 +190,81 @@ export function createCatalogRouter() {
     }
   );
 
+  const cropConfigSchema = z
+    .object({
+      x: z.coerce.number().min(0).max(1),
+      y: z.coerce.number().min(0).max(1),
+      width: z.coerce.number().gt(0.05).max(1),
+      height: z.coerce.number().gt(0.05).max(1),
+    })
+    .strict()
+    .refine((c) => c.x + c.width <= 1.001 && c.y + c.height <= 1.001, {
+      message: 'Khung cắt vượt quá phạm vi ảnh gốc.',
+    });
+
+  router.post(
+    '/admin/brands/:brandId/banner',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    upload.single('image'),
+    validate({ params: z.object({ brandId: bigIntIdSchema }) }),
+    async (req, res) => {
+      let parsedCrop = null;
+      if (req.body?.crop !== undefined && req.body?.crop !== '') {
+        let rawObj = req.body.crop;
+        if (typeof rawObj === 'string') {
+          try {
+            rawObj = JSON.parse(rawObj);
+          } catch {
+            return res.status(400).json({
+              code: 'INVALID_CROP_CONFIG',
+              message: 'Tham số crop phải là chuỗi JSON hợp lệ.',
+            });
+          }
+        }
+        const checked = cropConfigSchema.safeParse(rawObj);
+        if (!checked.success) {
+          return res.status(400).json({
+            code: 'INVALID_CROP_CONFIG',
+            message: checked.error.issues[0]?.message || 'Khung cắt banner không hợp lệ.',
+          });
+        }
+        parsedCrop = checked.data;
+      }
+      res.status(200).json(
+        await catalogService.uploadBrandBanner(req.validatedParams.brandId, req.file, parsedCrop)
+      );
+    }
+  );
+
+  router.patch(
+    '/admin/brands/:brandId/banner/crop',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    validate({
+      params: z.object({ brandId: bigIntIdSchema }),
+      body: z.object({ crop: cropConfigSchema }).strict(),
+    }),
+    async (req, res) => {
+      res.status(200).json(
+        await catalogService.recropBrandBanner(req.validatedParams.brandId, req.validatedBody.crop)
+      );
+    }
+  );
+
+  router.delete(
+    '/admin/brands/:brandId/banner',
+    authenticate,
+    requireRoles('ADMIN'),
+    writeRateLimiter,
+    validate({ params: z.object({ brandId: bigIntIdSchema }) }),
+    async (req, res) => {
+      res.status(200).json(await catalogService.deleteBrandBanner(req.validatedParams.brandId));
+    }
+  );
+
   router.get('/admin/colors', authenticate, requireRoles(...STAFF_READ_ROLES), async (_req, res) => {
     res.status(200).json({ data: await catalogService.listColors() });
   });

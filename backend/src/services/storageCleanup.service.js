@@ -25,6 +25,8 @@ export async function lockR2Upload(client, url) {
     `SELECT 1 FROM product_images WHERE image_url = $1
      UNION ALL
      SELECT 1 FROM hero_banners WHERE image_url = $1
+     UNION ALL
+     SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
      LIMIT 1`,
     [url]
   );
@@ -65,6 +67,8 @@ export async function runR2Cleanup({ limit = 25, imageUrl = null } = {}) {
         `SELECT 1 FROM product_images WHERE image_url = $1
          UNION ALL
          SELECT 1 FROM hero_banners WHERE image_url = $1
+         UNION ALL
+         SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
          LIMIT 1`,
         [job.image_url]
       );
