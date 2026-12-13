@@ -216,3 +216,25 @@ flowchart LR
 | `DF-06` | Đối soát hàng hoàn giao thất bại | `WAREHOUSE_STAFF` → `P6` → `D3/D5` | `order_id`, `items[{order_item_id, restock_qty, damaged_qty}]` → `stock_movements`, `orders.return_reconciled_at` | Bắt buộc trước khi `ORDER_STAFF` hủy `DELIVERY_FAILED → CANCELLED` (`DEC-18`) |
 | `DF-07` | Kiểm tra & giải quyết đổi trả | `WAREHOUSE_STAFF` + `ORDER_STAFF` → `P7` → `D3/D5/D6` | `return_id`, `condition`, `accepted_qty`, `restock_qty`, `is_store_fault` → `refunds` / `replacement_order` | `restock_qty = 0` nếu không đạt (`TC-13`), tổng hoàn `<= payments.amount` (`TC-21`), trừ `exchange_credit` (`DEC-17`) |
 | `DF-08` | Dữ liệu báo cáo tài chính | `D2..D6` → `P8` → `ADMIN/Staff` | Khoảng thời gian `from..to` (`Asia/Ho_Chi_Minh`) → Doanh thu thuần, phí ship, hoàn tiền, COGS ròng, lợi nhuận gộp | Pre-aggregation bằng CTE tránh JOIN double count, dùng `order_items.unit_cost` snapshot (`TC-17`, `TC-18`) |
+
+
+---
+
+## Phụ lục v1.1.0 — Luồng Dữ liệu Mới (`DFD Level 1` — Membership, Strict Limits, R2 Outbox & ETL, `2026-12-13`)
+
+```mermaid
+flowchart LR
+  C[Customer] -->|Add/Update Cart| P1["P1: Cart Guard (trg_cart_items_sku_limit)"]
+  P1 -->|Lock & Check 30/40/50/60 SKU| D1[(carts / cart_items / membership_tiers)]
+  C -->|Checkout / Create Order| P2["P2: Order & Pending Guard (FOR UPDATE users + inventory)"]
+  P2 -->|Check <= 5 PENDING & <= 30/40/50/70M| D2[(orders / order_items / inventory)]
+  OS[Order Staff] -->|Confirm COD / Resolve Refund| P3["P3: Membership Sync (fn_membership_spending)"]
+  P3 -->|Upgrade / Downgrade| D3[(customer_memberships / membership_history)]
+  A[Admin] -->|Upload / Replace Image| P4["P4: R2 Storage Pipeline (Outbox)"]
+  P4 -->|1. Reserve intent| D4[(storage_cleanup_jobs)]
+  P4 -->|2. S3 Put outside TX| R2[(Cloudflare R2 lucid01)]
+  P4 -->|3. Commit DB & Mark Done| D5[(product_images / image_provenance)]
+  A -->|View Reports| P5["P5: Reporting Views (security_invoker)"]
+  D2 --> P5
+  D3 --> P5
+```

@@ -402,3 +402,18 @@
 #### `P2 & P3` — Gia cố Phụ trợ, Migrations `013–014`, Kiểm thử Đa trình duyệt & Tài liệu (`M-01..M-16`, `L-01..L-08` — `DONE`)
 - [x] `M-01..M-16` & `L-01..L-08`: Gỡ `accessToken` khỏi `AuthContext`; gắn `changePasswordLimiter`; bảo vệ Admin cuối cùng (`LAST_ADMIN_PROTECTED`); căn chỉnh RBAC báo cáo; `security_invoker = true` cho 10/10 views & `search_path` cho 22 functions + 9 procedures; +8 FK indexes (`108` indexes); `Content-Security-Policy` & `Permissions-Policy` trong `vercel.json`; `Drawer` bẫy focus & `ConfirmDialog` cho thao tác phá hủy; `ON DELETE SET NULL (variant_id)`, ẩn `database.name` ở `/ready` khi production, lọc `product_status = ACTIVE` ở `vw_low_stock`, đồng bộ OpenAPI & toàn bộ tài liệu.
 - [x] **Xác minh thực tế**: `npm run security:scan` (`0` secrets), `npm run lint` (`0` lỗi), `npm run build` (`1.10s`), `npm audit --omit=dev` (`0` vuln), Backend `107/107 PASS`, Frontend `22/22 PASS`, Playwright Chromium `29/29 PASS` + Firefox `7/7 PASS` + WebKit `7/7 PASS`, `db_audit.mjs` (`13/13` role checks, `16/16` invariants, `39/39` backup/restore), `10/10` 6-actor real-browser UAT và Supabase production `013a..013e` (`0` security advisors).
+
+
+---
+
+## Bảng Nhiệm vụ Mở rộng `v1.1.0` (`T01–T13` — Cập nhật `2026-12-13`)
+
+| Task | Nội dung | Migrations / Đầu ra | Trạng thái |
+| :---: | --- | --- | :---: |
+| `T01`–`T03` | Clean Rebuild `3f64baf`, Schema Reconciliation, Backup/Restore PG 17.12 & `rehearseReset.js` | `rehearseReset.js`, backup DPAPI ngoài repo | **DONE** |
+| `T04`–`T07` | Membership 4 hạng, Strict Cart Limit (`30/40/50/60`), Order Value Limit (`30/40/50/70M`), Max 5 `PENDING` | `020`–`023` + API + UI + concurrency tests | **DONE** |
+| `T08` | Cloudflare R2 (`lucid01`) thay Vercel Blob + `storage_cleanup_jobs` + backup `2,000` ảnh cũ | `024` + `r2.service.js` + `storageCleanup.service.js` | **DONE** |
+| `T09`–`T10` | Pilot 50 SP & ETL staging `649` SP / `695` ảnh WebP R2 / `6,968` dòng nghiệp vụ (CC BY 4.0) | `025` + `catalog-t10/` + `catalog-review.html` | **DONE** |
+| `T11` | SQL Views báo cáo mới, Covering/Partial Indexes, Thu hồi quyền `anon`/`authenticated`, Benchmark | `026` + `001_db_roles_and_grants.sql` + `perf_benchmark.json` | **DONE** |
+| `T12` | Full Audit, Remediation (3H/10M/3L + 3M/5L Re-Audit + exact decimal fix), 6-Actor UAT, Cross-Browser, Docs Sync | `152/152` BE + `22/22` FE + E2E + `LUCID-V110-FINAL-AUDIT/` | **DONE** |
+| `T13` | Production Cutover (Reset Supabase, áp `020–026`, import T10, xóa `2,000` R2 cũ, Deploy Vercel, Tag `v1.1.0`) | Kế hoạch Cutover sẵn sàng | **BLOCKED (Chờ Owner xác nhận)** |

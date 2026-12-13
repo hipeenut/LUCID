@@ -15,9 +15,24 @@ export function CartProvider({ children }) {
   const cartSeqRef = useRef(0);
   const wishlistSeqRef = useRef(0);
 
+  const cartLoadedRef = useRef(false);
+
+  const applyCartData = useCallback((data) => {
+    const items = data?.items || [];
+    const totalItems =
+      data?.totalItems != null
+        ? Number(data.totalItems)
+        : items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+    const next = { ...data, items, totalItems };
+    cartLoadedRef.current = true;
+    setCart(next);
+    return next;
+  }, []);
+
   const refreshCart = useCallback(async () => {
     const seq = ++cartSeqRef.current;
     if (!isAuthenticated || !isCustomer || !userId) {
+      cartLoadedRef.current = false;
       setCart(EMPTY_CART);
       setCartError(null);
       setLoadingCart(false);
@@ -28,20 +43,19 @@ export function CartProvider({ children }) {
     try {
       const data = await api.get('/cart');
       if (seq !== cartSeqRef.current) return null;
-      const items = data?.items || [];
-      const totalItems = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
-      const next = { ...data, items, totalItems };
-      setCart(next);
-      return next;
+      return applyCartData(data);
     } catch (err) {
       if (seq !== cartSeqRef.current) return null;
-      setCart(EMPTY_CART);
+      // Preserve last known cart state on transient refresh errors (e.g. window focus) unless unauthenticated or never loaded
+      if (!cartLoadedRef.current || err?.status === 401 || err?.status === 403) {
+        setCart(EMPTY_CART);
+      }
       setCartError(err?.message || 'Không thể tải giỏ hàng.');
       return null;
     } finally {
       if (seq === cartSeqRef.current) setLoadingCart(false);
     }
-  }, [isAuthenticated, isCustomer, userId]);
+  }, [isAuthenticated, isCustomer, userId, applyCartData]);
 
   const refreshWishlist = useCallback(async () => {
     const seq = ++wishlistSeqRef.current;
@@ -62,6 +76,7 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     // Immediately clear previous user's cart/wishlist on user change or logout (H-15)
+    cartLoadedRef.current = false;
     setCart(EMPTY_CART);
     setWishlistIds(new Set());
     setCartError(null);
@@ -69,12 +84,31 @@ export function CartProvider({ children }) {
     refreshWishlist();
   }, [userId, refreshCart, refreshWishlist]);
 
+  useEffect(() => {
+    if (!isAuthenticated || !isCustomer || !userId) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshCart();
+    };
+    window.addEventListener('focus', refreshCart);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', refreshCart);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isAuthenticated, isCustomer, userId, refreshCart]);
+
   const addToCart = useCallback(
     async (variantId, quantity = 1) => {
-      await api.post('/cart/items', { variantId: String(variantId), quantity: Number(quantity) });
-      await refreshCart();
+      try {
+        const updated = await api.post('/cart/items', { variantId: String(variantId), quantity: Number(quantity) });
+        if (updated?.items) applyCartData(updated);
+        else await refreshCart();
+      } catch (err) {
+        if (err.code === 'CART_SKU_LIMIT_REACHED') await refreshCart();
+        throw err;
+      }
     },
-    [refreshCart]
+    [refreshCart, applyCartData]
   );
 
   const toggleWishlist = useCallback(
@@ -96,21 +130,28 @@ export function CartProvider({ children }) {
     [wishlistIds]
   );
 
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    const totalItems = cart.totalItems || 0;
+    const skuCount = cart.skuCount ?? cart.items?.length ?? 0;
+    const skuLimit = cart.skuLimit ?? null;
+    const remainingCapacity = skuLimit != null ? Math.max(0, skuLimit - totalItems) : null;
+    return {
       cart,
-      cartCount: cart.totalItems || 0,
+      cartCount: totalItems,
+      remainingCapacity,
+      atSkuLimit: skuLimit != null && (totalItems >= skuLimit || skuCount >= skuLimit),
+      overSkuLimit: skuLimit != null && (totalItems > skuLimit || skuCount > skuLimit),
       wishlistIds,
       wishlistCount: wishlistIds.size,
       loadingCart,
       cartError,
       refreshCart,
+      applyCartData,
       refreshWishlist,
       addToCart,
       toggleWishlist,
-    }),
-    [cart, wishlistIds, loadingCart, cartError, refreshCart, refreshWishlist, addToCart, toggleWishlist]
-  );
+    };
+  }, [cart, wishlistIds, loadingCart, cartError, refreshCart, applyCartData, refreshWishlist, addToCart, toggleWishlist]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -25,11 +25,12 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
   // 1. Lấy giỏ hàng ACTIVE của user (kèm trạng thái category & brand theo H-09)
   const cartRes = await client.query(
     `SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
+            (SELECT public.fn_cart_sku_limit($1)) AS sku_limit,
             pv.sku, pv.selling_price, pv.status AS variant_status,
-            p.product_id, p.name AS product_name, p.status AS product_status,
+            p.product_id, p.name AS product_name, p.status AS product_status, p.catalog_price_basis,
             cat.status AS category_status, b.status AS brand_status,
             co.name AS color_name, sz.size_code,
-            inv.quantity_available
+            coalesce(inv.quantity_available, 0) AS quantity_available
      FROM carts c
      JOIN cart_items ci ON ci.cart_id = c.cart_id
      JOIN product_variants pv ON pv.variant_id = ci.variant_id
@@ -38,7 +39,7 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
      JOIN brands b ON b.brand_id = p.brand_id
      JOIN colors co ON co.color_id = pv.color_id
      JOIN sizes sz ON sz.size_id = pv.size_id
-     JOIN inventory inv ON inv.variant_id = pv.variant_id
+     LEFT JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE c.user_id = $1 AND c.status = 'ACTIVE'
      ORDER BY ci.variant_id ASC`,
     [userId]
@@ -49,6 +50,16 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
   }
 
   const cartLines = cartRes.rows;
+  // Automatic gifts are computed below from promotion rules and never consume a cart slot.
+  const skuLimit = cartLines[0].sku_limit;
+  const totalCartQty = cartLines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+  if (cartLines.length > skuLimit || totalCartQty > skuLimit) {
+    throw AppError.conflict(
+      'CART_SKU_LIMIT_EXCEEDED',
+      `Giỏ hàng vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng xóa hoặc giảm bớt sản phẩm.`,
+      { skuCount: cartLines.length, totalItems: totalCartQty, skuLimit }
+    );
+  }
   const warnings = [];
 
   // Kiểm tra trạng thái ACTIVE (SP/SKU/Danh mục/Thương hiệu) & tồn khả dụng cho từng dòng hàng mua
@@ -74,8 +85,22 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
     new Decimal(0)
   );
   const variantIds = cartLines.map((l) => l.variant_id);
+  const productIds = [...new Set(cartLines.map((l) => l.product_id))];
 
-  // 2. Lấy toàn bộ ưu đãi trực tiếp đang hiệu lực (tuần tự để an toàn trên cùng 1 pg.Client trong transaction)
+  // 2A. Lấy Flash Sale từ bảng riêng `flash_sales` theo từng sản phẩm (tách biệt hoàn toàn khỏi voucher)
+  const dedicatedFlashRes = await client.query(
+    `SELECT fs.flash_sale_id, fs.product_id, fs.title, fs.discount_percent,
+            fs.quantity_limit, fs.quantity_used, fs.start_at, fs.end_at
+     FROM flash_sales fs
+     WHERE fs.status = 'ACTIVE'
+       AND $1::timestamptz BETWEEN fs.start_at AND fs.end_at
+       AND fs.product_id = ANY($2::bigint[])`,
+    [now.toISOString(), productIds]
+  );
+  const dedicatedFlashByProduct = new Map(dedicatedFlashRes.rows.map((r) => [String(r.product_id), r]));
+  const plannedFlashSaleUsage = new Map(); // flashSaleId -> qty
+
+  // 2B. Lấy toàn bộ ưu đãi trực tiếp đang hiệu lực (tuần tự để an toàn trên cùng 1 pg.Client trong transaction)
   const directProdRes = await client.query(
     `SELECT pr.promotion_id, pr.name, pr.type, pr.discount_type, pr.discount_value, pr.min_order_value, pr.max_discount,
             pr.usage_limit, pr.usage_count, pr.per_user_limit, pr.priority,
@@ -128,14 +153,42 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
   const pricedItems = [];
   const gifts = [];
   const directPromotionTotals = new Map(); // promotionId -> Decimal discount
+  const appliedFlashSaleQty = new Map(); // flashSaleId -> qty
 
-  // 3. Đánh giá từng dòng: chọn tối đa 1 ưu đãi trực tiếp theo DEC-09 (priority ASC -> savings DESC -> promotion_id ASC)
+  // 3. Đánh giá từng dòng: ưu tiên Flash Sale từ bảng riêng `flash_sales`, hoặc ưu đãi trực tiếp theo DEC-09
   for (const line of cartLines) {
     const unitPrice = new Decimal(line.selling_price);
     const lineGross = unitPrice.times(line.quantity);
     const candidates = [];
 
-    // Ứng viên PERCENTAGE / FLASH_SALE
+    // Ứng viên Flash Sale từ bảng riêng `flash_sales` (giảm % theo sản phẩm, cộng dồn được với Voucher ở bước 4)
+    const dfs = dedicatedFlashByProduct.get(String(line.product_id));
+    if (dfs) {
+      const alreadyPlanned = plannedFlashSaleUsage.get(dfs.flash_sale_id) || 0;
+      const remaining = dfs.quantity_limit - dfs.quantity_used - alreadyPlanned;
+      if (line.quantity > remaining) {
+        warnings.push({
+          code: 'FLASH_SALE_QUOTA_EXCEEDED',
+          message: `Sản phẩm ${line.product_name} (${line.sku}) vượt suất Flash Sale còn lại (${Math.max(0, remaining)} sản phẩm), không áp dụng Flash Sale cho dòng này.`,
+        });
+      } else {
+        const discount = computeLineDiscount(lineGross, line.quantity, 'PERCENT', dfs.discount_percent, null);
+        if (discount.gt(0)) {
+          candidates.push({
+            promotionId: null,
+            flashSaleId: dfs.flash_sale_id,
+            name: dfs.title || 'Flash Sale',
+            type: 'FLASH_SALE',
+            priority: -1,
+            savingsValue: discount,
+            monetaryDiscount: discount,
+            gift: null,
+          });
+        }
+      }
+    }
+
+    // Ứng viên PERCENTAGE / FLASH_SALE (legacy promotions)
     for (const pr of directProdRes.rows) {
       if (pr.variant_id !== line.variant_id) continue;
       if (pr.usage_limit != null && pr.usage_count >= pr.usage_limit) continue;
@@ -227,20 +280,31 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
       });
     }
 
-    // Chọn 1 ưu đãi thắng cuộc theo DEC-09
+    // Chọn 1 ưu đãi thắng cuộc theo DEC-09 (dedicated flash_sales có priority = -1)
     candidates.sort((a, b) => {
       if (a.priority !== b.priority) return a.priority - b.priority;
       const savCmp = b.savingsValue.comparedTo(a.savingsValue);
       if (savCmp !== 0) return savCmp;
-      return compareBigIntAsc(a.promotionId, b.promotionId);
+      return compareBigIntAsc(a.promotionId || a.flashSaleId || 0, b.promotionId || b.flashSaleId || 0);
     });
 
     const winner = candidates[0] || null;
     const directDiscount = winner ? winner.monetaryDiscount : new Decimal(0);
 
     if (winner) {
-      const prev = directPromotionTotals.get(winner.promotionId) || new Decimal(0);
-      directPromotionTotals.set(winner.promotionId, prev.plus(directDiscount));
+      if (winner.flashSaleId) {
+        plannedFlashSaleUsage.set(
+          winner.flashSaleId,
+          (plannedFlashSaleUsage.get(winner.flashSaleId) || 0) + line.quantity
+        );
+        appliedFlashSaleQty.set(
+          winner.flashSaleId,
+          (appliedFlashSaleQty.get(winner.flashSaleId) || 0) + line.quantity
+        );
+      } else if (winner.promotionId) {
+        const prev = directPromotionTotals.get(winner.promotionId) || new Decimal(0);
+        directPromotionTotals.set(winner.promotionId, prev.plus(directDiscount));
+      }
       if (winner.gift) {
         gifts.push(winner.gift);
         plannedGiftUsageByVariant.set(
@@ -259,6 +323,7 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
       variantId: line.variant_id,
       sku: line.sku,
       productName: line.product_name,
+      priceBasis: line.catalog_price_basis,
       colorName: line.color_name,
       sizeCode: line.size_code,
       quantity: line.quantity,
@@ -267,7 +332,8 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
       directDiscount,
       netBeforeVoucher: lineGross.minus(directDiscount),
       voucherDiscount: new Decimal(0),
-      appliedPromotionId: winner ? winner.promotionId : null,
+      appliedPromotionId: winner?.promotionId || null,
+      appliedFlashSaleId: winner?.flashSaleId || null,
       appliedPromotionType: winner ? winner.type : null,
     });
   }
@@ -346,15 +412,16 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
     break;
   }
 
-  // 6. Tính tổng cuối cùng bằng SQL fn_calculate_order_total (khớp 100% thứ tự SRS)
+  // 6. Tính tổng COD theo SRS và kiểm tra hạn mức trên cùng số tiền do server tính.
   const totalRes = await client.query(
-    'SELECT fn_calculate_order_total($1, $2, $3, $4, $5) AS total',
+    `SELECT public.fn_assert_order_value_limit($6, public.fn_calculate_order_total($1, $2, $3, $4, $5)) AS total`,
     [
       toVndString(subtotal),
       toVndString(directDiscountTotal),
       toVndString(voucherDiscountTotal),
       toVndString(shippingFee),
       toVndString(shippingDiscount),
+      userId,
     ]
   );
   const totalAmount = new Decimal(totalRes.rows[0].total);
@@ -364,6 +431,7 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
       variantId: it.variantId,
       sku: it.sku,
       productName: it.productName,
+      ...(it.priceBasis && { priceBasis: it.priceBasis }),
       colorName: it.colorName,
       sizeCode: it.sizeCode,
       quantity: it.quantity,
@@ -372,6 +440,7 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
       voucherDiscountAmount: toVndString(it.voucherDiscount),
       lineTotal: toVndString(it.lineTotal),
       appliedPromotionId: it.appliedPromotionId,
+      appliedFlashSaleId: it.appliedFlashSaleId,
       appliedPromotionType: it.appliedPromotionType,
     })),
     gifts: gifts.map((g) => ({
@@ -395,6 +464,7 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
     // Metadata nội bộ để orderService ghi promotion_usages trong transaction
     _meta: {
       directPromotionTotals,
+      appliedFlashSaleQty,
       appliedVoucher,
       appliedFreeShip,
     },

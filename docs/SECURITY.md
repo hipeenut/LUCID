@@ -25,3 +25,17 @@
 | **HTTP Headers & CORS (A05)** | `helmet` bật chuẩn bảo mật, `cors` chỉ cho phép danh sách `CORS_ORIGIN` rõ ràng với `credentials: true` | `backend/src/app.js` |
 | **Least-Privilege DB Roles** | 3 role PostgreSQL tách biệt: `lucid_owner` (chỉ chạy migration), `lucid_app` (runtime API, bị chặn DDL & bị chặn `DELETE` bảng lịch sử/đơn hàng), `lucid_report_reader` (chỉ đọc 10 views & bảng phi nhạy cảm) | PASS `seed_and_roles.test.js` |
 | **Business Logic Integrity** | Server Pricing Engine duy nhất (không tin giá FE), `decimal.js` `ROUND_HALF_UP`, khóa hàng `FOR UPDATE` theo thứ tự ID tăng dần, `Idempotency-Key`, trigger `trg_inventory_audit` cấm sửa tồn ngoài Procedure | PASS `TC-03` → `TC-22` |
+
+
+---
+
+## 3. Gia cố Bảo mật Bổ sung Phiên bản `v1.1.0` (`2026-12-13`, Migration `026`)
+
+| Hạng mục | Thực hiện & Bằng chứng Xác minh | Trạng thái |
+| --- | --- | :---: |
+| **Thu hồi quyền Supabase API roles (`anon`, `authenticated`)** | Migration `026_v110_reporting_security_hardening.sql` thu hồi toàn bộ quyền trên bảng, view, sequence, function, procedure và `ALTER DEFAULT PRIVILEGES` (kể cả `REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`). Xác minh trực tiếp trên `lucid_restore_t10_provenance`: **`0` table grants, `0` routine grants** còn lại cho `anon`/`authenticated`. | **PASS** |
+| **Thu hẹp quyền gọi trigger nội bộ** | Thu hồi `EXECUTE` của `fn_enforce_cart_sku_growth`, `fn_enforce_cart_reactivation_limit`, `fn_enforce_order_value_limit`, `fn_enforce_pending_order_limit` khỏi `PUBLIC`, `lucid_app`, `lucid_report_reader`, `lucid_vercel`, `anon`, `authenticated`, `service_role`. | **PASS** |
+| **Cô lập `lucid_report_reader` & `security_invoker`** | `12/12` views bật `security_invoker = true`; `lucid_report_reader` đọc sạch 12 views (kể cả `vw_membership_tier_summary` & `vw_pending_orders_summary`) nhưng bị từ chối `SELECT password_hash FROM users` và từ chối ghi/gọi hàm nội bộ (`v110_reporting_security_audit.test.js` PASS). | **PASS** |
+| **Chống giả mạo/vượt hạn mức ở tầng DB** | `trg_order_value_limit` mở rộng sang `BEFORE INSERT OR UPDATE OF user_id, total_amount, status` và chặn `p_total IS NULL`; `trg_cart_items_sku_limit` & `trg_order_pending_limit` bảo vệ cả ghi SQL trực tiếp lẫn stale Repeatable Read snapshot. | **PASS** |
+| **Rate-limiting cho luồng ghi nặng & Upload** | Bổ sung `writeRateLimiter` (60 req/phút ngoài môi trường test) cho `POST /orders`, `POST /admin/products/:productId/images` và `PATCH /admin/images/:imageId`; giới hạn route `/api/v1/uploads/:key` chỉ bật với driver `local`/`netlify-blobs`/`supabase`. | **PASS** |
+| **Bảo mật Git, Secret Scanning & Dependency Audit** | Bảo toàn `.gitignore`, `.gitleaks.toml`, `.githooks/`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`. Kết quả `npm run security:scan`: **202 files + Gitleaks = 0 secrets**; `npm audit --omit=dev` (backend & frontend) = **0 vulnerabilities**. Lưu ý: GitHub Native Secret Scanning & Push Protection vẫn cần chủ sở hữu repository bật thủ công trong Settings. | **PASS** *(Native GitHub toggle chờ Owner)* |

@@ -104,3 +104,23 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 - [x] Xác minh toàn bộ **6/6 tài khoản mẫu đủ 5 vai trò** đăng nhập `HTTP 200` với 3 cookie (`HttpOnly; Secure; SameSite=Lax`) + CSRF.
 - [x] Xác minh `ADMIN` truy cập Dashboard (`totalOnHand = 3,122`, `lowStock = 3`), Báo cáo kho (`200 OK`) và tải ảnh PNG lên **Netlify Blobs** (`POST 201` → `GET 200 image/png` → `DELETE 204`).
 - [x] Cập nhật [TASKS.md](TASKS.md), [PROGRESS.md](PROGRESS.md) và [BLOCKERS.md](BLOCKERS.md) chốt **Gate 5 = PASS** (`T30 = DONE`).
+
+
+---
+
+## 6. Nâng cấp Hạ tầng & Kế hoạch Cutover `v1.1.0` (`Cloudflare R2 + Supabase 020–026`, `2026-12-13`)
+
+### 6.1. Chuyển đổi Lưu trữ Ảnh sang Cloudflare R2 (`lucid01`)
+- `STORAGE_DRIVER=r2` sử dụng AWS SDK for JavaScript v3 (S3-compatible API) trỏ tới bucket `lucid01`.
+- Biến môi trường cần thiết trên `backend/.env` và Vercel Production (tuyệt đối không commit vào Git):
+  `STORAGE_DRIVER=r2`, `R2_ACCOUNT_ID`, `R2_BUCKET=lucid01`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_PUBLIC_BASE_URL` (và `R2_OBJECT_PREFIX` cho staging).
+- Nhất quán PostgreSQL ↔ R2: `writeProductImage` tách hoàn toàn network I/O ra khỏi PostgreSQL transaction, đặt ý định dọn dẹp vào `storage_cleanup_jobs` trước khi upload, và kích hoạt `scheduleImmediateR2Cleanup` + CLI `backend/src/db/storage-cli.js` để thu gom object mồ côi khi lỗi DB hoặc thay/xóa ảnh.
+- Phương án Rollback về Vercel Blob vẫn được giữ nguyên (`STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN`) cho đến khi hoàn tất nghiệm thu production `v1.1.0`.
+
+### 6.2. Trạng thái Hiện tại & Quy trình Cutover Production (Chờ xác nhận riêng của chủ dự án)
+1. **Hiện trạng đã xác minh (`2026-12-13`)**:
+   - Production live (`https://lucid-fashion-boutique.vercel.app`, Supabase `pedlnlxjntiyilhfaium`, R2 `products/`) vẫn giữ nguyên trạng thái `v1.0.1` (`3f64baf`), chỉ kiểm chứng đọc (`6/6` endpoints `200 OK`).
+   - Toàn bộ bản sao lưu Supabase (`supabase-full.pg-dump.dpapi`, `database-roles.sql.dpapi`) và 2.000 ảnh R2 cũ (`legacy-image-backup`, `170.27 MB`) đã được kiểm chứng phục hồi ngoài repo.
+   - Diễn tập `rehearseReset.js` (`--dry-run`, `--rollback`, `--simulate-failure`) trên `lucid_restore_t10_provenance` (sau `020–026`) xác nhận bảo toàn 100% `5` bảng (`126` tài khoản, khớp SHA-256), reset sạch `41` bảng nghiệp vụ (`90` FK = `0` lỗi) và rollback nguyên vẹn `46/46` bảng.
+2. **Trình tự Cutover khi chủ dự án duyệt**:
+   - Bật chế độ bảo trì / tạm dừng ghi → tạo backup cuối cùng → áp dụng migrations tiến `020–026` lên Supabase → chạy reset có giao dịch bảo toàn `126` tài khoản → import dataset `649` SP / `6.968` bản ghi nghiệp vụ & `695` ảnh WebP R2 → xác minh `18/18` bất biến PostgreSQL → xóa đúng `2.000` object cũ theo deletion manifest → đồng bộ GitHub & deploy Vercel (`STORAGE_DRIVER=r2`) → chạy production read-only smoke test → chỉ tạo Git tag `v1.1.0` sau khi smoke test đạt 100%.

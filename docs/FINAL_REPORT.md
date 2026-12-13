@@ -59,3 +59,30 @@ Chi tiết đầy đủ nằm tại [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
 - **Quản trị & Quy hoạch**: [SRS.md](SRS.md) · [PLAN.md](PLAN.md) · [TASKS.md](TASKS.md) · [PROGRESS.md](PROGRESS.md) · [DECISIONS.md](DECISIONS.md) · [RISKS.md](RISKS.md) · [REMEDIATION.md](REMEDIATION.md) · [traceability.md](traceability.md) · [BLOCKERS.md](BLOCKERS.md)
 - **Phân tích & Thiết kế**: [use-cases.md](use-cases.md) · [ACCESS_MATRIX.md](ACCESS_MATRIX.md) · [dfd.md](dfd.md) · [state-machines.md](state-machines.md) · [UI_SPEC.md](UI_SPEC.md) · [ERD.md](ERD.md) · [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml)
 - **Kiểm thử, Hiệu năng, Bảo mật & Vận hành**: [BACKEND_QA.md](BACKEND_QA.md) · [E2E_REPORT.md](E2E_REPORT.md) · [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) · [SECURITY.md](SECURITY.md) · [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) · [TEST_REPORT.md](TEST_REPORT.md) · [DEPLOYMENT.md](DEPLOYMENT.md) · [DEMO_SCRIPT.md](DEMO_SCRIPT.md) · [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) · [FINAL_REPORT.md](FINAL_REPORT.md)
+
+
+---
+
+## 5. Báo cáo Kiểm toán, Nghiệm thu & Phát hành Chính thức `v1.1.0` (`2026-12-14` — `RELEASED`)
+
+- **Nhánh & Phát hành**: `feature/v1.1.0-clean-rebuild` → hợp nhất vào `main` & gắn tag **`v1.1.0`** (Clean Rebuild từ chính xác `v1.0.1` / `3f64baf`, giữ nguyên toàn bộ 45 bản sửa lỗi `v1.0.1`, TLS CA `DB_SSL_REJECT_UNAUTHORIZED=true`, `SAVEPOINT` doc-code retry và hệ thống bảo mật Git).
+- **Quy mô CSDL PostgreSQL 17.12 trên Supabase Production (`pedlnlxjntiyilhfaium`, Migrations `001–014`, `020–030`)**:
+  - **49 bảng**, **12 views** (`12/12` `security_invoker = true`), **43 functions** (`search_path = public, pg_temp`), **9 procedures**, **47 triggers**, **139 indexes**, **340 constraints**, **25 migrations**, **`0` Supabase Security Advisor lints**, **`0` quyền `anon`/`authenticated`**.
+  - **Các năng lực v1.1.0 bổ sung hoàn chỉnh (`020–030`)**:
+    1. **Membership 4 hạng** (`0 / 10M / 30M / 70M`) tự động tính chi tiêu COD ròng (`020`).
+    2. **Strict Immediate Cart Limit** (`30 / 40 / 50 / 60` tổng số lượng & SKU) chặn ngay từ lúc thêm vào giỏ ở cả PostgreSQL trigger (`021` + `030`), Backend API và Frontend UI.
+    3. **Order Value Limit** (`30 / 40 / 50 / 70` triệu VND) & **Tối đa 5 đơn `PENDING`** (`022`–`023`) khóa đồng thời an toàn.
+    4. **Bảng `flash_sales` độc lập (`028`)**: Giảm giá `%` và giới hạn số lượng theo từng sản phẩm, **cho phép áp dụng cộng dồn với Voucher khi thanh toán**, tự động khóa hàng & hoàn lại `quantity_used` khi hủy đơn trong `sp_cancel_order`.
+    5. **Ảnh bìa đầu trang `hero_banners` (`029`)**: Admin quản lý tối đa `10` ảnh bìa, bắt buộc ảnh định dạng ngang (`width > height`) ở cả `sharp` Backend & `CHECK (width > height)` PostgreSQL.
+    6. **Băng chuyền `Gợi ý cho bạn` (`027` + `030`)**: Tối đa `15` sản phẩm do **Admin hoặc Nhân viên Khuyến mãi** quản lý, có nút `< >` hai bên và tự trượt 1 sản phẩm mỗi `5s`.
+- **Đồng bộ Production Supabase + Cloudflare R2 (`lucid01`, `r2.dev`) + Vercel**:
+  - Đã tạo backup trước cutover (`supabase-pre-cutover.pg-dump` lưu ngoài repo), reset sạch dữ liệu nghiệp vụ cũ & xóa `2.696` object R2 cũ.
+  - Giữ đúng **8 tài khoản chuẩn 5 vai trò** (thông tin đăng nhập lưu riêng ngoài repository theo yêu cầu bảo mật).
+  - Nạp danh mục & sản phẩm thực tế do chủ dự án chỉ định từ Google Drive: **37 danh mục**, **49 thương hiệu**, **40 nhà cung cấp**, **82 sản phẩm thật đã kiểm định trực quan theo đúng thương hiệu**, **420 biến thể SKU**, **98 ảnh sản phẩm WebP R2**, **3 ảnh bìa ngang `1920×1080` WebP R2**, **15 sản phẩm Gợi ý cho bạn**, **5 Flash Sale**, **2 Voucher (`LUCID10`, `LUCID200K`) + Free Shipping**, **12 phiếu nhập kho**, **420 stock movements**, **`0` vi phạm tồn kho**.
+  - Chuyển biến môi trường Vercel `STORAGE_DRIVER=r2` (sử dụng public URL `r2.dev` theo xác nhận chủ dự án cho đồ án).
+- **Kết quả Kiểm thử Tự động (Sau hoàn thiện `027–030`)**:
+  - `npm run lint`: **PASS** (`0` lỗi) · `vite build`: **PASS** (`2,843` modules) · OpenAPI `1.1.0` (`113` paths): **PASS**
+  - Backend Vitest (`21/21` files, PostgreSQL thật): **`155/155` PASS**
+  - Frontend Vitest (`5/5` files): **`22/22` PASS**
+  - Secret scan (`202` files + Gitleaks): **`0` secrets** · Supabase Security Advisors: **`0` lints**.
+- **Cổng nghiệm thu cuối cùng `v1.1.0`**: **`GO — ĐÃ PHÁT HÀNH CHÍNH THỨC LÊN PRODUCTION`** (`https://lucid-fashion-boutique.vercel.app`). Lưu ý bảo mật khuyến nghị còn lại ở phía cài đặt GitHub: bật Native Secret Scanning & Push Protection trong GitHub Repository Settings.

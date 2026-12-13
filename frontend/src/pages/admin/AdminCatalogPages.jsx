@@ -1,8 +1,9 @@
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3 } from 'lucide-react';
+import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3, Star, ArrowUp, ArrowDown, X } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
@@ -32,7 +33,11 @@ function slugify(str) {
 }
 
 // ==================== AD-02: ADMIN PRODUCTS ====================
+const MAX_RECOMMENDED_SLOTS = 15;
+
 export function AdminProductsPage() {
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole('ADMIN');
   const toast = useToast();
   const [products, setProducts] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -46,6 +51,13 @@ export function AdminProductsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [recommended, setRecommended] = useState([]);
+  const [recModalOpen, setRecModalOpen] = useState(false);
+  const [recDraft, setRecDraft] = useState([]);
+  const [recSearch, setRecSearch] = useState('');
+  const [recCandidates, setRecCandidates] = useState([]);
+  const [recSearchLoading, setRecSearchLoading] = useState(false);
+  const [recSaving, setRecSaving] = useState(false);
   const [form, setForm] = useState({
     name: '',
     slug: '',
@@ -56,6 +68,16 @@ export function AdminProductsPage() {
     description: '',
   });
 
+  const loadRecommended = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const rRes = await api.get('/admin/recommended-products');
+      setRecommended(rRes?.data || []);
+    } catch {
+      // Keep UI responsive even if recommended list fails to preload
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     Promise.all([api.get('/admin/categories'), api.get('/admin/brands')])
       .then(([cRes, bRes]) => {
@@ -63,7 +85,116 @@ export function AdminProductsPage() {
         setBrands(bRes?.data || []);
       })
       .catch(() => {});
-  }, []);
+    loadRecommended();
+  }, [loadRecommended]);
+
+  useEffect(() => {
+    if (!recModalOpen || !isAdmin) return undefined;
+    let cancelled = false;
+    setRecSearchLoading(true);
+    api
+      .get('/admin/products', { query: { search: recSearch.trim(), status: 'ACTIVE', page: 1, limit: 12 } })
+      .then((res) => {
+        if (!cancelled) setRecCandidates(res?.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setRecCandidates([]);
+      })
+      .finally(() => {
+        if (!cancelled) setRecSearchLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recModalOpen, recSearch, isAdmin]);
+
+  const openRecModal = () => {
+    setRecDraft(recommended);
+    setRecSearch('');
+    setRecModalOpen(true);
+  };
+
+  const handleAddToDraft = (p) => {
+    if (recDraft.some((item) => String(item.productId) === String(p.productId))) return;
+    if (recDraft.length >= MAX_RECOMMENDED_SLOTS) {
+      toast.info(`Chỉ được chọn tối đa ${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất.`);
+      return;
+    }
+    setRecDraft((prev) => [
+      ...prev,
+      {
+        slot: prev.length + 1,
+        productId: p.productId,
+        name: p.name,
+        slug: p.slug,
+        brandName: p.brandName,
+        categoryName: p.categoryName,
+        primaryImageUrl: p.primaryImageUrl,
+        status: p.status,
+      },
+    ]);
+  };
+
+  const handleMoveDraft = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= recDraft.length) return;
+    setRecDraft((prev) => {
+      const next = [...prev];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next.map((item, i) => ({ ...item, slot: i + 1 }));
+    });
+  };
+
+  const handleRemoveDraft = (productId) => {
+    setRecDraft((prev) =>
+      prev
+        .filter((item) => String(item.productId) !== String(productId))
+        .map((item, i) => ({ ...item, slot: i + 1 }))
+    );
+  };
+
+  const handleSaveRecommended = async () => {
+    setRecSaving(true);
+    try {
+      const res = await api.put('/admin/recommended-products', {
+        productIds: recDraft.map((item) => String(item.productId)),
+      });
+      setRecommended(res?.data || []);
+      setRecModalOpen(false);
+      toast.success(`Đã lưu ${(res?.data || []).length}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất trang chủ.`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRecSaving(false);
+    }
+  };
+
+  const handleQuickToggleRecommended = async (p) => {
+    if (!isAdmin || recSaving) return;
+    const exists = recommended.some((item) => String(item.productId) === String(p.productId));
+    if (!exists && recommended.length >= MAX_RECOMMENDED_SLOTS) {
+      toast.info(`Đã đủ ${MAX_RECOMMENDED_SLOTS}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất. Mở bảng Quản lý đề xuất để thay thế.`);
+      openRecModal();
+      return;
+    }
+    const nextIds = exists
+      ? recommended.filter((item) => String(item.productId) !== String(p.productId)).map((i) => String(i.productId))
+      : [...recommended.map((i) => String(i.productId)), String(p.productId)];
+    setRecSaving(true);
+    try {
+      const res = await api.put('/admin/recommended-products', { productIds: nextIds });
+      setRecommended(res?.data || []);
+      toast.success(
+        exists
+          ? `Đã bỏ "${p.name}" khỏi Sản phẩm đề xuất.`
+          : `Đã thêm "${p.name}" vào vị trí #${(res?.data || []).length} Sản phẩm đề xuất.`
+      );
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRecSaving(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,7 +254,7 @@ export function AdminProductsPage() {
         toast.success('Đã tạo sản phẩm mới.');
       }
       setModalOpen(false);
-      await load();
+      await Promise.all([load(), loadRecommended()]);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -138,10 +269,18 @@ export function AdminProductsPage() {
           <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Danh mục sản phẩm</p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Sản phẩm</h1>
         </div>
-        <Button size="sm" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Thêm sản phẩm
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {isAdmin && (
+            <Button variant="secondary" size="sm" onClick={openRecModal}>
+              <Star className="h-4 w-4 text-bronze-text" aria-hidden="true" />
+              Gợi ý cho bạn ({recommended.length}/{MAX_RECOMMENDED_SLOTS})
+            </Button>
+          )}
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Thêm sản phẩm
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -193,10 +332,20 @@ export function AdminProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {products.map((p) => (
+              {products.map((p) => {
+                const recSlot = recommended.find((item) => String(item.productId) === String(p.productId))?.slot;
+                return (
                 <tr key={p.productId}>
                   <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{p.name}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-ink">{p.name}</p>
+                      {recSlot && (
+                        <span className="inline-flex items-center gap-1 border border-bronze/40 bg-cream px-1.5 py-0.5 text-[10px] font-semibold text-bronze-text">
+                          <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                          Gợi ý #{recSlot}
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono text-[11px] text-muted-strong">{p.slug}</p>
                   </td>
                   <td className="px-4 py-3">{p.categoryName}</td>
@@ -208,6 +357,18 @@ export function AdminProductsPage() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex gap-1.5">
+                      {isAdmin && p.status === 'ACTIVE' && (
+                        <Button
+                          variant={recSlot ? 'primary' : 'subtle'}
+                          size="xs"
+                          disabled={recSaving}
+                          onClick={() => handleQuickToggleRecommended(p)}
+                          aria-label={recSlot ? `Bỏ đề xuất ${p.name}` : `Chọn đề xuất ${p.name}`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${recSlot ? 'fill-current' : ''}`} aria-hidden="true" />
+                          {recSlot ? `#${recSlot}` : 'Đề xuất'}
+                        </Button>
+                      )}
                       <ButtonLink to={`/admin/variants?productId=${p.productId}`} variant="subtle" size="xs">
                         <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                         SKU &amp; Ảnh
@@ -219,7 +380,8 @@ export function AdminProductsPage() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -279,6 +441,7 @@ export function AdminProductsPage() {
               <option value="WOMEN">Nữ</option>
               <option value="MEN">Nam</option>
               <option value="UNISEX">Unisex</option>
+              <option value="UNKNOWN">Chưa xác định</option>
             </Select>
             <Select label="Trạng thái" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
               <option value="ACTIVE">Đang bán</option>
@@ -301,6 +464,143 @@ export function AdminProductsPage() {
           </div>
         </form>
       </Modal>
+
+      {isAdmin && (
+        <Modal
+          open={recModalOpen}
+          onClose={() => setRecModalOpen(false)}
+          title={`Chọn tối đa ${MAX_RECOMMENDED_SLOTS} sản phẩm "Gợi ý cho bạn"`}
+          subtitle={`Đã chọn ${recDraft.length}/${MAX_RECOMMENDED_SLOTS} vị trí băng chuyền trang chủ (#1 đến #${MAX_RECOMMENDED_SLOTS}). Chỉ áp dụng sản phẩm đang bán (ACTIVE).`}
+          size="lg"
+        >
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xs font-semibold tracking-wider text-ink uppercase">
+                Danh sách đang chọn ({recDraft.length}/{MAX_RECOMMENDED_SLOTS})
+              </h3>
+              {recDraft.length === 0 ? (
+                <p className="mt-2 border border-dashed border-border p-4 text-xs text-muted-strong">
+                  Chưa chọn sản phẩm đề xuất nào. Tìm và chọn tối đa {MAX_RECOMMENDED_SLOTS} sản phẩm ở bên dưới.
+                </p>
+              ) : (
+                <ul className="mt-2 max-h-52 divide-y divide-border overflow-y-auto border border-border">
+                  {recDraft.map((item, idx) => (
+                    <li key={item.productId} className="flex items-center justify-between gap-3 p-2 text-xs">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center bg-ink font-mono text-[11px] font-semibold text-canvas">
+                          {idx + 1}
+                        </span>
+                        {item.primaryImageUrl ? (
+                          <img
+                            src={item.primaryImageUrl}
+                            alt={item.name}
+                            className="h-9 w-7 shrink-0 border border-border object-cover"
+                          />
+                        ) : (
+                          <div className="h-9 w-7 shrink-0 border border-border bg-cream" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-ink">{item.name}</p>
+                          <p className="truncate text-[11px] text-muted-strong">
+                            {item.brandName} • {item.categoryName}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          variant="subtle"
+                          size="xs"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveDraft(idx, -1)}
+                          aria-label={`Đưa ${item.name} lên vị trí ${idx}`}
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="subtle"
+                          size="xs"
+                          disabled={idx === recDraft.length - 1}
+                          onClick={() => handleMoveDraft(idx, 1)}
+                          aria-label={`Đưa ${item.name} xuống vị trí ${idx + 2}`}
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="subtle"
+                          size="xs"
+                          onClick={() => handleRemoveDraft(item.productId)}
+                          aria-label={`Xóa ${item.name} khỏi sản phẩm đề xuất`}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-3">
+              <Input
+                label="Tìm sản phẩm đang bán (ACTIVE) để thêm vào đề xuất"
+                placeholder="Nhập tên sản phẩm hoặc thương hiệu..."
+                value={recSearch}
+                onChange={(e) => setRecSearch(e.target.value)}
+              />
+              {recSearchLoading ? (
+                <LoadingSkeleton rows={3} />
+              ) : recCandidates.length === 0 ? (
+                <p className="py-3 text-xs text-muted-strong">Không tìm thấy sản phẩm ACTIVE phù hợp.</p>
+              ) : (
+                <div className="max-h-40 divide-y divide-border overflow-y-auto border border-border">
+                  {recCandidates.map((cand) => {
+                    const alreadyPicked = recDraft.some((item) => String(item.productId) === String(cand.productId));
+                    const isFull = recDraft.length >= MAX_RECOMMENDED_SLOTS;
+                    return (
+                      <div key={cand.productId} className="flex items-center justify-between gap-3 p-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {cand.primaryImageUrl ? (
+                            <img
+                              src={cand.primaryImageUrl}
+                              alt={cand.name}
+                              className="h-9 w-7 shrink-0 border border-border object-cover"
+                            />
+                          ) : (
+                            <div className="h-9 w-7 shrink-0 border border-border bg-cream" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{cand.name}</p>
+                            <p className="truncate text-[11px] text-muted-strong">
+                              {cand.brandName} • {cand.categoryName}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          variant={alreadyPicked ? 'secondary' : 'primary'}
+                          size="xs"
+                          disabled={alreadyPicked || isFull}
+                          onClick={() => handleAddToDraft(cand)}
+                        >
+                          {alreadyPicked ? 'Đã chọn' : '+ Chọn'}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="sticky bottom-0 -mx-6 -mb-6 flex justify-end gap-2 border-t border-border bg-canvas px-6 py-3">
+              <Button variant="secondary" onClick={() => setRecModalOpen(false)}>
+                Hủy
+              </Button>
+              <Button onClick={handleSaveRecommended} loading={recSaving}>
+                Lưu sản phẩm đề xuất
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -461,6 +761,25 @@ export function AdminVariantsPage() {
     }catch(err){toast.error(err.message);}finally{await loadDetail();setUploading(false);e.target.value='';}
   };
 
+  const handleReplaceImage = async (e, imageId) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file || uploading || gallerySaving) return;
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      await api.patch(`/admin/images/${imageId}`, body);
+      await loadDetail();
+      toast.success('Đã thay ảnh sản phẩm.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      input.value = '';
+      setUploading(false);
+    }
+  };
+
   const handleCreateColor = async (e) => {
     e.preventDefault();
     if (savingColor) return;
@@ -542,8 +861,8 @@ export function AdminVariantsPage() {
 
       <div className="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
         <Input
-          label="Tìm nhanh sản phẩm (trong toàn bộ 121 SP)"
-          placeholder="Nhập tên sản phẩm, Nike, Adidas..."
+          label="Tìm nhanh sản phẩm"
+          placeholder="Nhập tên sản phẩm, mã SKU hoặc thương hiệu..."
           value={prodSearch}
           onChange={(e) => searchAdminProducts(e.target.value)}
         />
@@ -666,7 +985,7 @@ export function AdminVariantsPage() {
                   aria-label="Tải ảnh sản phẩm"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleUploadImage}
-                  disabled={uploading}
+                  disabled={uploading || gallerySaving}
                   className="sr-only"
                 />
               </label>
@@ -674,12 +993,17 @@ export function AdminVariantsPage() {
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
               {(detail.images || []).map((img,index) => (
                 <div key={img.imageId} className="border border-border bg-cream">
-                  <img src={img.imageUrl} alt={img.altText || detail.name} className="aspect-[3/4] w-full object-cover" />
+                  <img src={img.imageUrl} alt={img.altText || detail.name} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-cover" />
                   <div className="flex flex-wrap gap-1 p-2">
-                    <Button size="xs" variant="subtle" disabled={gallerySaving || img.isPrimary} onClick={()=>saveGallery(detail.images,img.imageId)}>{img.isPrimary?'Ảnh chính':'Đặt ảnh chính'}</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} lên`} disabled={gallerySaving || index===0} onClick={()=>moveImage(index,-1)}>↑</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} xuống`} disabled={gallerySaving || index===detail.images.length-1} onClick={()=>moveImage(index,1)}>↓</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={gallerySaving} onClick={()=>setDeleteImageId(img.imageId)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                    <label className={`relative cursor-pointer border border-border px-2 py-1 text-xs focus-within:outline ${uploading || gallerySaving ? 'pointer-events-none opacity-50' : ''}`}>
+                      Thay ảnh
+                      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Thay ảnh ${index + 1}`}
+                        disabled={uploading || gallerySaving} onChange={(e) => handleReplaceImage(e, img.imageId)} className="sr-only" />
+                    </label>
+                    <Button size="xs" variant="subtle" disabled={uploading || gallerySaving || img.isPrimary} onClick={()=>saveGallery(detail.images,img.imageId)}>{img.isPrimary?'Ảnh chính':'Đặt ảnh chính'}</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} lên`} disabled={uploading || gallerySaving || index===0} onClick={()=>moveImage(index,-1)}>↑</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} xuống`} disabled={uploading || gallerySaving || index===detail.images.length-1} onClick={()=>moveImage(index,1)}>↓</Button>
+                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={uploading || gallerySaving} onClick={()=>setDeleteImageId(img.imageId)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
                   </div>
                 </div>
               ))}

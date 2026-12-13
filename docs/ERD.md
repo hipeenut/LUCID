@@ -796,3 +796,128 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | 08 | `vw_best_selling_products` | Tổng hợp theo `product_id`/`variant_id` từ đơn đã ghi nhận doanh thu: tách cột `net_sold_qty` (`is_gift = FALSE`, trừ `accepted_qty` đã trả) và `gift_qty` (`is_gift = TRUE`) |
 | 09 | `vw_customer_statistics` | Thống kê theo `user_id`: số đơn thành công, tổng chi tiêu hàng hóa ròng (đã trừ hoàn tiền & `exchange_credit`), ngày mua gần nhất |
 | 10 | `vw_promotion_performance` | Tổng hợp từ `promotion_usages` (`status = 'APPLIED'`) + `orders` hợp lệ: số lượt dùng, tổng tiền giảm, số đơn, doanh thu hàng hóa liên quan (không suy diễn nhân quả) |
+
+
+---
+
+## 7. Mở rộng Schema, ERD & Đối tượng SQL `v1.1.0` (`Migrations 020–026` — **46 Bảng**, `2026-12-13`)
+
+### 7.1. Kiểm kê Tổng thể Đối tượng PostgreSQL `v1.1.0` (Đã xác minh trực tiếp trên `lucid_test_t10_stage` & `lucid_restore_t10_provenance`)
+- **46 bảng** (`571` cột, `313` cột `NOT NULL`): 39 bảng nền `v1.0.1` + 7 bảng mới (`#40 membership_tiers`, `#41 customer_memberships`, `#42 membership_history`, `#43 storage_cleanup_jobs`, `#44 catalog_sources`, `#45 product_provenance`, `#46 image_provenance`).
+- **316 Constraints**: `46` Primary Keys, `90` Foreign Keys, `33` UNIQUE, `147` CHECK.
+- **12 Views** (`12/12` bật `security_invoker = true`): 10 view nền (`009`/`013`) + 2 view mới (`026`: `vw_membership_tier_summary`, `vw_pending_orders_summary`).
+- **37 Functions** (`005`–`013` + `020`–`026`), **9 Stored Procedures** (`007` + `013`), **39 Triggers**, **130 Indexes**, **36 Sequences**, **21 Migrations** (`001–014`, `020–026`).
+
+### 7.2. Sơ đồ ERD Phân hệ Mở rộng `v1.1.0` (7 Bảng `#40–#46`)
+
+```mermaid
+erDiagram
+  users ||--o| customer_memberships : "has tier"
+  membership_tiers ||--o{ customer_memberships : "governs limits"
+  users ||--o{ membership_history : "tier audit"
+  membership_tiers ||--o{ membership_history : "old/new tier"
+  catalog_sources ||--o{ product_provenance : "licenses"
+  products ||--o| product_provenance : "source record"
+  product_images ||--o| image_provenance : "R2 & SHA-256 proof"
+
+  membership_tiers {
+    SMALLINT tier_id PK
+    VARCHAR code UK
+    VARCHAR name
+    NUMERIC minimum_spend UK
+    INTEGER cart_sku_limit
+    NUMERIC order_value_limit
+    INTEGER pending_order_limit
+  }
+
+  customer_memberships {
+    BIGINT user_id PK,FK
+    SMALLINT tier_id FK
+    TIMESTAMPTZ updated_at
+  }
+
+  membership_history {
+    BIGINT history_id PK
+    BIGINT user_id FK
+    SMALLINT old_tier_id FK
+    SMALLINT new_tier_id FK
+    NUMERIC spending
+    VARCHAR reason
+    BIGINT actor_id FK
+    TIMESTAMPTZ created_at
+  }
+
+  storage_cleanup_jobs {
+    BIGINT cleanup_id PK
+    TEXT image_url UK
+    INTEGER attempts
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ last_attempt_at
+    TIMESTAMPTZ next_attempt_at
+    TIMESTAMPTZ completed_at
+  }
+
+  catalog_sources {
+    BIGINT source_id PK
+    TEXT website_url UK
+    TEXT terms_url
+    VARCHAR rights_status
+    TEXT rights_evidence
+    TIMESTAMPTZ checked_at
+  }
+
+  product_provenance {
+    BIGINT product_id PK,FK
+    BIGINT source_id FK
+    TEXT source_product_id
+    TEXT source_product_url UK
+    TEXT model
+    TIMESTAMPTZ collected_at
+    NUMERIC reference_price
+    VARCHAR reference_currency
+    TEXT reference_price_band
+    VARCHAR verification_status
+    TEXT verification_evidence
+    TEXT attribution
+  }
+
+  image_provenance {
+    BIGINT image_id PK,FK
+    TEXT original_image_url
+    TEXT source_product_url
+    TEXT r2_object_key UK
+    CHAR sha256
+    CHAR processed_sha256
+    VARCHAR perceptual_hash
+    VARCHAR mime_type
+    INTEGER width
+    INTEGER height
+    VARCHAR verification_status
+    VARCHAR rights_status
+    TEXT attribution
+    TIMESTAMPTZ uploaded_at
+  }
+```
+
+### 7.3. Ma trận Đối tượng SQL Mới `v1.1.0` (`020–026`)
+
+| Đối tượng SQL | Loại | Migration | Chức năng & Cơ chế Transaction / Concurrency |
+| --- | --- | :---: | --- |
+| `fn_membership_spending(BIGINT)` | Function (`STABLE`) | `020` | Tính chi tiêu COD ròng (`COMPLETED` + `COD` + `collected_at IS NOT NULL`, trừ `refunds.merchandise_amount` đã hoàn, trừ `exchange_credit_amount`, sàn `0.00`). |
+| `fn_refresh_customer_membership(...)` | Function | `020` | Khóa dòng `users` (`FOR UPDATE`), so ngưỡng `membership_tiers`, thăng/giảm hạng tự động và ghi 1 dòng `membership_history` nếu đổi hạng. |
+| `fn_update_membership_policy(...)` | Function | `020` | Khóa `membership_tiers`, xác thực tính tăng nghiêm ngặt của ngưỡng/hạn mức, cập nhật chính sách và đồng bộ lại hạng cho toàn bộ khách hàng bị ảnh hưởng. |
+| `fn_cart_sku_limit(BIGINT)` & `trg_cart_items_sku_limit` | Function + Trigger | `021` | Khóa `carts FOR UPDATE` + đếm `COUNT(DISTINCT variant_id)`; chặn **mọi** `INSERT`/`UPDATE` tăng số lượng khi giỏ đã đạt hoặc vượt trần `30/40/50/60` SKU (kể cả trong Repeatable Read stale snapshot & concurrent tabs). |
+| `trg_carts_reactivate_sku_limit` | Trigger | `021` | Chặn kích hoạt lại giỏ vượt giới hạn SKU của hạng hiện tại. |
+| `fn_assert_order_value_limit(...)` & `trg_order_value_limit` | Function + Trigger | `022`, `026` | Khóa ngưỡng theo hạng, chặn `p_total IS NULL` hoặc `p_total > order_value_limit` (`30/40/50/70M` VND) trên cả `INSERT` lẫn `UPDATE OF user_id, total_amount, status` (bao gồm đơn thay thế đổi hàng). |
+| `fn_pending_order_capacity(BIGINT)` & `trg_order_pending_limit` | Function + Trigger | `023` | Khóa `users FOR UPDATE`, dùng partial index `idx_orders_user_pending`, cưỡng chế tối đa `5` đơn `PENDING` bất kể concurrent checkout hay đơn thay thế đổi hàng. |
+| `vw_membership_tier_summary` | View (`security_invoker`) | `026` | Tổng hợp số khách, số đơn hoàn thành, tổng/TB chi tiêu ròng và tổng đơn `PENDING` theo đủ 4 hạng. |
+| `vw_pending_orders_summary` | View (`security_invoker`) | `026` | Theo dõi từng khách có đơn `PENDING`, số slot còn lại, tổng giá trị COD chờ và cờ `is_at_limit` (`5/5`). |
+| `idx_orders_completed_customer` | Partial Index | `026` | `ON orders (user_id) WHERE status = 'COMPLETED'` — đạt `Index Only Scan` (`0.004 ms`). |
+| `idx_product_images_product_primary_order` | Covering Index | `026` | `ON product_images (product_id, is_primary DESC, sort_order ASC, image_id ASC) INCLUDE (image_url)` — đạt `Index Only Scan` (`0.005 ms`) cho truy vấn ảnh chính catalog. |
+
+### 7.4. Thứ tự Khóa Chống Deadlock Toàn cục (`v1.1.0`)
+Mọi luồng đặt đơn (`orders.service.js`) và đổi hàng (`returns.service.js`) tuân thủ nghiêm ngặt thứ tự khóa thống nhất:
+1. `inventory` (khóa `FOR UPDATE` theo `variant_id ASC`)
+2. `promotions` / `promotion_products` / `vouchers` (khóa `FOR UPDATE` theo `promotion_id ASC`)
+3. `users` (khóa `FOR UPDATE` theo `user_id` khi kiểm tra giới hạn 5 đơn `PENDING` và đồng bộ `customer_memberships`)
+4. `carts` → `orders` → `payments` / `refunds`

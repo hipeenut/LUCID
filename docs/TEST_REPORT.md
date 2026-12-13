@@ -256,3 +256,24 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | **Frontend Unit Tests (Full)** | `npm --prefix frontend test` | **PASS (`22 / 22`)** | **`5` suites, `22` passed, `0` failed, `0` skipped** (`328ms`). |
 | **TLS 1.3 Direct Handshake (Supabase CA)** | Node `tls.connect` (`rejectUnauthorized: true`, `ca: prod-ca-2021.crt`) | **PASS** | Xác thực thành công `TLSv1.3`, `authorizationError: null` tới cả `aws-0` và `aws-1-ap-southeast-1.pooler.supabase.com:6543`. |
 | **Vercel Preview Verified TLS Smoke** | Deploy Preview `dpl_HbNtLrbk9MKv59xuBUr4Xcv6B9y5` (`DB_SSL_REJECT_UNAUTHORIZED=true` + `DB_SSL_CA_BASE64`) | **PASS** | `GET /api/v1/ready` = **`200 OK`** (`database.status: connected`, `latencyMs: 47`); `GET /api/v1/products?sort=name_asc&limit=3` = **`200 OK`** (`total: 121`); xác nhận an toàn trước khi bật trên Production. |
+
+
+---
+
+## 9. Kết quả Kiểm thử Toàn diện & Kiểm toán Độc lập `v1.1.0` (`2026-12-13` — Post-Remediation & Independent Re-Audit)
+
+| Bộ kiểm thử / Cổng chất lượng | Môi trường | Kết quả | Chi tiết xác minh |
+| --- | --- | :---: | --- |
+| **ESLint (`npm run lint`)** | Backend + Frontend | **PASS** | `0` errors, `0` warnings (đã bổ sung ignore `playwright-report/**`, `test-results/**`). |
+| **Production Build (`vite build`)** | Frontend | **PASS** | `2,842` modules, `974 ms`, `0` errors. |
+| **OpenAPI 3.0.3 Validation** | `docs/openapi.yaml` | **PASS** | `LUCID E-Commerce & Warehouse API 1.1.0`, **`106` paths** hợp lệ qua `@apidevtools/swagger-parser`. |
+| **Frontend Vitest** | `frontend/tests/` | **PASS (`22/22`)** | `5/5` files (`imageUrl`, `vercel`, `format` gồm `formatVndExact`, `apiClient`, `session`). |
+| **Backend Vitest + Supertest + PG Concurrency** | `lucid_test_audit` (PG 17.12, `21` migrations, `lucid_app`) | **PASS (`152/152`)** | `21/21` files, `0` failed, `0` skipped (`78.89s`), gồm `v110_reporting_security_audit.test.js` (`5/5`), `membership` (`9/9`), `cart_sku_limit` (`8/8`), `order_value_limit` (`8/8`), `pending_order_limit` (`5/5`), `r2_storage` (`5/5`) và toàn bộ hồi quy `v1.0.1`. |
+| **PostgreSQL Invariants & Schema Audit** | `lucid_test_t10_stage` & `lucid_restore_t10_provenance` | **PASS (`18/18`)** | `0` vi phạm trên cả 2 DB (`46` bảng, `12/12` `security_invoker`, `0` grants `anon`/`authenticated`, `0` drift tồn kho/chi tiêu). |
+| **T10 Catalog, R2 Parity & Storefront Staging** | `lucid_test_t10_stage` + R2 `lucid01` | **PASS** | `6,968` dòng nghiệp vụ, `649` SP / `9` danh mục, `695/695` R2 WebP khớp byte & SHA-256, `9/9` danh mục decode trên Chromium staging với nhãn `Giá mô phỏng` & CC BY 4.0. |
+| **Playwright E2E — Chromium** | `lucid_e2e` (PG 17.12) | **PASS (`38/38`)** | `34/34` bộ E2E đầy đủ (`audit_remediation`, `membership`, `cart-sku-limit`, `order-value-limit`, `pending-order-limit`, `product` kèm `375/768/1024/1440px` WCAG 2.1 AA, `workflow`) + `4/4` bộ mới `v110-audit-uat.spec.js` (6-actor cross-role + PG verification). |
+| **Playwright E2E — Cross-Browser (WebKit & Firefox)** | `lucid_e2e` (PG 17.12) | **PASS (WebKit `9/9`, Firefox `8/9` + `product` 1440px `1/1`)** | Kiểm chứng chéo nhóm `v1.1.0` + 6-actor UAT; chi tiết kết quả post-reaudit cập nhật ở `C:/ProjectGit/LUCID-V110-FINAL-AUDIT/TEST_REPORT.md`. |
+| **Performance & `EXPLAIN ANALYZE`** | `lucid_test_t10_stage` (`6,968` dòng, `lucid_app`) | **PASS** | `Index Only Scan` (`0.004–0.005 ms`), `16/16` endpoints HTTP 200 (`P50 0.67–35.04 ms`), burst `40` parallel reqs `0%` lỗi (`196.81 ms`), `0` connection leak. |
+| **Backup, Restore & Reset Rehearsal** | `lucid_restore_t10_provenance` + T08 R2 backup | **PASS** | `--dry-run`, `--rollback`, `--simulate-failure` (`22012`) đạt `100%` (`5` bảng / `126` tài khoản trùng SHA-256, `41` bảng reset sạch, `90` FK = `0` lỗi); `2,000` ảnh R2 backup xác minh đủ. |
+| **Secret Scanning & Dependency Audit** | Repo + `npm audit --omit=dev` | **PASS** | `npm run security:scan` = `202` files + Gitleaks `0` secrets; `0` production npm vulnerabilities. |
+| **Production Read-Only Smoke** | `https://lucid-fashion-boutique.vercel.app` | **PASS (`6/6` HTTP `200`)** | Chỉ đọc (`0` ghi dữ liệu), xác nhận production vẫn đang chạy `v1.0.1` ổn định trước cutover. |

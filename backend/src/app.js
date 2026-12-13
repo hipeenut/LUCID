@@ -38,23 +38,25 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
     app.use('/uploads', express.static(env.storage.uploadDir));
   }
 
-  // Phục vụ ảnh sản phẩm lưu trên Netlify Blobs / Local storage qua /api/v1/uploads/:key
-  app.get('/api/v1/uploads/:key', async (req, res, next) => {
-    try {
-      const asset = await readUploadedImage(req.params.key);
-      if (!asset) {
-        return res.status(404).json({
-          code: 'NOT_FOUND',
-          message: 'Không tìm thấy tệp hình ảnh.',
-        });
+  // Phục vụ ảnh sản phẩm lưu trên Local / Netlify Blobs / Supabase Storage qua /api/v1/uploads/:key
+  if (['local', 'netlify-blobs', 'supabase'].includes(env.storage.driver)) {
+    app.get('/api/v1/uploads/:key', async (req, res, next) => {
+      try {
+        const asset = await readUploadedImage(req.params.key);
+        if (!asset) {
+          return res.status(404).json({
+            code: 'NOT_FOUND',
+            message: 'Không tìm thấy tệp hình ảnh.',
+          });
+        }
+        res.set('Content-Type', asset.mime);
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        return res.send(asset.buffer);
+      } catch (err) {
+        return next(err);
       }
-      res.set('Content-Type', asset.mime);
-      res.set('Cache-Control', 'public, max-age=31536000, immutable');
-      return res.send(asset.buffer);
-    } catch (err) {
-      return next(err);
-    }
-  });
+    });
+  }
 
   app.use('/api/v1', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');

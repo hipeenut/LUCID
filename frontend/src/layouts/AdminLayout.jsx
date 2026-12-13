@@ -5,6 +5,7 @@ import {
   Package,
   FolderTree,
   Award,
+  Crown,
   Layers,
   Warehouse,
   ArrowDownToLine,
@@ -15,6 +16,9 @@ import {
   RotateCcw,
   Percent,
   Ticket,
+  Zap,
+  Sparkles,
+  Image as ImageIcon,
   Users,
   UserCog,
   MessageSquare,
@@ -77,13 +81,16 @@ const ADMIN_NAV_GROUPS = [
   {
     title: 'Khuyến mãi',
     items: [
+      { to: '/admin/flash-sales', label: 'Flash Sale', icon: Zap, roles: ['ADMIN', 'PROMOTION_STAFF'] },
       { to: '/admin/promotions', label: 'Chương trình KM', icon: Percent, roles: ['ADMIN', 'PROMOTION_STAFF'] },
       { to: '/admin/vouchers', label: 'Mã Voucher', icon: Ticket, roles: ['ADMIN', 'PROMOTION_STAFF'] },
+      { to: '/admin/suggestions', label: 'Gợi ý cho bạn', icon: Sparkles, roles: ['ADMIN', 'PROMOTION_STAFF'] },
     ],
   },
   {
     title: 'Danh mục & Sản phẩm',
     items: [
+      { to: '/admin/banners', label: 'Ảnh bìa trang chủ', icon: ImageIcon, roles: ['ADMIN'] },
       { to: '/admin/products', label: 'Sản phẩm', icon: Package, roles: ['ADMIN'] },
       { to: '/admin/variants', label: 'Biến thể & SKU', icon: Layers, roles: ['ADMIN'] },
       { to: '/admin/categories', label: 'Danh mục', icon: FolderTree, roles: ['ADMIN'] },
@@ -95,6 +102,7 @@ const ADMIN_NAV_GROUPS = [
     title: 'Người dùng & Phân quyền',
     items: [
       { to: '/admin/customers', label: 'Khách hàng', icon: Users, roles: ['ADMIN'] },
+      { to: '/admin/membership', label: 'Hạng thành viên', icon: Crown, roles: ['ADMIN'] },
       { to: '/admin/staff', label: 'Nhân viên & Vai trò', icon: UserCog, roles: ['ADMIN'] },
     ],
   },

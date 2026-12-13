@@ -24,7 +24,12 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
 
   beforeAll(async () => {
     tokens.warehouse = await login('warehouse@lucid.local');
-    tokens.cust1 = await login('customer1@lucid.local');
+    const customer = await request(app).post('/api/v1/auth/register').send({
+      email: `retry-${crypto.randomUUID()}@lucid.test`, fullName: 'L02 Retry Tester', password: demoPassword,
+    });
+    expect(customer.status, JSON.stringify(customer.body)).toBe(201);
+    tokens.cust1 = customer.body.accessToken;
+    cust1UserId = customer.body.userId;
 
     activeSupplierId = (
       await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' ORDER BY supplier_id ASC LIMIT 1")
@@ -32,9 +37,6 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
 
     warehouseUserId = (await pool.query("SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'")).rows[0]
       .user_id;
-    cust1UserId = (await pool.query("SELECT user_id FROM users WHERE email = 'customer1@lucid.local'")).rows[0]
-      .user_id;
-
     activeVariantId = (
       await pool.query(
         `SELECT pv.variant_id

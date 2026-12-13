@@ -44,6 +44,9 @@ const CUSTOM_PG_CODE_STATUS = {
   INVALID_RETURN_ITEM: 400,
   INVALID_REFUND_AMOUNT: 400,
   INVALID_RECONCILE_ITEMS: 400,
+  INVALID_MEMBERSHIP_POLICY: 400,
+  RECOMMENDED_PRODUCT_INACTIVE: 400,
+  HERO_BANNER_LANDSCAPE_REQUIRED: 400,
   EMPTY_RECEIPT: 400,
   EMPTY_ISSUE: 400,
   EMPTY_STOCK_CHECK: 400,
@@ -62,9 +65,15 @@ const CUSTOM_PG_CODE_STATUS = {
   PRODUCT_INACTIVE: 409,
   VOUCHER_LIMIT_EXCEEDED: 409,
   FLASH_SALE_QUOTA_EXCEEDED: 409,
+  HERO_BANNERS_LIMIT_REACHED: 409,
+  DUPLICATE_ACTIVE_FLASH_SALE: 409,
   ORDER_ALREADY_ISSUED: 409,
   ORDER_ALREADY_CANCELLED: 409,
   ORDER_ALREADY_INITIALIZED: 409,
+  ORDER_VALUE_LIMIT_EXCEEDED: 409,
+  PENDING_ORDER_LIMIT_EXCEEDED: 409,
+  CART_SKU_LIMIT_REACHED: 409,
+  CART_SKU_LIMIT_EXCEEDED: 409,
   ORDER_ALREADY_RECONCILED: 409,
   ORDER_CANNOT_BE_CANCELLED: 409,
   REPLACEMENT_ORDER_CANCEL_STAFF_ONLY: 409,
@@ -100,6 +109,22 @@ export function mapPgError(err) {
       const code = parts[0].trim();
       const message = parts.slice(1).join('::').trim();
       const status = CUSTOM_PG_CODE_STATUS[code] || 409;
+      if (code === 'ORDER_VALUE_LIMIT_EXCEEDED' && err.detail) {
+        try {
+          const { totalAmount, orderValueLimit } = JSON.parse(err.detail);
+          return new AppError(status, code, message, { totalAmount, orderValueLimit });
+        } catch {
+          return new AppError(status, code, message);
+        }
+      }
+      if (code === 'PENDING_ORDER_LIMIT_EXCEEDED' && err.detail) {
+        try {
+          const { pendingOrderCount, pendingOrderLimit } = JSON.parse(err.detail);
+          return new AppError(status, code, message, { pendingOrderCount, pendingOrderLimit });
+        } catch {
+          return new AppError(status, code, message);
+        }
+      }
       return new AppError(status, code, message);
     }
     return new AppError(409, 'BUSINESS_RULE_VIOLATION', err.message);
@@ -131,7 +156,7 @@ export function mapPgError(err) {
     return AppError.conflict('DUPLICATE_RESOURCE', 'Dữ liệu đã tồn tại (trùng khóa duy nhất).');
   }
 
-  if (err.code === '40P01') {
+  if (err.code === '40P01' || err.code === '40001') {
     return AppError.conflict(
       'CONCURRENT_MODIFICATION',
       'Hệ thống đang xử lý giao dịch đồng thời trên cùng dữ liệu. Vui lòng thử lại.'

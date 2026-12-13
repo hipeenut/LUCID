@@ -18,6 +18,18 @@ export const authRateLimiter = rateLimit({
   },
 });
 
+export const writeRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.isTest ? 10000 : 60,
+  skip: () => env.isTest,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    code: 'TOO_MANY_REQUESTS',
+    message: 'Bạn gửi quá nhiều yêu cầu liên tiếp. Vui lòng thử lại sau ít giây.',
+  },
+});
+
 export function createLoginAccountRateLimiter({ limit = env.isTest ? 500 : 10 } = {}) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,

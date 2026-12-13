@@ -136,13 +136,86 @@ DECLARE
   views_list TEXT[] := ARRAY[
     'vw_product_catalog', 'vw_inventory_summary', 'vw_low_stock', 'vw_order_details',
     'vw_daily_revenue', 'vw_monthly_revenue', 'vw_monthly_profit',
-    'vw_best_selling_products', 'vw_customer_statistics', 'vw_promotion_performance'
+    'vw_best_selling_products', 'vw_customer_statistics', 'vw_promotion_performance',
+    'vw_membership_tier_summary', 'vw_pending_orders_summary'
   ];
 BEGIN
   FOREACH v IN ARRAY views_list LOOP
     IF EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'public' AND viewname = v) THEN
       EXECUTE format('REVOKE ALL ON %I FROM lucid_app, lucid_report_reader;', v);
       EXECUTE format('GRANT SELECT ON %I TO lucid_app, lucid_report_reader;', v);
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- Membership has narrower access than the application-wide routine defaults above.
+DO $$
+DECLARE
+  provenance_table TEXT;
+BEGIN
+  IF to_regprocedure('public.fn_configure_membership_grants()') IS NOT NULL THEN
+    PERFORM public.fn_configure_membership_grants();
+  END IF;
+  IF to_regclass('public.storage_cleanup_jobs') IS NOT NULL THEN
+    DROP POLICY IF EXISTS lucid_app_access ON public.storage_cleanup_jobs;
+    CREATE POLICY lucid_app_access ON public.storage_cleanup_jobs TO lucid_app USING (true) WITH CHECK (true);
+    GRANT SELECT, INSERT, UPDATE ON public.storage_cleanup_jobs TO lucid_app;
+    GRANT USAGE ON SEQUENCE public.storage_cleanup_jobs_cleanup_id_seq TO lucid_app;
+  END IF;
+  IF to_regclass('public.product_provenance') IS NOT NULL THEN
+    GRANT SELECT ON public.catalog_sources, public.product_provenance, public.image_provenance TO lucid_app;
+    REVOKE ALL ON SEQUENCE public.catalog_sources_source_id_seq FROM lucid_app, lucid_report_reader;
+    FOREACH provenance_table IN ARRAY ARRAY['catalog_sources', 'product_provenance', 'image_provenance']
+    LOOP
+      EXECUTE format('DROP POLICY IF EXISTS lucid_app_catalog_read ON public.%I', provenance_table);
+      EXECUTE format('CREATE POLICY lucid_app_catalog_read ON public.%I FOR SELECT TO lucid_app USING (true)', provenance_table);
+    END LOOP;
+  END IF;
+  IF to_regclass('public.recommended_products') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.recommended_products TO lucid_app;
+    GRANT SELECT ON public.recommended_products TO lucid_report_reader;
+    DROP POLICY IF EXISTS lucid_app_recommended_all ON public.recommended_products;
+    CREATE POLICY lucid_app_recommended_all ON public.recommended_products
+      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS lucid_report_reader_recommended_select ON public.recommended_products;
+    CREATE POLICY lucid_report_reader_recommended_select ON public.recommended_products
+      FOR SELECT TO lucid_report_reader USING (true);
+  END IF;
+  IF to_regclass('public.flash_sales') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.flash_sales TO lucid_app;
+    GRANT USAGE, SELECT ON SEQUENCE public.flash_sales_flash_sale_id_seq TO lucid_app;
+    GRANT SELECT ON public.flash_sales TO lucid_report_reader;
+    DROP POLICY IF EXISTS lucid_app_flash_sales_all ON public.flash_sales;
+    CREATE POLICY lucid_app_flash_sales_all ON public.flash_sales
+      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS lucid_report_reader_flash_sales_select ON public.flash_sales;
+    CREATE POLICY lucid_report_reader_flash_sales_select ON public.flash_sales
+      FOR SELECT TO lucid_report_reader USING (true);
+  END IF;
+  IF to_regclass('public.hero_banners') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.hero_banners TO lucid_app;
+    GRANT USAGE, SELECT ON SEQUENCE public.hero_banners_banner_id_seq TO lucid_app;
+    GRANT SELECT ON public.hero_banners TO lucid_report_reader;
+    DROP POLICY IF EXISTS lucid_app_hero_banners_all ON public.hero_banners;
+    CREATE POLICY lucid_app_hero_banners_all ON public.hero_banners
+      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+    DROP POLICY IF EXISTS lucid_report_reader_hero_banners_select ON public.hero_banners;
+    CREATE POLICY lucid_report_reader_hero_banners_select ON public.hero_banners
+      FOR SELECT TO lucid_report_reader USING (true);
+  END IF;
+  FOREACH provenance_table IN ARRAY ARRAY[
+    'public.fn_enforce_cart_sku_growth()',
+    'public.fn_enforce_cart_reactivation_limit()',
+    'public.fn_enforce_order_value_limit()',
+    'public.fn_enforce_pending_order_limit()',
+    'public.fn_validate_recommended_product()',
+    'public.fn_cleanup_inactive_recommended_product()',
+    'public.fn_enforce_hero_banners_max_10()'
+  ]
+  LOOP
+    IF to_regprocedure(provenance_table) IS NOT NULL THEN
+      EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, lucid_app, lucid_report_reader', provenance_table);
     END IF;
   END LOOP;
 END;

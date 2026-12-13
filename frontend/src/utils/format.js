@@ -1,10 +1,18 @@
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
+const VND_EXACT_FORMATTER = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 export function formatVnd(amount) {
   if (amount == null || amount === '') return '0 ₫';
   const num = Number(amount);
   if (Number.isNaN(num)) return '0 ₫';
   return `${VND_FORMATTER.format(Math.round(num))} ₫`;
+}
+
+export function formatVndExact(amount) {
+  if (amount == null || amount === '') return '0 ₫';
+  const num = Number(amount);
+  if (Number.isNaN(num)) return '0 ₫';
+  return `${VND_EXACT_FORMATTER.format(num)} ₫`;
 }
 
 export function formatDateTime(iso) {
@@ -85,6 +93,7 @@ export const GENDER_LABELS = {
   MEN: 'Nam',
   WOMEN: 'Nữ',
   UNISEX: 'Unisex',
+  UNKNOWN: 'Chưa xác định',
 };
 
 export const STOCK_DOC_STATUS_META = {

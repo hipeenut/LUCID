@@ -25,7 +25,7 @@ import {
   Select,
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
-import { formatDate, formatVnd, PROMO_TYPE_LABELS } from '../../utils/format.js';
+import { formatDate, formatDateTime, formatVnd, formatVndExact, PROMO_TYPE_LABELS } from '../../utils/format.js';
 
 function KpiCard({ label, value, subtext, accent = false }) {
   return (
@@ -169,6 +169,17 @@ export function AdminDashboardPage() {
                 Xem đơn hàng →
               </Link>
             </div>
+            {data.pendingQueue?.summary && (
+              <p className="mt-2 text-xs text-muted-strong tabular-nums">
+                Hàng đợi PENDING: <strong>{data.pendingQueue.summary.totalPendingOrders}</strong> đơn từ{' '}
+                <strong>{data.pendingQueue.summary.customersWithPending}</strong> khách
+                {data.pendingQueue.summary.customersAtLimit > 0 && (
+                  <span className="ml-1 font-semibold text-red-700">
+                    ({data.pendingQueue.summary.customersAtLimit} khách đạt trần 5/5)
+                  </span>
+                )}
+              </p>
+            )}
             {data.orderStatus.length === 0 ? (
               <p className="mt-4 text-sm text-muted-strong">Chưa có đơn hàng nào trong hệ thống.</p>
             ) : (
@@ -184,6 +195,34 @@ export function AdminDashboardPage() {
                 ))}
               </div>
             )}
+          </section>
+        )}
+
+        {/* Membership Tier Breakdown (ADMIN) */}
+        {hasRole('ADMIN') && data.membership?.tiers && (
+          <section className="border border-border bg-canvas p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-2xl font-semibold text-ink">Phân bổ hạng thành viên</h2>
+              <Link to="/admin/membership" className="text-xs font-medium text-bronze-text hover:underline">
+                Quản lý hạng →
+              </Link>
+            </div>
+            <div className="mt-4 divide-y divide-border">
+              {data.membership.tiers.map((tier) => (
+                <div key={tier.tier_code} className="flex items-center justify-between py-2.5 text-sm">
+                  <div>
+                    <span className="font-medium text-ink">{tier.tier_name}</span>
+                    <span className="ml-2 text-xs text-muted-strong">
+                      ({tier.cart_sku_limit} SKU • trần {formatVndExact(tier.order_value_limit)})
+                    </span>
+                  </div>
+                  <div className="text-right tabular-nums">
+                    <span className="font-semibold text-ink">{tier.customer_count} khách</span>
+                    <span className="ml-3 text-xs text-muted-strong">{formatVndExact(tier.total_net_spend)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
@@ -271,15 +310,17 @@ export function AdminDashboardPage() {
   );
 }
 
-// ==================== AD-17: REPORTS CENTER (7 TABS BY RBAC) ====================
+// ==================== AD-17: REPORTS CENTER (9 TABS BY RBAC) ====================
 const REPORT_TAB_DEFS = [
   { key: 'revenue', label: 'Doanh thu', roles: ['ADMIN'] },
   { key: 'profit', label: 'Lợi nhuận & Giá vốn', roles: ['ADMIN'] },
   { key: 'best-sellers', label: 'Bán chạy', roles: ['ADMIN'] },
   { key: 'inventory', label: 'Tồn kho & Định giá', roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
   { key: 'customers', label: 'Khách hàng', roles: ['ADMIN'] },
+  { key: 'membership', label: 'Hạng thành viên', roles: ['ADMIN'] },
   { key: 'promotions', label: 'Khuyến mãi', roles: ['ADMIN', 'PROMOTION_STAFF'] },
   { key: 'order-status', label: 'Trạng thái đơn', roles: ['ADMIN', 'ORDER_STAFF'] },
+  { key: 'pending-orders', label: 'Đơn chờ xác nhận', roles: ['ADMIN', 'ORDER_STAFF'] },
 ];
 const DATE_FILTER_TABS = new Set(['revenue', 'profit', 'best-sellers', 'customers', 'promotions', 'order-status']);
 
@@ -296,6 +337,7 @@ export function AdminReportsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [custPage, setCustPage] = useState(1);
+  const [custTier, setCustTier] = useState('');
   const [reportState, setReportState] = useState({ tab: null, data: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -335,6 +377,7 @@ export function AdminReportsPage() {
       if (tab === 'customers') {
         query.page = custPage;
         query.limit = 20;
+        if (custTier) query.tier = custTier;
       }
       const res = await api.get(`/admin/reports/${tab}`, { query });
       if (seq !== reqSeqRef.current) return;
@@ -345,7 +388,7 @@ export function AdminReportsPage() {
     } finally {
       if (seq === reqSeqRef.current) setLoading(false);
     }
-  }, [tab, granularity, from, to, custPage]);
+  }, [tab, granularity, from, to, custPage, custTier]);
 
   useEffect(() => {
     loadReport();
@@ -388,6 +431,24 @@ export function AdminReportsPage() {
               </Select>
             </div>
           )}
+          {tab === 'customers' && (
+            <div className="w-44">
+              <Select
+                label="Lọc theo hạng"
+                value={custTier}
+                onChange={(e) => {
+                  setCustTier(e.target.value);
+                  setCustPage(1);
+                }}
+              >
+                <option value="">Tất cả hạng</option>
+                <option value="MEMBER">Thành viên</option>
+                <option value="SILVER">Bạc</option>
+                <option value="GOLD">Vàng</option>
+                <option value="DIAMOND">Kim cương</option>
+              </Select>
+            </div>
+          )}
           <div className="w-44">
             <Input
               label="Từ ngày"
@@ -416,6 +477,7 @@ export function AdminReportsPage() {
             onClick={() => {
               setFrom('');
               setTo('');
+              setCustTier('');
               setCustPage(1);
             }}
           >
@@ -610,7 +672,9 @@ export function AdminReportsPage() {
                       <tr>
                         <th className="px-4 py-3">Khách hàng</th>
                         <th className="px-4 py-3">Email</th>
+                        <th className="px-4 py-3">Hạng</th>
                         <th className="px-4 py-3 text-right">Đơn hoàn tất</th>
+                        <th className="px-4 py-3 text-right">Đơn chờ</th>
                         <th className="px-4 py-3 text-right">Chi tiêu thuần</th>
                         <th className="px-4 py-3">Trạng thái</th>
                       </tr>
@@ -620,8 +684,10 @@ export function AdminReportsPage() {
                         <tr key={c.user_id}>
                           <td className="px-4 py-3 font-medium">{c.full_name}</td>
                           <td className="px-4 py-3">{c.email}</td>
+                          <td className="px-4 py-3 font-medium">{c.tier_name || 'Thành viên'}</td>
                           <td className="px-4 py-3 text-right">{c.completed_order_count}</td>
-                          <td className="px-4 py-3 text-right font-semibold">{formatVnd(c.net_spend)}</td>
+                          <td className="px-4 py-3 text-right">{c.pending_order_count ?? 0}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatVndExact(c.net_spend)}</td>
                           <td className="px-4 py-3">
                             <StatusBadge status={c.status} />
                           </td>
@@ -674,6 +740,95 @@ export function AdminReportsPage() {
                 </table>
               )}
             </div>
+          )}
+
+          {/* MEMBERSHIP TAB */}
+          {tab === 'membership' && reportData.summary && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard accent label="Tổng chi tiêu tích lũy" value={formatVndExact(reportData.summary.totalNetSpend)} />
+                <KpiCard label="Tổng khách hàng" value={String(reportData.summary.totalCustomers)} />
+                <KpiCard label="Đơn COD hoàn thành" value={String(reportData.summary.totalCompletedOrders)} />
+                <KpiCard label="Đơn đang chờ xác nhận" value={String(reportData.summary.totalPendingOrders)} />
+              </div>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                <table className="w-full min-w-[740px] text-left text-xs">
+                  <thead className="border-b border-border bg-cream/60 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Hạng thành viên</th>
+                      <th className="px-4 py-3 text-right">Ngưỡng chi tiêu</th>
+                      <th className="px-4 py-3 text-right">Giới hạn giỏ</th>
+                      <th className="px-4 py-3 text-right">Hạn mức đơn</th>
+                      <th className="px-4 py-3 text-right">Số khách</th>
+                      <th className="px-4 py-3 text-right">Tổng chi tiêu ròng</th>
+                      <th className="px-4 py-3 text-right">TB / khách</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border tabular-nums">
+                    {(reportData.tiers || []).map((t) => (
+                      <tr key={t.tier_code}>
+                        <td className="px-4 py-3 font-medium">{t.tier_name} ({t.tier_code})</td>
+                        <td className="px-4 py-3 text-right">{formatVndExact(t.minimum_spend)}</td>
+                        <td className="px-4 py-3 text-right">{t.cart_sku_limit} SKU</td>
+                        <td className="px-4 py-3 text-right">{formatVndExact(t.order_value_limit)}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{t.customer_count}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{formatVndExact(t.total_net_spend)}</td>
+                        <td className="px-4 py-3 text-right">{formatVndExact(t.avg_net_spend)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* PENDING ORDERS TAB */}
+          {tab === 'pending-orders' && reportData.summary && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard accent label="Tổng đơn PENDING" value={String(reportData.summary.totalPendingOrders)} />
+                <KpiCard label="Tổng giá trị COD chờ" value={formatVnd(reportData.summary.totalPendingAmount)} />
+                <KpiCard label="Khách có đơn chờ" value={String(reportData.summary.customersWithPending)} />
+                <KpiCard label="Khách đạt trần 5/5" value={String(reportData.summary.customersAtLimit)} />
+              </div>
+              <div className="overflow-x-auto border border-border bg-canvas">
+                {(reportData.data || []).length === 0 ? (
+                  <div className="p-6">
+                    <EmptyState title="Hiện không có đơn hàng nào đang chờ xác nhận" />
+                  </div>
+                ) : (
+                  <table className="w-full min-w-[740px] text-left text-xs">
+                    <thead className="border-b border-border bg-cream/60 uppercase">
+                      <tr>
+                        <th className="px-4 py-3">Khách hàng</th>
+                        <th className="px-4 py-3">Hạng</th>
+                        <th className="px-4 py-3 text-right">Đơn PENDING</th>
+                        <th className="px-4 py-3 text-right">Còn lại</th>
+                        <th className="px-4 py-3 text-right">Tổng COD chờ</th>
+                        <th className="px-4 py-3">Đơn cũ nhất</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border tabular-nums">
+                      {(reportData.data || []).map((row) => (
+                        <tr key={row.user_id}>
+                          <td className="px-4 py-3">
+                            <p className="font-medium">{row.full_name}</p>
+                            <p className="text-[11px] text-muted-strong">{row.email}</p>
+                          </td>
+                          <td className="px-4 py-3">{row.tier_name}</td>
+                          <td className={`px-4 py-3 text-right font-semibold ${row.is_at_limit ? 'text-red-700' : ''}`}>
+                            {row.pending_order_count}/{row.pending_order_limit}
+                          </td>
+                          <td className="px-4 py-3 text-right">{row.remaining_slots}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatVnd(row.total_pending_amount)}</td>
+                          <td className="px-4 py-3 text-muted-strong">{formatDateTime(row.oldest_pending_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
           )}
 
           {/* ORDER STATUS TAB */}

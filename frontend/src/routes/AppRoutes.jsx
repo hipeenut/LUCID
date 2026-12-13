@@ -43,6 +43,11 @@ const AdminPromotionsPage = lazyNamed(() => import('../pages/admin/AdminPromotio
 const AdminVouchersPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminVouchersPage');
 const AdminCustomersPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminCustomersPage');
 const AdminStaffPage = lazyNamed(() => import('../pages/admin/AdminPromotionsAndUsersPages.jsx'), 'AdminStaffPage');
+const AdminMembershipPage = lazyNamed(() => import('../pages/admin/AdminMembershipPage.jsx'), 'AdminMembershipPage');
+const AdminBannersPage = lazyNamed(() => import('../pages/admin/AdminMerchandisingPages.jsx'), 'AdminBannersPage');
+const AdminFlashSalesPage = lazyNamed(() => import('../pages/admin/AdminMerchandisingPages.jsx'), 'AdminFlashSalesPage');
+const AdminSuggestionsPage = lazyNamed(() => import('../pages/admin/AdminMerchandisingPages.jsx'), 'AdminSuggestionsPage');
+const AccountMembershipPage = lazyNamed(() => import('../pages/storefront/AccountMembershipPage.jsx'), 'AccountMembershipPage');
 const SystemStatusPage = lazyNamed(() => import('../pages/SystemStatusPage.jsx'), 'SystemStatusPage');
 
 function RouteFallback() {
@@ -114,6 +119,7 @@ export function AppRoutes() {
           }
         >
           <Route index element={<AccountProfilePage />} />
+          <Route path="membership" element={<AccountMembershipPage />} />
           <Route path="addresses" element={<AccountAddressesPage />} />
           <Route path="vouchers" element={<AccountVouchersPage />} />
           <Route path="orders" element={<AccountOrdersPage />} />
@@ -195,6 +201,22 @@ export function AppRoutes() {
         />
 
         <Route
+          path="flash-sales"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'PROMOTION_STAFF']}>
+              <AdminFlashSalesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="suggestions"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'PROMOTION_STAFF']}>
+              <AdminSuggestionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="promotions"
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'PROMOTION_STAFF']}>
@@ -211,6 +233,14 @@ export function AppRoutes() {
           }
         />
 
+        <Route
+          path="banners"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <AdminBannersPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="products"
           element={
@@ -256,6 +286,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <AdminCustomersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="membership"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <AdminMembershipPage />
             </ProtectedRoute>
           }
         />

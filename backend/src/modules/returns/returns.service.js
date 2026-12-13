@@ -693,6 +693,12 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
       const shippingFee = ret.is_store_fault ? new Decimal(0) : DEFAULT_SHIPPING_FEE;
       const replacementTotal = Decimal.max(0, replacementSubtotal.minus(appliedCredit).plus(shippingFee));
 
+      // Match checkout: inventory (variant_id ASC) before the order trigger locks the customer.
+      await client.query(
+        'SELECT variant_id FROM inventory WHERE variant_id = ANY($1::bigint[]) ORDER BY variant_id FOR UPDATE',
+        [riRes.rows.map((row) => row.exchange_variant_id)]
+      );
+
       const { result: replInsert, code: replCode } = await insertWithDocCodeRetry(client, {
         constraintName: DOC_CODE_CONSTRAINTS.ORDER,
         generateCode: () => generateReplacementOrderCode(),

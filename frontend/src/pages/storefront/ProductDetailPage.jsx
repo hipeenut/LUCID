@@ -5,6 +5,7 @@ import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { CartLimitNotice } from '../../components/shopping/CartLimitNotice.jsx';
 import { Button, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { formatDate, formatVnd, GENDER_LABELS } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
@@ -13,7 +14,7 @@ export function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, isCustomer } = useAuth();
-  const { addToCart, wishlistIds, toggleWishlist } = useCart();
+  const { cart, cartCount, remainingCapacity, addToCart, atSkuLimit, overSkuLimit, wishlistIds, toggleWishlist } = useCart();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
@@ -125,10 +126,17 @@ export function ProductDetailPage() {
       toast.error('Phiên bản này hiện đã hết hàng.');
       return;
     }
+    if (atSkuLimit || (remainingCapacity != null && effectiveQty > remainingCapacity)) {
+      toast.error(
+        `Giỏ hàng chỉ còn thêm được tối đa ${remainingCapacity ?? 0} sản phẩm theo hạng thành viên hiện tại.`
+      );
+      return;
+    }
     setAdding(true);
     try {
-      await addToCart(selectedVariant.variantId, qty);
-      toast.success(`Đã thêm ${qty} × ${product.name} (${selectedVariant.sizeCode}) vào giỏ hàng.`);
+      await addToCart(selectedVariant.variantId, effectiveQty);
+      setQty(1);
+      toast.success(`Đã thêm ${effectiveQty} × ${product.name} (${selectedVariant.sizeCode}) vào giỏ hàng.`);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -168,7 +176,11 @@ export function ProductDetailPage() {
   const selectedAvailable = selectedVariant
     ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0)
     : 0;
-  const maxQty = Math.max(1, selectedAvailable);
+  const maxQty =
+    remainingCapacity != null
+      ? Math.max(1, Math.min(selectedAvailable, remainingCapacity))
+      : Math.max(1, selectedAvailable);
+  const effectiveQty = Math.min(qty, maxQty);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -259,16 +271,29 @@ export function ProductDetailPage() {
           <div className="border-y border-border py-4">
             <div className="flex items-baseline gap-3 tabular-nums">
               <span className="text-2xl font-semibold text-ink">{formatVnd(displayPrices.final)}</span>
+              {product.priceBasis === 'SIMULATED_VND' && (
+                <span className="text-xs text-muted-strong">Giá mô phỏng</span>
+              )}
               {displayPrices.hasDiscount && (
                 <span className="text-base text-muted line-through">{formatVnd(displayPrices.original)}</span>
               )}
             </div>
             {activePromo && (
-              <div className="mt-2.5 inline-flex items-center gap-1.5 border border-bronze bg-cream px-3 py-1 text-xs font-medium text-bronze-text">
-                <Zap className="h-3.5 w-3.5" />
-                {activePromo.name}
-                {activePromo.type === 'FLASH_SALE' && activePromo.quotaRemaining != null && (
-                  <span className="ml-1 text-ink">(Còn {activePromo.quotaRemaining} suất)</span>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 border border-bronze bg-cream px-3 py-1 text-xs font-medium text-bronze-text">
+                  <Zap className="h-3.5 w-3.5" />
+                  {activePromo.name}
+                  {activePromo.discountType === 'PERCENT' && (
+                    <span className="font-semibold text-red-700">(-{Number(activePromo.discountValue)}%)</span>
+                  )}
+                  {activePromo.type === 'FLASH_SALE' && activePromo.quotaRemaining != null && (
+                    <span className="ml-1 text-ink">(Còn {activePromo.quotaRemaining} suất)</span>
+                  )}
+                </div>
+                {activePromo.type === 'FLASH_SALE' && (
+                  <span className="text-[11px] font-medium text-emerald-800">
+                    Có thể áp dụng thêm mã Voucher khi thanh toán
+                  </span>
                 )}
               </div>
             )}
@@ -360,19 +385,20 @@ export function ProductDetailPage() {
               <button
                 type="button"
                 aria-label="Giảm số lượng"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                onClick={() => setQty((q) => Math.max(1, Math.min(q, maxQty) - 1))}
                 className="flex h-12 w-11 items-center justify-center text-base hover:bg-cream"
               >
                 −
               </button>
               <span className="flex h-12 w-12 items-center justify-center text-sm font-medium tabular-nums">
-                {qty}
+                {effectiveQty}
               </span>
               <button
                 type="button"
                 aria-label="Tăng số lượng"
-                onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-                className="flex h-12 w-11 items-center justify-center text-base hover:bg-cream"
+                disabled={atSkuLimit || effectiveQty >= maxQty}
+                onClick={() => setQty((q) => Math.min(maxQty, Math.min(q, maxQty) + 1))}
+                className="flex h-12 w-11 items-center justify-center text-base hover:bg-cream disabled:opacity-40"
               >
                 +
               </button>
@@ -382,7 +408,7 @@ export function ProductDetailPage() {
               size="lg"
               className="flex-1"
               loading={adding}
-              disabled={!selectedVariant || selectedAvailable <= 0}
+              disabled={atSkuLimit || !selectedVariant || selectedAvailable <= 0 || (remainingCapacity != null && remainingCapacity <= 0)}
               onClick={handleAddToCart}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -398,8 +424,23 @@ export function ProductDetailPage() {
               <Heart className={`h-5 w-5 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`} />
             </button>
           </div>
+          {isAuthenticated && isCustomer && cart?.skuLimit != null && !atSkuLimit && (
+            <p className="text-xs text-muted-strong tabular-nums">
+              Giỏ hàng hiện tại: {cartCount}/{cart.skuLimit} sản phẩm (còn thêm được tối đa {remainingCapacity} sản phẩm).
+            </p>
+          )}
+          {atSkuLimit && <CartLimitNotice exceeded={overSkuLimit} limit={cart?.skuLimit} />}
 
           {/* Description */}
+          {product.attribution && (
+            <p className="text-xs text-muted-strong">
+              Tư liệu sản phẩm và ảnh: {product.attribution.credit}.{' '}
+              <a className="underline" href={product.attribution.sourceUrl} target="_blank" rel="noopener noreferrer">Hồ sơ nguồn</a>{' · '}
+              <a className="underline" href={product.attribution.datasetUrl} target="_blank" rel="noopener noreferrer">Bộ dữ liệu</a>{' · '}
+              <a className="underline" href={product.attribution.licenseUrl} target="_blank" rel="noopener noreferrer">Giấy phép</a>.
+              Ảnh có thể được xoay, thay kích thước và chuyển sang WebP để hiển thị.
+            </p>
+          )}
           {product.description && (
             <div className="border-t border-border pt-5">
               <h2 className="font-sans text-xs font-semibold tracking-[0.16em] text-ink uppercase">

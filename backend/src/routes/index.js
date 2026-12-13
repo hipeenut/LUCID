@@ -10,6 +10,7 @@ import { createOrdersRouter } from '../modules/orders/orders.routes.js';
 import { createReturnsRouter } from '../modules/returns/returns.routes.js';
 import { createReviewsRouter } from '../modules/reviews/reviews.routes.js';
 import { createReportsRouter } from '../modules/reports/reports.routes.js';
+import { createMembershipRouter } from '../modules/membership/membership.routes.js';
 
 export function createApiV1Router({ dbHealthCheck }) {
   const router = Router();
@@ -24,5 +25,6 @@ export function createApiV1Router({ dbHealthCheck }) {
   router.use(createReturnsRouter());
   router.use(createReviewsRouter());
   router.use(createReportsRouter());
+  router.use(createMembershipRouter());
   return router;
 }

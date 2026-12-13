@@ -181,6 +181,7 @@ export function CatalogPage() {
         <option value="WOMEN">Nữ</option>
         <option value="MEN">Nam</option>
         <option value="UNISEX">Unisex</option>
+        <option value="UNKNOWN">Chưa xác định</option>
       </Select>
 
       <Select label="Danh mục" value={filters.category} onChange={(e) => updateFilter('category', e.target.value)}>
