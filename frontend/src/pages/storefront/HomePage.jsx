@@ -75,7 +75,7 @@ function HeroBannerSlider({ banners }) {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative h-[76vh] min-h-[540px] max-h-[760px] w-full overflow-hidden bg-[#070708] text-canvas sm:h-[82vh] sm:min-h-[620px] sm:max-h-[820px]"
+      className="relative h-[72vh] min-h-[500px] max-h-[760px] w-full overflow-hidden bg-[#070708] text-canvas sm:h-[78vh] sm:min-h-[580px] sm:max-h-[820px] lg:h-[calc(100vh-80px)] lg:min-h-[620px] lg:max-h-[960px]"
     >
       {hasCustomBanners ? (
         <>
@@ -89,14 +89,14 @@ function HeroBannerSlider({ banners }) {
               loading={idx === 0 ? 'eager' : 'lazy'}
               decoding="async"
               aria-hidden={idx !== safeIndex}
-              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
-                idx === safeIndex ? 'opacity-65' : 'opacity-0'
+              className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-700 ${
+                idx === safeIndex ? 'opacity-70' : 'opacity-0'
               }`}
             />
           ))}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/25"
+            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10"
           />
         </>
       ) : (

@@ -334,7 +334,7 @@ export function AdminBannersPage() {
                 <img
                   src={b.imageUrl}
                   alt={b.title || `Ảnh bìa #${b.bannerId}`}
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover object-top"
                 />
                 <div className="absolute top-3 left-3 flex items-center gap-2">
                   <span className="bg-ink/85 px-2.5 py-1 font-mono text-[11px] font-semibold text-canvas">
