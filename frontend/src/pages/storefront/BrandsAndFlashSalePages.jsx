@@ -332,9 +332,6 @@ export function FlashSalePage() {
           Số lượng có hạn
         </p>
         <h1 className="mt-2 font-serif text-4xl font-semibold text-canvas">Flash Sale LUCID</h1>
-        <p className="mt-2 max-w-2xl text-sm text-neutral-300">
-          Giá ưu đãi đặc biệt theo từng sản phẩm, tách biệt khỏi Voucher — bạn vẫn có thể nhập thêm mã Voucher khi thanh toán để nhận ưu đãi cộng dồn.
-        </p>
       </div>
 
       <div className="mt-10">

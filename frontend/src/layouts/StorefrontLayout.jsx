@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -9,10 +9,60 @@ import {
   ShieldCheck,
   LogOut,
   Zap,
+  Gem,
 } from 'lucide-react';
+import { api } from '../services/apiClient.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useCart } from '../contexts/CartContext.jsx';
 import { Drawer } from '../components/ui/UIKit.jsx';
+
+const HEADER_TIER_META = {
+  MEMBER: {
+    label: 'Thành viên',
+    dotClass: 'bg-neutral-400',
+    textClass: 'text-muted-strong',
+  },
+  SILVER: {
+    label: 'Bạc',
+    dotClass: 'bg-slate-400 ring-1 ring-slate-300',
+    textClass: 'text-slate-600',
+  },
+  GOLD: {
+    label: 'Vàng',
+    dotClass: 'bg-amber-500 ring-1 ring-amber-300',
+    textClass: 'text-amber-800',
+  },
+  DIAMOND: {
+    label: 'Kim cương',
+    diamond: true,
+    badgeClass: 'bg-ink text-bronze px-1.5 py-[2px]',
+  },
+};
+
+function HeaderTierTag({ tier }) {
+  if (!tier) return null;
+  const code = String(tier.code || 'MEMBER').toUpperCase();
+  const meta = HEADER_TIER_META[code] || HEADER_TIER_META.MEMBER;
+  const label = tier.name || meta.label;
+  if (meta.diamond) {
+    return (
+      <span
+        className={`mt-0.5 inline-flex items-center gap-1 whitespace-nowrap text-[9px] leading-none font-semibold tracking-[0.16em] uppercase ${meta.badgeClass}`}
+      >
+        <Gem className="h-2.5 w-2.5 shrink-0 text-bronze" aria-hidden="true" />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`mt-0.5 inline-flex items-center gap-1 whitespace-nowrap text-[10px] leading-none font-medium tracking-[0.14em] uppercase ${meta.textClass}`}
+    >
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
 
 const NAV_LINKS = [
   { key: 'home', to: '/', label: 'Trang chủ' },
@@ -52,8 +102,39 @@ export function StorefrontLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [liveTier, setLiveTier] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const userId = user?.userId || user?.user_id || null;
+
+  useEffect(() => {
+    if (!isAuthenticated || !isCustomer || !userId) {
+      setLiveTier(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const fetchTier = () => {
+      api
+        .get('/membership/me')
+        .then((res) => {
+          if (!cancelled && res?.tier) {
+            setLiveTier({ code: res.tier.code, name: res.tier.name });
+          }
+        })
+        .catch(() => {});
+    };
+    fetchTier();
+    window.addEventListener('focus', fetchTier);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', fetchTier);
+    };
+  }, [isAuthenticated, isCustomer, userId]);
+
+  const activeTier = isCustomer
+    ? liveTier || user?.membershipTier || { code: 'MEMBER', name: 'Thành viên' }
+    : null;
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -72,9 +153,9 @@ export function StorefrontLayout() {
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       {/* Main Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:h-20 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-20 lg:px-8">
           {/* Left: Mobile toggle + Desktop nav */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 lg:gap-6">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -84,7 +165,7 @@ export function StorefrontLayout() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <nav aria-label="Điều hướng chính" className="hidden h-full items-center gap-6 lg:flex">
+            <nav aria-label="Điều hướng chính" className="hidden h-full items-center gap-5 lg:flex xl:gap-6">
               {NAV_LINKS.map((item) => {
                 const active = isNavItemActive(item, location);
                 return (
@@ -119,14 +200,14 @@ export function StorefrontLayout() {
           {/* Center: Editorial Wordmark */}
           <Link
             to="/"
-            className="font-serif text-2xl font-semibold tracking-[0.34em] text-ink sm:text-3xl"
+            className="shrink-0 font-serif text-2xl font-semibold tracking-[0.34em] text-ink sm:text-3xl"
             aria-label="LUCID Trang chủ"
           >
             LUCID
           </Link>
 
           {/* Right: Utility Icons */}
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
@@ -181,18 +262,21 @@ export function StorefrontLayout() {
                 <Link
                   to={isCustomer ? '/account' : '/admin'}
                   aria-label="Tài khoản của tôi"
-                  className="flex h-10 items-center gap-1.5 px-2 text-xs font-medium text-ink transition-colors hover:text-bronze-text"
+                  className="group flex min-h-[40px] items-center gap-2 px-2 py-1 text-ink transition-colors hover:text-bronze-text"
                 >
-                  <User className="h-[18px] w-[18px]" />
-                  <span className="hidden max-w-[100px] truncate md:inline">
-                    {user?.fullName || user?.full_name}
+                  <User className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                  <span className="hidden flex-col items-start md:flex">
+                    <span className="whitespace-nowrap text-xs leading-tight font-medium text-ink transition-colors group-hover:text-bronze-text">
+                      {user?.fullName || user?.full_name}
+                    </span>
+                    {isCustomer && <HeaderTierTag tier={activeTier} />}
                   </span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
                   aria-label="Đăng xuất"
-                  className="hidden h-10 w-9 items-center justify-center text-muted hover:text-ink sm:flex"
+                  className="hidden h-10 w-9 shrink-0 items-center justify-center text-muted hover:text-ink sm:flex"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -280,6 +364,14 @@ export function StorefrontLayout() {
           )}
           {isAuthenticated ? (
             <>
+              <div className="mb-2 border-b border-border pb-3">
+                <p className="text-sm font-semibold text-ink">{user?.fullName || user?.full_name}</p>
+                {isCustomer && (
+                  <div className="mt-1">
+                    <HeaderTierTag tier={activeTier} />
+                  </div>
+                )}
+              </div>
               {isCustomer && (
                 <Link
                   to="/account"

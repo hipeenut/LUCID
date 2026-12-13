@@ -544,9 +544,6 @@ export function HomePage() {
             >
               Gợi ý cho bạn
             </h2>
-            <p className="mt-1 text-xs text-muted-strong">
-              Tuyển chọn tối đa 15 thiết kế nổi bật bởi quản trị viên &amp; nhân viên khuyến mãi LUCID
-            </p>
           </div>
           <Link to="/products" className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text">
             Xem tất cả →

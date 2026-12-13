@@ -14,24 +14,36 @@ const DUMMY_PASSWORD_HASH =
   'lucid-sha256-bcrypt-v1:$2b$12$C6UzMDM.H6dfI/f/IKxGhu67.L5X1N7Q9Y3E5K7W9U1B3D5F7H9J2';
 
 export function formatUserProfile(row) {
-  return {
+  const roles = row.roles || [];
+  const profile = {
     userId: row.user_id,
     email: row.email,
     fullName: row.full_name,
     phone: row.phone,
     status: row.status,
-    roles: row.roles || [],
+    roles,
     createdAt: row.created_at,
   };
+  if (roles.includes('CUSTOMER')) {
+    profile.membershipTier = {
+      code: row.membership_tier_code || 'MEMBER',
+      name: row.membership_tier_name || 'Thành viên',
+    };
+  }
+  return profile;
 }
 
 export async function getUserWithRolesById(client, userId) {
   const res = await client.query(
     `SELECT u.user_id, u.email, u.full_name, u.phone, u.status, u.token_version, u.created_at,
-            COALESCE(ARRAY_AGG(r.role_code ORDER BY r.role_code) FILTER (WHERE r.role_code IS NOT NULL), '{}') AS roles
+            COALESCE(ARRAY_AGG(r.role_code ORDER BY r.role_code) FILTER (WHERE r.role_code IS NOT NULL), '{}') AS roles,
+            MAX(mt.code) AS membership_tier_code,
+            MAX(mt.name) AS membership_tier_name
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.user_id
      LEFT JOIN roles r ON r.role_id = ur.role_id
+     LEFT JOIN customer_memberships cm ON cm.user_id = u.user_id
+     LEFT JOIN membership_tiers mt ON mt.tier_id = cm.tier_id
      WHERE u.user_id = $1
      GROUP BY u.user_id`,
     [userId]
@@ -93,10 +105,14 @@ export async function loginUser({ email, password }) {
   const normalizedEmail = email.trim().toLowerCase();
   const res = await pool.query(
     `SELECT u.user_id, u.email, u.password_hash, u.full_name, u.phone, u.status, u.token_version, u.created_at,
-            COALESCE(ARRAY_AGG(r.role_code ORDER BY r.role_code) FILTER (WHERE r.role_code IS NOT NULL), '{}') AS roles
+            COALESCE(ARRAY_AGG(r.role_code ORDER BY r.role_code) FILTER (WHERE r.role_code IS NOT NULL), '{}') AS roles,
+            MAX(mt.code) AS membership_tier_code,
+            MAX(mt.name) AS membership_tier_name
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.user_id
      LEFT JOIN roles r ON r.role_id = ur.role_id
+     LEFT JOIN customer_memberships cm ON cm.user_id = u.user_id
+     LEFT JOIN membership_tiers mt ON mt.tier_id = cm.tier_id
      WHERE LOWER(u.email) = $1
      GROUP BY u.user_id`,
     [normalizedEmail]
