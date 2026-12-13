@@ -14,7 +14,21 @@ export function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, isCustomer } = useAuth();
-  const { cart, cartCount, remainingCapacity, addToCart, atSkuLimit, overSkuLimit, wishlistIds, toggleWishlist } = useCart();
+  const {
+    cart,
+    cartCount,
+    remainingCapacity,
+    cartValue,
+    orderValueLimit,
+    remainingValue,
+    addToCart,
+    atSkuLimit,
+    overSkuLimit,
+    atValueLimit,
+    overValueLimit,
+    wishlistIds,
+    toggleWishlist,
+  } = useCart();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
@@ -128,15 +142,34 @@ export function ProductDetailPage() {
     }
     if (atSkuLimit || (remainingCapacity != null && effectiveQty > remainingCapacity)) {
       toast.error(
-        `Giỏ hàng chỉ còn thêm được tối đa ${remainingCapacity ?? 0} sản phẩm theo hạng thành viên hiện tại.`
+        `Ngừng thêm sản phẩm: Giỏ hàng chỉ còn thêm được tối đa ${remainingCapacity ?? 0} sản phẩm theo giới hạn số lượng của hạng thành viên hiện tại.`
+      );
+      return;
+    }
+    const unitPrice = Number(selectedVariant.sellingPrice || 0);
+    if (
+      atValueLimit ||
+      (orderValueLimit != null && cartValue + unitPrice * effectiveQty > orderValueLimit)
+    ) {
+      toast.error(
+        `Ngừng thêm sản phẩm: Giá trị giỏ hàng sẽ vượt hạn mức tối đa ${formatVnd(orderValueLimit)} của hạng thành viên hiện tại (hạn mức còn lại: ${formatVnd(remainingValue ?? 0)}).`
       );
       return;
     }
     setAdding(true);
     try {
-      await addToCart(selectedVariant.variantId, effectiveQty);
+      const updated = await addToCart(selectedVariant.variantId, effectiveQty);
       setQty(1);
       toast.success(`Đã thêm ${effectiveQty} × ${product.name} (${selectedVariant.sizeCode}) vào giỏ hàng.`);
+      if (updated?.atSkuLimit) {
+        toast.info(
+          `Ngừng thêm sản phẩm: Giỏ hàng vừa đạt giới hạn số lượng tối đa (${updated.skuLimit} sản phẩm).`
+        );
+      } else if (updated?.atValueLimit) {
+        toast.info(
+          `Ngừng thêm sản phẩm: Giỏ hàng vừa đạt giới hạn giá trị tối đa (${formatVnd(updated.orderValueLimit)}).`
+        );
+      }
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -176,11 +209,32 @@ export function ProductDetailPage() {
   const selectedAvailable = selectedVariant
     ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0)
     : 0;
-  const maxQty =
-    remainingCapacity != null
-      ? Math.max(1, Math.min(selectedAvailable, remainingCapacity))
-      : Math.max(1, selectedAvailable);
+  const selectedUnitPrice = selectedVariant ? Number(selectedVariant.sellingPrice || 0) : 0;
+  const maxQtyByValue =
+    isAuthenticated && isCustomer && orderValueLimit != null && selectedUnitPrice > 0
+      ? Math.floor((remainingValue ?? 0) / selectedUnitPrice)
+      : null;
+  const blockedByQty = isAuthenticated && isCustomer && (atSkuLimit || (remainingCapacity != null && remainingCapacity <= 0));
+  const blockedByValue =
+    isAuthenticated && isCustomer && (atValueLimit || (maxQtyByValue != null && maxQtyByValue <= 0));
+  const addBlockedByLimit = blockedByQty || blockedByValue;
+  const caps = [selectedAvailable];
+  if (isAuthenticated && isCustomer && remainingCapacity != null) caps.push(remainingCapacity);
+  if (maxQtyByValue != null) caps.push(maxQtyByValue);
+  const maxQty = Math.max(1, Math.min(...caps));
   const effectiveQty = Math.min(qty, maxQty);
+  const cappedByValueOnSelector =
+    !addBlockedByLimit &&
+    maxQtyByValue != null &&
+    effectiveQty >= maxQty &&
+    maxQty < selectedAvailable &&
+    (remainingCapacity == null || maxQtyByValue <= remainingCapacity);
+  const cappedByQtyOnSelector =
+    !addBlockedByLimit &&
+    !cappedByValueOnSelector &&
+    remainingCapacity != null &&
+    effectiveQty >= maxQty &&
+    maxQty < selectedAvailable;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -396,7 +450,7 @@ export function ProductDetailPage() {
               <button
                 type="button"
                 aria-label="Tăng số lượng"
-                disabled={atSkuLimit || effectiveQty >= maxQty}
+                disabled={addBlockedByLimit || effectiveQty >= maxQty}
                 onClick={() => setQty((q) => Math.min(maxQty, Math.min(q, maxQty) + 1))}
                 className="flex h-12 w-11 items-center justify-center text-base hover:bg-cream disabled:opacity-40"
               >
@@ -408,7 +462,7 @@ export function ProductDetailPage() {
               size="lg"
               className="flex-1"
               loading={adding}
-              disabled={atSkuLimit || !selectedVariant || selectedAvailable <= 0 || (remainingCapacity != null && remainingCapacity <= 0)}
+              disabled={addBlockedByLimit || !selectedVariant || selectedAvailable <= 0}
               onClick={handleAddToCart}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -424,12 +478,39 @@ export function ProductDetailPage() {
               <Heart className={`h-5 w-5 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`} />
             </button>
           </div>
-          {isAuthenticated && isCustomer && cart?.skuLimit != null && !atSkuLimit && (
-            <p className="text-xs text-muted-strong tabular-nums">
-              Giỏ hàng hiện tại: {cartCount}/{cart.skuLimit} sản phẩm (còn thêm được tối đa {remainingCapacity} sản phẩm).
-            </p>
+          {isAuthenticated && isCustomer && cart?.skuLimit != null && !addBlockedByLimit && (
+            <div className="space-y-1 text-xs text-muted-strong tabular-nums">
+              <p>
+                Giỏ hàng hiện tại: {cartCount}/{cart.skuLimit} sản phẩm
+                {orderValueLimit != null && ` • ${formatVnd(cartValue)} / ${formatVnd(orderValueLimit)}`}
+                {selectedAvailable > 0 && ` (thêm được tối đa ${maxQty} sản phẩm này)`}.
+              </p>
+              {cappedByValueOnSelector && (
+                <p className="font-medium text-amber-800">
+                  Ngừng tăng thêm: chọn tối đa {maxQty} sản phẩm để không vượt hạn mức giá trị giỏ hàng ({formatVnd(orderValueLimit)}).
+                </p>
+              )}
+              {cappedByQtyOnSelector && (
+                <p className="font-medium text-amber-800">
+                  Ngừng tăng thêm: chọn tối đa {maxQty} sản phẩm để không vượt giới hạn số lượng giỏ hàng ({cart.skuLimit} sản phẩm).
+                </p>
+              )}
+            </div>
           )}
-          {atSkuLimit && <CartLimitNotice exceeded={overSkuLimit} limit={cart?.skuLimit} />}
+          {addBlockedByLimit && (
+            <CartLimitNotice
+              atSkuLimit={blockedByQty}
+              overSkuLimit={overSkuLimit}
+              skuLimit={cart?.skuLimit}
+              cartCount={cartCount}
+              atValueLimit={atValueLimit}
+              overValueLimit={overValueLimit}
+              cartValue={cartValue}
+              orderValueLimit={orderValueLimit}
+              remainingValue={remainingValue}
+              productUnitPrice={selectedUnitPrice}
+            />
+          )}
 
           {/* Description */}
           {product.attribution && (

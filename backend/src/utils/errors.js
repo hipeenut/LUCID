@@ -74,6 +74,8 @@ const CUSTOM_PG_CODE_STATUS = {
   PENDING_ORDER_LIMIT_EXCEEDED: 409,
   CART_SKU_LIMIT_REACHED: 409,
   CART_SKU_LIMIT_EXCEEDED: 409,
+  CART_VALUE_LIMIT_REACHED: 409,
+  CART_VALUE_LIMIT_EXCEEDED: 409,
   ORDER_ALREADY_RECONCILED: 409,
   ORDER_CANNOT_BE_CANCELLED: 409,
   REPLACEMENT_ORDER_CANCEL_STAFF_ONLY: 409,
@@ -121,6 +123,13 @@ export function mapPgError(err) {
         try {
           const { pendingOrderCount, pendingOrderLimit } = JSON.parse(err.detail);
           return new AppError(status, code, message, { pendingOrderCount, pendingOrderLimit });
+        } catch {
+          return new AppError(status, code, message);
+        }
+      }
+      if ((code === 'CART_VALUE_LIMIT_REACHED' || code === 'CART_SKU_LIMIT_REACHED') && err.detail) {
+        try {
+          return new AppError(status, code, message, JSON.parse(err.detail));
         } catch {
           return new AppError(status, code, message);
         }

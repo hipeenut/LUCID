@@ -111,7 +111,20 @@ export function WishlistPage() {
 }
 
 export function CartPage() {
-  const { cart, cartCount, atSkuLimit, overSkuLimit, loadingCart, cartError, refreshCart, applyCartData } = useCart();
+  const {
+    cart,
+    cartCount,
+    cartValue,
+    orderValueLimit,
+    atSkuLimit,
+    overSkuLimit,
+    atValueLimit,
+    overValueLimit,
+    loadingCart,
+    cartError,
+    refreshCart,
+    applyCartData,
+  } = useCart();
   const toast = useToast();
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [clearOpen, setClearOpen] = useState(false);
@@ -132,19 +145,29 @@ export function CartPage() {
 
   const items = cart?.items || [];
   const hasStockIssue = items.some((it) => !it.isActive || it.quantity > it.availableQuantity);
-  const estimatedSubtotal = items.reduce((sum, it) => sum + Number(it.sellingPrice) * Number(it.quantity), 0);
-  const overOrderValueHint =
-    cart?.orderValueLimit != null && estimatedSubtotal > Number(cart.orderValueLimit);
+  const estimatedSubtotal = cartValue;
 
-  const updateQty = async (cartItemId, newQty) => {
+  const updateQty = async (cartItemId, newQty, previousQty = null) => {
     if (newQty < 1) return;
     setItemBusy(cartItemId, true);
     try {
       const updated = await api.patch(`/cart/items/${cartItemId}`, { quantity: newQty });
-      if (updated?.items) applyCartData(updated);
-      else await refreshCart();
+      const nextCart = updated?.items ? applyCartData(updated) : await refreshCart();
+      if (previousQty != null && newQty > previousQty && nextCart) {
+        if (nextCart.atSkuLimit) {
+          toast.info(
+            `Ngừng thêm sản phẩm: Giỏ hàng đã đạt giới hạn số lượng tối đa (${nextCart.skuLimit} sản phẩm).`
+          );
+        } else if (nextCart.atValueLimit) {
+          toast.info(
+            `Ngừng thêm sản phẩm: Giỏ hàng đã đạt giới hạn giá trị tối đa (${formatVnd(nextCart.orderValueLimit)}).`
+          );
+        }
+      }
     } catch (err) {
-      if (err.code === 'CART_SKU_LIMIT_REACHED') await refreshCart();
+      if (err.code === 'CART_SKU_LIMIT_REACHED' || err.code === 'CART_VALUE_LIMIT_REACHED') {
+        await refreshCart();
+      }
       toast.error(err.message);
     } finally {
       setItemBusy(cartItemId, false);
@@ -187,6 +210,13 @@ export function CartPage() {
           {cart.skuLimit != null && (
             <p className="mt-2 text-sm text-muted-strong tabular-nums">
               {cartCount}/{cart.skuLimit} sản phẩm ({cart.skuCount ?? items.length} SKU)
+              {orderValueLimit != null && (
+                <>
+                  {' '}
+                  • Giá trị giỏ: <strong className="font-medium text-ink">{formatVnd(estimatedSubtotal)}</strong> /{' '}
+                  {formatVnd(orderValueLimit)}
+                </>
+              )}
             </p>
           )}
         </div>
@@ -197,15 +227,18 @@ export function CartPage() {
           </Button>
         )}
       </div>
-      {atSkuLimit && (
+      {(atSkuLimit || atValueLimit) && (
         <div className="mt-4">
-          <CartLimitNotice exceeded={overSkuLimit} limit={cart.skuLimit} />
-        </div>
-      )}
-      {overOrderValueHint && (
-        <div className="mt-3 border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          Tạm tính ({formatVnd(estimatedSubtotal)}) đang vượt hạn mức đơn tối đa của hạng thành viên (
-          {formatVnd(cart.orderValueLimit)}). Vui lòng giảm bớt sản phẩm hoặc áp dụng Flash Sale / Voucher khi thanh toán.
+          <CartLimitNotice
+            atSkuLimit={atSkuLimit}
+            overSkuLimit={overSkuLimit}
+            skuLimit={cart.skuLimit}
+            cartCount={cartCount}
+            atValueLimit={atValueLimit}
+            overValueLimit={overValueLimit}
+            cartValue={estimatedSubtotal}
+            orderValueLimit={orderValueLimit}
+          />
         </div>
       )}
 
@@ -225,6 +258,15 @@ export function CartPage() {
             <div className="divide-y divide-border border-y border-border lg:col-span-8">
               {items.map((it) => {
                 const overStock = it.quantity > it.availableQuantity || !it.isActive;
+                const wouldExceedValue =
+                  orderValueLimit != null && estimatedSubtotal + Number(it.sellingPrice) > orderValueLimit;
+                const increaseDisabled =
+                  atSkuLimit ||
+                  atValueLimit ||
+                  wouldExceedValue ||
+                  busyIds.has(it.cartItemId) ||
+                  it.quantity >= it.availableQuantity ||
+                  !it.isActive;
                 return (
                   <div key={it.cartItemId} className="flex gap-4 py-5 sm:gap-6">
                     <Link
@@ -292,8 +334,8 @@ export function CartPage() {
                           </span>
                           <button
                             type="button"
-                            disabled={atSkuLimit || busyIds.has(it.cartItemId) || it.quantity >= it.availableQuantity || !it.isActive}
-                            onClick={() => updateQty(it.cartItemId, it.quantity + 1)}
+                            disabled={increaseDisabled}
+                            onClick={() => updateQty(it.cartItemId, it.quantity + 1, it.quantity)}
                             aria-label="Tăng số lượng"
                             className="flex h-9 w-9 items-center justify-center hover:bg-cream disabled:opacity-40"
                           >
@@ -311,6 +353,11 @@ export function CartPage() {
                           Xóa
                         </button>
                       </div>
+                      {!atSkuLimit && !atValueLimit && wouldExceedValue && (
+                        <p className="mt-2 text-xs font-medium text-red-700 tabular-nums">
+                          Ngừng tăng số lượng: thêm 1 sản phẩm này ({formatVnd(it.sellingPrice)}) sẽ vượt hạn mức giá trị giỏ hàng ({formatVnd(orderValueLimit)}).
+                        </p>
+                      )}
                     </div>
                   </div>
                 );

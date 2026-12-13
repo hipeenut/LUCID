@@ -101,10 +101,12 @@ export function CartProvider({ children }) {
     async (variantId, quantity = 1) => {
       try {
         const updated = await api.post('/cart/items', { variantId: String(variantId), quantity: Number(quantity) });
-        if (updated?.items) applyCartData(updated);
-        else await refreshCart();
+        if (updated?.items) return applyCartData(updated);
+        return await refreshCart();
       } catch (err) {
-        if (err.code === 'CART_SKU_LIMIT_REACHED') await refreshCart();
+        if (err.code === 'CART_SKU_LIMIT_REACHED' || err.code === 'CART_VALUE_LIMIT_REACHED') {
+          await refreshCart();
+        }
         throw err;
       }
     },
@@ -131,16 +133,33 @@ export function CartProvider({ children }) {
   );
 
   const value = useMemo(() => {
+    const items = cart.items || [];
     const totalItems = cart.totalItems || 0;
-    const skuCount = cart.skuCount ?? cart.items?.length ?? 0;
+    const skuCount = cart.skuCount ?? items.length ?? 0;
     const skuLimit = cart.skuLimit ?? null;
     const remainingCapacity = skuLimit != null ? Math.max(0, skuLimit - totalItems) : null;
+    const cartValue =
+      cart.cartValue != null
+        ? Number(cart.cartValue)
+        : items.reduce((sum, it) => sum + Number(it.sellingPrice || 0) * Number(it.quantity || 0), 0);
+    const orderValueLimit = cart.orderValueLimit != null ? Number(cart.orderValueLimit) : null;
+    const remainingValue = orderValueLimit != null ? Math.max(0, orderValueLimit - cartValue) : null;
+    const atSkuLimit = skuLimit != null && (totalItems >= skuLimit || skuCount >= skuLimit);
+    const overSkuLimit = skuLimit != null && (totalItems > skuLimit || skuCount > skuLimit);
+    const atValueLimit = orderValueLimit != null && cartValue >= orderValueLimit;
+    const overValueLimit = orderValueLimit != null && cartValue > orderValueLimit;
     return {
       cart,
       cartCount: totalItems,
       remainingCapacity,
-      atSkuLimit: skuLimit != null && (totalItems >= skuLimit || skuCount >= skuLimit),
-      overSkuLimit: skuLimit != null && (totalItems > skuLimit || skuCount > skuLimit),
+      cartValue,
+      orderValueLimit,
+      remainingValue,
+      atSkuLimit,
+      overSkuLimit,
+      atValueLimit,
+      overValueLimit,
+      atAnyCartLimit: atSkuLimit || atValueLimit,
       wishlistIds,
       wishlistCount: wishlistIds.size,
       loadingCart,

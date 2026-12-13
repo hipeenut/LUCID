@@ -1,6 +1,12 @@
+import Decimal from 'decimal.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { calculateCartPricing } from './pricing.service.js';
+
+function formatVndLabel(value) {
+  const num = Math.round(Number(value || 0));
+  return `${num.toLocaleString('vi-VN')} ₫`;
+}
 
 // ==================== WISHLISTS ====================
 export async function listWishlist(userId) {
@@ -98,13 +104,7 @@ export async function getCart(userId) {
     SELECT policy.sku_limit, policy.order_value_limit, lines.*
     FROM (
       SELECT public.fn_cart_sku_limit($1) AS sku_limit,
-             (
-               SELECT coalesce(tier.order_value_limit, member.order_value_limit)
-               FROM membership_tiers member
-               LEFT JOIN customer_memberships cm ON cm.user_id = $1
-               LEFT JOIN membership_tiers tier ON tier.tier_id = cm.tier_id
-               WHERE member.code = 'MEMBER'
-             ) AS order_value_limit
+             public.fn_cart_value_limit($1) AS order_value_limit
     ) policy
     LEFT JOIN lines ON true
     ORDER BY lines.cart_item_id ASC`,
@@ -114,13 +114,27 @@ export async function getCart(userId) {
   const skuLimit = res.rows[0].sku_limit;
   const orderValueLimit = res.rows[0].order_value_limit;
   const totalItems = items.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+  const cartValueDec = items.reduce(
+    (sum, r) => sum.plus(new Decimal(r.selling_price || 0).mul(r.quantity || 0)),
+    new Decimal(0)
+  );
+  const orderValueLimitDec = orderValueLimit != null ? new Decimal(orderValueLimit) : null;
+  const remainingValueDec = orderValueLimitDec
+    ? Decimal.max(0, orderValueLimitDec.minus(cartValueDec))
+    : null;
   return {
     skuCount: items.length,
     totalItems,
     skuLimit,
     itemLimit: skuLimit,
     remainingCapacity: skuLimit != null ? Math.max(0, skuLimit - totalItems) : null,
+    cartValue: cartValueDec.toFixed(2),
     orderValueLimit,
+    remainingValue: remainingValueDec ? remainingValueDec.toFixed(2) : null,
+    atSkuLimit: skuLimit != null && (totalItems >= skuLimit || items.length >= skuLimit),
+    overSkuLimit: skuLimit != null && (totalItems > skuLimit || items.length > skuLimit),
+    atValueLimit: orderValueLimitDec != null && cartValueDec.gte(orderValueLimitDec),
+    overValueLimit: orderValueLimitDec != null && cartValueDec.gt(orderValueLimitDec),
     items: items.map((r) => ({
       cartItemId: r.cart_item_id,
       variantId: r.variant_id,
@@ -147,7 +161,7 @@ export async function getCart(userId) {
 export async function addCartItem(userId, { variantId, quantity }) {
   await withTransaction(async (client) => {
     const vRes = await client.query(
-      `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
+      `SELECT pv.variant_id, pv.selling_price, pv.status AS v_status, p.status AS p_status,
               cat.status AS c_status, b.status AS b_status, inv.quantity_available
        FROM product_variants pv
        JOIN products p ON p.product_id = pv.product_id
@@ -171,13 +185,22 @@ export async function addCartItem(userId, { variantId, quantity }) {
     const cartId = await ensureActiveCartId(client, userId);
     const limitRes = await client.query(
       `SELECT public.fn_cart_sku_limit($1) AS sku_limit,
+              public.fn_cart_value_limit($1) AS order_value_limit,
               COUNT(*)::int AS sku_count,
-              COALESCE(SUM(quantity), 0)::int AS total_qty
-       FROM cart_items
-       WHERE cart_id = $2`,
+              COALESCE(SUM(ci.quantity), 0)::int AS total_qty,
+              COALESCE(SUM(ci.quantity * pv.selling_price), 0)::numeric(14,2) AS cart_value
+       FROM cart_items ci
+       JOIN product_variants pv ON pv.variant_id = ci.variant_id
+       WHERE ci.cart_id = $2`,
       [userId, cartId]
     );
-    const { sku_limit: skuLimit, sku_count: skuCount, total_qty: totalQty } = limitRes.rows[0];
+    const {
+      sku_limit: skuLimit,
+      order_value_limit: orderValueLimit,
+      sku_count: skuCount,
+      total_qty: totalQty,
+      cart_value: cartValue,
+    } = limitRes.rows[0];
     const existing = await client.query(
       'SELECT cart_item_id, quantity FROM cart_items WHERE cart_id = $1 AND variant_id = $2 FOR UPDATE',
       [cartId, variantId]
@@ -193,8 +216,28 @@ export async function addCartItem(userId, { variantId, quantity }) {
     ) {
       throw AppError.conflict(
         'CART_SKU_LIMIT_REACHED',
-        `Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trước khi thêm.`,
+        `Ngừng thêm sản phẩm: Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trong giỏ.`,
         { totalItems: totalQty, skuCount, skuLimit, remainingCapacity: Math.max(0, (skuLimit || 0) - totalQty) }
+      );
+    }
+
+    const cartValueDec = new Decimal(cartValue || 0);
+    const valueLimitDec = orderValueLimit != null ? new Decimal(orderValueLimit) : null;
+    const nextCartValueDec = cartValueDec.plus(new Decimal(v.selling_price).mul(quantity));
+    if (!valueLimitDec || cartValueDec.gte(valueLimitDec) || nextCartValueDec.gt(valueLimitDec)) {
+      const remainingValueDec = valueLimitDec ? Decimal.max(0, valueLimitDec.minus(cartValueDec)) : new Decimal(0);
+      const alreadyAtLimit = valueLimitDec && cartValueDec.gte(valueLimitDec);
+      throw AppError.conflict(
+        'CART_VALUE_LIMIT_REACHED',
+        alreadyAtLimit
+          ? `Ngừng thêm sản phẩm: Giá trị giỏ hàng (${formatVndLabel(cartValueDec)}) đã đạt giới hạn tối đa ${formatVndLabel(valueLimitDec)} của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trong giỏ.`
+          : `Ngừng thêm sản phẩm: Thêm sản phẩm này sẽ nâng giá trị giỏ hàng lên ${formatVndLabel(nextCartValueDec)}, vượt giới hạn tối đa ${formatVndLabel(valueLimitDec)} của hạng thành viên hiện tại (hạn mức còn lại: ${formatVndLabel(remainingValueDec)}).`,
+        {
+          cartValue: cartValueDec.toFixed(2),
+          nextCartValue: nextCartValueDec.toFixed(2),
+          orderValueLimit: valueLimitDec ? valueLimitDec.toFixed(2) : '0.00',
+          remainingValue: remainingValueDec.toFixed(2),
+        }
       );
     }
 
@@ -239,7 +282,7 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
 
     const ciRes = await client.query(
       `SELECT ci.quantity, c.user_id, c.status AS cart_status,
-              pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
+              pv.selling_price, pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
               coalesce(inv.quantity_available, 0) AS quantity_available
        FROM cart_items ci
        JOIN carts c ON c.cart_id = ci.cart_id
@@ -259,19 +302,48 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
     if (quantity > row.quantity) {
       const limRes = await client.query(
         `SELECT public.fn_cart_sku_limit($1) AS sku_limit,
+                public.fn_cart_value_limit($1) AS order_value_limit,
                 COUNT(*)::int AS sku_count,
-                COALESCE(SUM(quantity), 0)::int AS total_qty
-         FROM cart_items
-         WHERE cart_id = (SELECT cart_id FROM cart_items WHERE cart_item_id = $2)`,
+                COALESCE(SUM(ci.quantity), 0)::int AS total_qty,
+                COALESCE(SUM(ci.quantity * pv.selling_price), 0)::numeric(14,2) AS cart_value
+         FROM cart_items ci
+         JOIN product_variants pv ON pv.variant_id = ci.variant_id
+         WHERE ci.cart_id = (SELECT cart_id FROM cart_items WHERE cart_item_id = $2)`,
         [userId, cartItemId]
       );
-      const { sku_limit: skuLimit, sku_count: skuCount, total_qty: totalQty } = limRes.rows[0];
+      const {
+        sku_limit: skuLimit,
+        order_value_limit: orderValueLimit,
+        sku_count: skuCount,
+        total_qty: totalQty,
+        cart_value: cartValue,
+      } = limRes.rows[0];
       const nextTotalQty = totalQty - row.quantity + quantity;
       if (skuLimit == null || skuCount >= skuLimit || totalQty >= skuLimit || nextTotalQty > skuLimit) {
         throw AppError.conflict(
           'CART_SKU_LIMIT_REACHED',
-          `Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trước khi thêm.`,
+          `Ngừng thêm sản phẩm: Giỏ hàng đã đạt hoặc vượt giới hạn tối đa ${skuLimit} sản phẩm của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trong giỏ.`,
           { totalItems: totalQty, skuCount, skuLimit, remainingCapacity: Math.max(0, (skuLimit || 0) - totalQty) }
+        );
+      }
+      const cartValueDec = new Decimal(cartValue || 0);
+      const valueLimitDec = orderValueLimit != null ? new Decimal(orderValueLimit) : null;
+      const deltaQty = quantity - row.quantity;
+      const nextCartValueDec = cartValueDec.plus(new Decimal(row.selling_price).mul(deltaQty));
+      if (!valueLimitDec || cartValueDec.gte(valueLimitDec) || nextCartValueDec.gt(valueLimitDec)) {
+        const remainingValueDec = valueLimitDec ? Decimal.max(0, valueLimitDec.minus(cartValueDec)) : new Decimal(0);
+        const alreadyAtLimit = valueLimitDec && cartValueDec.gte(valueLimitDec);
+        throw AppError.conflict(
+          'CART_VALUE_LIMIT_REACHED',
+          alreadyAtLimit
+            ? `Ngừng thêm sản phẩm: Giá trị giỏ hàng (${formatVndLabel(cartValueDec)}) đã đạt giới hạn tối đa ${formatVndLabel(valueLimitDec)} của hạng thành viên hiện tại. Vui lòng giảm số lượng hoặc xóa bớt sản phẩm trong giỏ.`
+            : `Ngừng thêm sản phẩm: Tăng số lượng sẽ nâng giá trị giỏ hàng lên ${formatVndLabel(nextCartValueDec)}, vượt giới hạn tối đa ${formatVndLabel(valueLimitDec)} của hạng thành viên hiện tại (hạn mức còn lại: ${formatVndLabel(remainingValueDec)}).`,
+          {
+            cartValue: cartValueDec.toFixed(2),
+            nextCartValue: nextCartValueDec.toFixed(2),
+            orderValueLimit: valueLimitDec ? valueLimitDec.toFixed(2) : '0.00',
+            remainingValue: remainingValueDec.toFixed(2),
+          }
         );
       }
       if (

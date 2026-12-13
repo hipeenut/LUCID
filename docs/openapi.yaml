@@ -362,10 +362,40 @@ components:
           type: integer
           minimum: 0
           description: Số SKU khác nhau trong giỏ, mỗi SKU tính một lần.
+        totalItems:
+          type: integer
+          minimum: 0
+          description: Tổng số lượng sản phẩm trong giỏ.
         skuLimit:
           type: integer
           minimum: 1
-          description: Giới hạn số SKU theo hạng hiện tại.
+          description: Giới hạn số lượng sản phẩm/SKU theo hạng hiện tại.
+        remainingCapacity:
+          type: integer
+          nullable: true
+          description: Số lượng sản phẩm còn có thể thêm trước khi đạt giới hạn số lượng.
+        cartValue:
+          type: string
+          example: '29000000.00'
+          description: Tổng giá trị hàng hóa hiện có trong giỏ (VND).
+        orderValueLimit:
+          type: string
+          nullable: true
+          example: '30000000.00'
+          description: Hạn mức giá trị giỏ/đơn hàng tối đa theo hạng thành viên hiện tại (VND).
+        remainingValue:
+          type: string
+          nullable: true
+          example: '1000000.00'
+          description: Hạn mức giá trị còn lại có thể thêm vào giỏ (VND).
+        atSkuLimit:
+          type: boolean
+        overSkuLimit:
+          type: boolean
+        atValueLimit:
+          type: boolean
+        overValueLimit:
+          type: boolean
     CheckoutPreviewRequest:
       type: object
       properties:
@@ -2747,7 +2777,7 @@ paths:
     post:
       tags: [Shopping]
       summary: Thêm sản phẩm vào giỏ hàng
-      description: Mọi thao tác thêm hàng khi đã đạt giới hạn SKU đều trả CART_SKU_LIMIT_REACHED (409).
+      description: Mọi thao tác thêm hàng khi đã đạt/sẽ vượt giới hạn số lượng trả CART_SKU_LIMIT_REACHED (409), hoặc khi đã đạt/sẽ vượt giới hạn giá trị giỏ hàng trả CART_VALUE_LIMIT_REACHED (409).
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2781,7 +2811,7 @@ paths:
     patch:
       tags: [Shopping]
       summary: Cập nhật số lượng dòng giỏ hàng
-      description: Khi đã đạt giới hạn SKU, khách hàng có thể giảm số lượng. Yêu cầu tăng số lượng trả CART_SKU_LIMIT_REACHED (409).
+      description: Khi đã đạt giới hạn số lượng hoặc giá trị giỏ hàng, khách hàng vẫn được giảm số lượng. Yêu cầu tăng số lượng vượt ngưỡng trả CART_SKU_LIMIT_REACHED hoặc CART_VALUE_LIMIT_REACHED (409).
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:

@@ -138,8 +138,9 @@ it.each([
 
 it('accounts for direct discount, voucher and freeship and keeps quota and inventory on rejection', async () => {
   const customer = await newCustomer();
-  await setPrice(30020000);
+  await setPrice(1000000);
   await addItem(customer);
+  await setPrice(30020000);
   const flash = await promotion('FLASH_SALE', 'FIXED_AMOUNT', 10000);
   const voucher = await promotion('VOUCHER', 'FIXED_AMOUNT', 10000);
   const code = `CAP-${uid().toUpperCase()}`;
@@ -190,7 +191,14 @@ it('keeps and replays a booked order after downgrade and blocks a new order at t
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
   expect(confirmed.body.total_amount).toBe('35000000.00');
 
+  // Downgraded customer is now Member (30M cap): adding 34.97M item is blocked immediately at cart layer,
+  // and an existing cart whose price rises to 34.97M is still blocked at checkout (35M COD > 30M cap).
+  const blockedAdd = await call(customer, 'post', '/cart/items', { variantId: variant, quantity: 1 });
+  expect(blockedAdd.status).toBe(409);
+  expect(blockedAdd.body.code).toBe('CART_VALUE_LIMIT_REACHED');
+  await setPrice(1000000);
   await addItem(customer);
+  await setPrice(34970000);
   expectExceeded(await call(customer, 'post', '/orders', { addressId: customer.addressId }), 35000000, 30000000);
 });
 

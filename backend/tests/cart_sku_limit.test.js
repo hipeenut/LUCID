@@ -11,6 +11,7 @@ const app = createApp();
 const uid = () => crypto.randomUUID();
 let db;
 let variants;
+let savedFixturePrices = [];
 let adminId;
 
 function call(customer, method, path, body) {
@@ -76,9 +77,26 @@ beforeAll(async () => {
   variants = rows.map((row) => row.variant_id);
   expect(variants).toHaveLength(62);
   await db.query('CALL sp_receive_stock($1, $2)', [receipt.receipt_id, roles.warehouse]);
+  const { rows: origPrices } = await db.query(
+    'SELECT variant_id, selling_price FROM product_variants WHERE variant_id = ANY($1::bigint[])',
+    [variants]
+  );
+  savedFixturePrices = origPrices;
+  // Isolate quantity/SKU limit tests below the 30M cart value limit (60 × 100,000 = 6M)
+  await db.query(
+    'UPDATE product_variants SET selling_price = 100000 WHERE variant_id = ANY($1::bigint[])',
+    [variants]
+  );
 });
 
 afterAll(async () => {
+  if (db && savedFixturePrices.length > 0) {
+    await db.query(
+      `UPDATE product_variants pv SET selling_price = saved.price
+       FROM unnest($1::bigint[], $2::numeric[]) AS saved(id, price) WHERE pv.variant_id = saved.id`,
+      [savedFixturePrices.map((r) => r.variant_id), savedFixturePrices.map((r) => r.selling_price)]
+    );
+  }
   if (db) await db.end();
   await closePool();
 });
@@ -262,4 +280,84 @@ it('checks historical carts when reactivated and allows restoration at the exact
   await db.query('DELETE FROM cart_items WHERE cart_id = $1 AND variant_id = $2', [cartId, variants[30]]);
   await db.query("UPDATE carts SET status = 'ACTIVE' WHERE cart_id = $1", [cartId]);
   expect((await call(customer, 'get', '/cart')).body).toMatchObject({ skuCount: 30, skuLimit: 30 });
+});
+
+it.each([
+  ['Member', 0, 30000000],
+  ['Silver', 10000000, 40000000],
+  ['Gold', 30000000, 50000000],
+  ['Diamond', 70000000, 70000000],
+])('%s blocks adding or increasing cart items immediately when cart value reaches %i VND', async (_tier, spend, valueLimit) => {
+  const customer = await register();
+  if (spend) await collectCod(customer.userId, spend);
+  const priceEach = Math.floor(valueLimit / 2); // 15M / 20M / 25M / 35M
+  const targetVariant = variants[0];
+  const smallVariant = variants[1];
+  await db.query('UPDATE product_variants SET selling_price = $1 WHERE variant_id = $2', [priceEach, targetVariant]);
+  await db.query('UPDATE product_variants SET selling_price = 100000 WHERE variant_id = $1', [smallVariant]);
+  try {
+    // Adding 3 units immediately exceeds valueLimit -> blocked with 409 CART_VALUE_LIMIT_REACHED
+    const bulkOverVal = await call(customer, 'post', '/cart/items', { variantId: targetVariant, quantity: 3 });
+    expect(bulkOverVal.status, JSON.stringify(bulkOverVal.body)).toBe(409);
+    expect(bulkOverVal.body.code).toBe('CART_VALUE_LIMIT_REACHED');
+
+    // Adding 2 units reaches exact valueLimit -> allowed
+    const atCap = await call(customer, 'post', '/cart/items', { variantId: targetVariant, quantity: 2 });
+    expect(atCap.status, JSON.stringify(atCap.body)).toBe(200);
+    expect(atCap.body).toMatchObject({
+      cartValue: `${priceEach * 2}.00`,
+      orderValueLimit: `${valueLimit}.00`,
+      atValueLimit: true,
+      overValueLimit: false,
+    });
+
+    // At value cap: adding even a small item or increasing quantity is blocked immediately
+    const lineId = atCap.body.items[0].cartItemId;
+    const addSmall = await call(customer, 'post', '/cart/items', { variantId: smallVariant, quantity: 1 });
+    expect(addSmall.status).toBe(409);
+    expect(addSmall.body.code).toBe('CART_VALUE_LIMIT_REACHED');
+
+    const incExisting = await call(customer, 'patch', `/cart/items/${lineId}`, { quantity: 3 });
+    expect(incExisting.status).toBe(409);
+    expect(incExisting.body.code).toBe('CART_VALUE_LIMIT_REACHED');
+
+    // Direct SQL write as lucid_app is also blocked by PostgreSQL trigger
+    const direct = testOwnerClient();
+    await direct.connect();
+    try {
+      const { rows: [cRow] } = await direct.query(
+        "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE'",
+        [customer.userId]
+      );
+      await direct.query('SET ROLE lucid_app');
+      await expect(
+        direct.query('INSERT INTO cart_items (cart_id, variant_id, quantity) VALUES ($1, $2, 1)', [cRow.cart_id, smallVariant])
+      ).rejects.toThrow('CART_VALUE_LIMIT_REACHED');
+    } finally {
+      await direct.end();
+    }
+
+    // Decreasing quantity frees value capacity -> adding small item succeeds again
+    const reduced = await call(customer, 'patch', `/cart/items/${lineId}`, { quantity: 1 });
+    expect(reduced.status).toBe(200);
+    expect(reduced.body.atValueLimit).toBe(false);
+
+    // Concurrent race for remaining half of value limit -> only 1 succeeds, other gets 409 CART_VALUE_LIMIT_REACHED
+    const vA = variants[2];
+    const vB = variants[3];
+    await db.query('UPDATE product_variants SET selling_price = $1 WHERE variant_id = ANY($2::bigint[])', [
+      priceEach,
+      [vA, vB],
+    ]);
+    const race = await Promise.all([
+      call(customer, 'post', '/cart/items', { variantId: vA, quantity: 1 }),
+      call(customer, 'post', '/cart/items', { variantId: vB, quantity: 1 }),
+    ]);
+    expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(race.find((r) => r.status === 409).body.code).toBe('CART_VALUE_LIMIT_REACHED');
+  } finally {
+    await db.query('UPDATE product_variants SET selling_price = 100000 WHERE variant_id = ANY($1::bigint[])', [
+      variants.slice(0, 4),
+    ]);
+  }
 });
