@@ -97,7 +97,7 @@ export function createCatalogRouter() {
   });
 
   router.get('/banners', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    res.set('Cache-Control', 'no-store');
     res.status(200).json(await catalogService.listPublicHeroBanners());
   });
 

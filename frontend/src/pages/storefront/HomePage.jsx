@@ -44,7 +44,7 @@ function useResponsiveVisibleCount() {
   return visible;
 }
 
-function HeroBannerSlider({ banners, fallbackImage }) {
+function HeroBannerSlider({ banners }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -75,39 +75,67 @@ function HeroBannerSlider({ banners, fallbackImage }) {
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative h-[76vh] min-h-[540px] max-h-[760px] w-full overflow-hidden bg-ink text-canvas sm:h-[82vh] sm:min-h-[620px] sm:max-h-[820px]"
+      className="relative h-[76vh] min-h-[540px] max-h-[760px] w-full overflow-hidden bg-[#070708] text-canvas sm:h-[82vh] sm:min-h-[620px] sm:max-h-[820px]"
     >
       {hasCustomBanners ? (
-        banners.map((banner, idx) => (
-          <img
-            key={banner.bannerId}
-            src={optimizeImageUrl(banner.imageUrl, { width: 1600, quality: 82 })}
-            onError={handleOptimizedImageError(banner.imageUrl)}
-            alt={banner.title || `Ảnh bìa LUCID #${idx + 1}`}
-            fetchPriority={idx === 0 ? 'high' : 'auto'}
-            loading={idx === 0 ? 'eager' : 'lazy'}
-            decoding="async"
-            aria-hidden={idx !== safeIndex}
-            className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
-              idx === safeIndex ? 'opacity-65' : 'opacity-0'
-            }`}
+        <>
+          {banners.map((banner, idx) => (
+            <img
+              key={banner.bannerId}
+              src={optimizeImageUrl(banner.imageUrl, { width: 1600, quality: 82 })}
+              onError={handleOptimizedImageError(banner.imageUrl)}
+              alt={banner.title || `Ảnh bìa LUCID #${idx + 1}`}
+              fetchPriority={idx === 0 ? 'high' : 'auto'}
+              loading={idx === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+              aria-hidden={idx !== safeIndex}
+              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ${
+                idx === safeIndex ? 'opacity-65' : 'opacity-0'
+              }`}
+            />
+          ))}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/25"
           />
-        ))
-      ) : fallbackImage ? (
-        <img
-          src={optimizeImageUrl(fallbackImage, { width: 1440, quality: 78 })}
-          onError={handleOptimizedImageError(fallbackImage)}
-          alt="Bộ sưu tập thời trang tối giản LUCID"
-          fetchPriority="high"
-          decoding="async"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
-        />
-      ) : null}
-
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/25"
-      />
+        </>
+      ) : (
+        /* Obsidian & Champagne Gold Luxury Backdrop when no custom hero banners exist */
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#070708]">
+          {/* Primary warm champagne-gold radial illumination */}
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(196, 169, 121, 0.24) 0%, rgba(180, 155, 114, 0.08) 42%, rgba(7, 7, 8, 0) 74%), radial-gradient(ellipse 55% 40% at 50% 100%, rgba(180, 155, 114, 0.14) 0%, rgba(7, 7, 8, 0) 70%)',
+            }}
+          />
+          {/* Subtle architectural diagonal gold sheen */}
+          <div
+            className="absolute inset-0 opacity-30"
+            style={{
+              background:
+                'linear-gradient(125deg, rgba(7,7,8,0) 32%, rgba(212,184,134,0.12) 49%, rgba(212,184,134,0.03) 53%, rgba(7,7,8,0) 68%)',
+            }}
+          />
+          {/* Faint monumental LUCID watermark */}
+          <div className="absolute inset-0 flex items-center justify-center">
+            <span className="select-none font-serif text-[clamp(6rem,20vw,16rem)] leading-none font-semibold tracking-[0.38em] text-[#D4B886]/[0.045] uppercase">
+              LUCID
+            </span>
+          </div>
+          {/* Double hairline champagne-gold editorial border + corner accents */}
+          <div className="absolute inset-4 border border-[#C4A979]/25 sm:inset-7 lg:inset-9">
+            <span className="absolute -top-px -left-px h-5 w-5 border-t-2 border-l-2 border-[#D4B886]/75" />
+            <span className="absolute -top-px -right-px h-5 w-5 border-t-2 border-r-2 border-[#D4B886]/75" />
+            <span className="absolute -bottom-px -left-px h-5 w-5 border-b-2 border-l-2 border-[#D4B886]/75" />
+            <span className="absolute -right-px -bottom-px h-5 w-5 border-r-2 border-b-2 border-[#D4B886]/75" />
+          </div>
+          {/* Top & bottom delicate gold horizon gleam */}
+          <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-[#D4B886]/55 to-transparent" />
+          <div className="absolute right-0 bottom-0 left-0 h-px bg-gradient-to-r from-transparent via-[#D4B886]/55 to-transparent" />
+        </div>
+      )}
 
       {total > 1 && (
         <>
@@ -130,11 +158,21 @@ function HeroBannerSlider({ banners, fallbackImage }) {
         </>
       )}
 
-      <div className="relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center justify-end px-4 pb-16 text-center sm:px-6 lg:px-8 lg:pb-20">
-        <p className="text-[11px] font-medium tracking-[0.3em] text-bronze uppercase">
+      <div
+        className={`relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center px-6 text-center sm:px-8 ${
+          hasCustomBanners ? 'justify-end pb-16 lg:pb-20' : 'justify-center py-14'
+        }`}
+      >
+        {!hasCustomBanners && (
+          <div
+            aria-hidden="true"
+            className="mb-5 h-px w-16 bg-gradient-to-r from-transparent via-[#D4B886] to-transparent"
+          />
+        )}
+        <p className="text-[11px] font-medium tracking-[0.34em] text-[#D4B886] uppercase">
           LUCID Fashion Boutique • Đa thương hiệu
         </p>
-        <h1 className="mt-3 max-w-3xl font-serif text-4xl leading-[1.06] font-semibold tracking-tight text-canvas sm:text-6xl lg:text-7xl">
+        <h1 className="mt-4 max-w-3xl font-serif text-4xl leading-[1.08] font-semibold tracking-tight text-canvas sm:text-6xl lg:text-7xl">
           {current?.title ? (
             current.title
           ) : (
@@ -145,12 +183,13 @@ function HeroBannerSlider({ banners, fallbackImage }) {
             </>
           )}
         </h1>
-        <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-200 sm:text-base">
-          {current?.subtitle ||
-            'Hệ thống thương mại điện tử thời trang đa danh mục, quản lý tồn kho, Flash Sale, khuyến mãi, hạng thành viên và đơn hàng COD minh bạch.'}
-        </p>
+        {current?.subtitle && (
+          <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-200 sm:text-base">
+            {current.subtitle}
+          </p>
+        )}
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
           {current?.linkUrl ? (
             <Link
               to={current.linkUrl}
@@ -162,13 +201,21 @@ function HeroBannerSlider({ banners, fallbackImage }) {
             <>
               <Link
                 to="/products?gender=WOMEN"
-                className="inline-flex min-h-[46px] min-w-[168px] items-center justify-center bg-canvas px-7 text-xs font-semibold tracking-[0.16em] text-ink uppercase transition-colors hover:bg-cream"
+                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center px-7 text-xs font-semibold tracking-[0.16em] uppercase transition-colors ${
+                  hasCustomBanners
+                    ? 'bg-canvas text-ink hover:bg-cream'
+                    : 'bg-[#C4A979] text-[#070708] hover:bg-[#D4B886]'
+                }`}
               >
                 Mua sắm Nữ
               </Link>
               <Link
                 to="/products?gender=MEN"
-                className="inline-flex min-h-[46px] min-w-[168px] items-center justify-center border border-canvas/85 bg-black/35 px-7 text-xs font-semibold tracking-[0.16em] text-canvas uppercase backdrop-blur-sm transition-colors hover:bg-canvas hover:text-ink"
+                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center border px-7 text-xs font-semibold tracking-[0.16em] uppercase backdrop-blur-sm transition-colors ${
+                  hasCustomBanners
+                    ? 'border-canvas/85 bg-black/35 text-canvas hover:bg-canvas hover:text-ink'
+                    : 'border-[#C4A979]/75 bg-transparent text-[#F3E7D0] hover:border-[#D4B886] hover:bg-[#C4A979]/15'
+                }`}
               >
                 Mua sắm Nam
               </Link>
@@ -178,7 +225,11 @@ function HeroBannerSlider({ banners, fallbackImage }) {
 
         <Link
           to="/products"
-          className="mt-5 inline-flex items-center gap-1.5 border-b border-canvas/60 pb-0.5 text-[11px] font-medium tracking-[0.2em] text-cream uppercase transition-colors hover:border-bronze hover:text-bronze"
+          className={`mt-6 inline-flex items-center gap-1.5 border-b pb-0.5 text-[11px] font-medium tracking-[0.22em] uppercase transition-colors ${
+            hasCustomBanners
+              ? 'border-canvas/60 text-cream hover:border-bronze hover:text-bronze'
+              : 'border-[#C4A979]/55 text-[#E5D3B3] hover:border-[#D4B886] hover:text-[#D4B886]'
+          }`}
         >
           Khám phá toàn bộ bộ sưu tập
           <ArrowRight className="h-3.5 w-3.5" />
@@ -489,13 +540,6 @@ export function HomePage() {
     }
   };
 
-  const fallbackHeroImage = useMemo(() => {
-    const preferred =
-      suggestedProducts.find((p) => p.primaryImageUrl) ||
-      catalogSample.find((p) => p.primaryImageUrl);
-    return preferred?.primaryImageUrl || null;
-  }, [suggestedProducts, catalogSample]);
-
   const suggestionItems = useMemo(() => {
     if (suggestedProducts.length > 0) return suggestedProducts.slice(0, 15);
     const withImages = catalogSample.filter((p) => p.primaryImageUrl);
@@ -530,8 +574,8 @@ export function HomePage() {
 
   return (
     <div>
-      {/* 1. Admin-Managed Landscape Hero Cover Banner Carousel */}
-      <HeroBannerSlider banners={heroBanners} fallbackImage={fallbackHeroImage} />
+      {/* 1. Admin-Managed Landscape Hero Cover Banner Carousel (or Black & Gold Luxury Backdrop) */}
+      <HeroBannerSlider banners={heroBanners} />
 
       {/* 2. "Gợi ý cho bạn" — 15-Product Carousel (Admin / Promotion Staff Curated) */}
       <section aria-labelledby="suggestions-heading" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
