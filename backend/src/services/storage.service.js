@@ -270,6 +270,7 @@ export async function prepareHeroBannerImage(file) {
       .rotate()
       .resize({ width: 2400, height: 1600, fit: 'inside', withoutEnlargement: true })
       .withIccProfile('srgb')
+      .webp({ quality: 90 })
       .toBuffer({ resolveWithObject: true });
     decodedBuffer = data;
     finalWidth = info.width;
@@ -288,7 +289,12 @@ export async function prepareHeroBannerImage(file) {
   if (decodedBuffer.length > env.storage.maxSizeBytes) {
     throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh bìa sau xử lý vượt giới hạn dung lượng.');
   }
-  return { buffer: decodedBuffer, detected, width: finalWidth, height: finalHeight };
+  return {
+    buffer: decodedBuffer,
+    detected: { mime: 'image/webp', ext: '.webp' },
+    width: finalWidth,
+    height: finalHeight,
+  };
 }
 
 export async function saveHeroBannerImage(file) {

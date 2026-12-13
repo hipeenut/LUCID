@@ -21,6 +21,7 @@ import {
   Textarea,
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd, GENDER_LABELS } from '../../utils/format.js';
+import { prepareImageFileForUpload } from '../../utils/imageUpload.js';
 
 function slugify(str) {
   return str
@@ -753,7 +754,8 @@ export function AdminVariantsPage() {
     setUploading(true);
     try {
       for(let index=0;index<files.length;index++){
-        const formData=new FormData();formData.append('file',files[index]);
+        const optimizedFile = await prepareImageFileForUpload(files[index]);
+        const formData=new FormData();formData.append('file',optimizedFile);
         formData.append('isPrimary',String((detail?.images?.length || 0)===0 && index===0));
         formData.append('sortOrder',String((detail?.images?.length || 0)+index));
         await api.post(`/admin/products/${selectedProductId}/images`,formData);
@@ -768,8 +770,9 @@ export function AdminVariantsPage() {
     if (!file || uploading || gallerySaving) return;
     setUploading(true);
     try {
+      const optimizedFile = await prepareImageFileForUpload(file);
       const body = new FormData();
-      body.append('file', file);
+      body.append('file', optimizedFile);
       await api.patch(`/admin/images/${imageId}`, body);
       await loadDetail();
       toast.success('Đã thay ảnh sản phẩm.');
@@ -1234,8 +1237,9 @@ export function AdminBrandsPage() {
       if (removeBannerFlag && editing?.bannerImageUrl) {
         await api.delete(`/admin/brands/${brandId}/banner`);
       } else if (bannerFile) {
+        const optimizedBanner = await prepareImageFileForUpload(bannerFile);
         const fd = new FormData();
-        fd.append('image', bannerFile);
+        fd.append('image', optimizedBanner);
         if (bannerCrop) fd.append('crop', JSON.stringify(bannerCrop));
         await api.post(`/admin/brands/${brandId}/banner`, fd);
       } else if (editing?.bannerOriginalImageUrl && cropDirty && bannerCrop) {

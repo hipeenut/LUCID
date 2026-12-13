@@ -140,10 +140,16 @@ export async function apiRequest(
       setCsrfToken(null);
       sessionExpiredHandler?.(payload?.code || 'SESSION_EXPIRED');
     }
+    const fallbackMessage =
+      response.status === 413
+        ? 'Dung lượng tệp tải lên vượt quá giới hạn máy chủ (4.5 MB). Vui lòng chọn ảnh nhẹ hơn hoặc định dạng WebP/JPEG.'
+        : response.status >= 502 && response.status <= 504
+          ? 'Máy chủ tạm thời quá tải hoặc không phản hồi. Vui lòng thử lại sau giây lát.'
+          : 'Thao tác không thành công.';
     throw new ApiError(
       response.status,
       payload?.code || `HTTP_${response.status}`,
-      payload?.message || 'Thao tác không thành công.',
+      payload?.message || fallbackMessage,
       payload?.details || null
     );
   }

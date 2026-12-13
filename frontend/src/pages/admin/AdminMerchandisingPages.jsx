@@ -28,6 +28,7 @@ import {
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
+import { formatFileSize, prepareImageFileForUpload } from '../../utils/imageUpload.js';
 
 const MAX_BANNERS = 10;
 const MAX_SUGGESTIONS = 15;
@@ -93,7 +94,7 @@ export function AdminBannersPage() {
         return;
       }
       setFile(picked);
-      setPreviewMeta({ width, height, name: picked.name });
+      setPreviewMeta({ width, height, name: picked.name, size: picked.size });
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
@@ -114,8 +115,9 @@ export function AdminBannersPage() {
     }
     setUploading(true);
     try {
+      const optimizedFile = await prepareImageFileForUpload(file);
       const body = new FormData();
-      body.append('file', file);
+      body.append('file', optimizedFile);
       if (form.title.trim()) body.append('title', form.title.trim());
       if (form.subtitle.trim()) body.append('subtitle', form.subtitle.trim());
       if (form.linkUrl.trim()) body.append('linkUrl', form.linkUrl.trim());
@@ -226,7 +228,9 @@ export function AdminBannersPage() {
             />
             {previewMeta && (
               <p className="mt-1 text-[11px] font-medium text-emerald-800">
-                Hợp lệ (ảnh ngang): {previewMeta.name} — {previewMeta.width} × {previewMeta.height} px
+                Hợp lệ (ảnh ngang): {previewMeta.name} — {previewMeta.width} × {previewMeta.height} px (
+                {formatFileSize(previewMeta.size)}
+                {previewMeta.size > 3.5 * 1024 * 1024 ? ' → tự động tối ưu WebP khi tải lên' : ''})
               </p>
             )}
           </div>
