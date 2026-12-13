@@ -377,7 +377,7 @@ export async function readOwnedImageBuffer(imageUrl) {
   throw AppError.badRequest('ORIGINAL_BANNER_UNREADABLE', 'Không hỗ trợ đọc lại ảnh gốc với cấu hình lưu trữ hiện tại.');
 }
 
-export function normalizeBannerCrop(rawCrop, origWidth, origHeight, targetAspect = 3) {
+export function normalizeBannerCrop(rawCrop, origWidth, origHeight, targetAspect = 16 / 9) {
   if (!origWidth || !origHeight) {
     throw AppError.badRequest('INVALID_IMAGE_DATA', 'Kích thước ảnh gốc không hợp lệ.');
   }
@@ -408,7 +408,7 @@ export function normalizeBannerCrop(rawCrop, origWidth, origHeight, targetAspect
       );
     }
   } else {
-    // Default centered horizontal banner window (aspect ~3:1) inside original image
+    // Default centered horizontal 16:9 banner window inside original image
     const imgAspect = origWidth / origHeight;
     if (imgAspect >= targetAspect) {
       height = 1;
@@ -500,7 +500,7 @@ export async function renderCroppedBrandBanner(originalBuffer, rawCrop = null) {
     const { normalizedCrop, extract } = normalizeBannerCrop(rawCrop, meta.width, meta.height);
     const { data, info } = await sharp(originalBuffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false })
       .extract(extract)
-      .resize({ width: 1920, height: 960, fit: 'inside', withoutEnlargement: true })
+      .resize({ width: 1920, height: 1080, fit: 'inside', withoutEnlargement: true })
       .withIccProfile('srgb')
       .webp({ quality: 86 })
       .toBuffer({ resolveWithObject: true });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Zap, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -296,35 +296,11 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
 
 function BrandBannerSlider({ slides }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [showAllBrandTabs, setShowAllBrandTabs] = useState(false);
-  const railRef = useRef(null);
 
   const total = slides.length;
   const safeIndex = total > 0 ? activeIndex % total : 0;
   const goPrev = () => setActiveIndex((idx) => (idx - 1 + total) % total);
   const goNext = () => setActiveIndex((idx) => (idx + 1) % total);
-
-  useEffect(() => {
-    if (paused || total <= 1) return undefined;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      setActiveIndex((idx) => (idx + 1) % total);
-    }, 5500);
-    return () => window.clearInterval(timer);
-  }, [paused, total]);
-
-  // Smoothly center active brand tab inside the horizontal rail (without scrolling the page)
-  useEffect(() => {
-    if (showAllBrandTabs || !railRef.current) return;
-    const activeBtn = railRef.current.querySelector('[aria-current="true"]');
-    if (!activeBtn) return;
-    const rail = railRef.current;
-    const targetLeft = activeBtn.offsetLeft - rail.clientWidth / 2 + activeBtn.clientWidth / 2;
-    rail.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-  }, [safeIndex, showAllBrandTabs]);
 
   if (total === 0) return null;
   const current = slides[safeIndex];
@@ -333,18 +309,14 @@ function BrandBannerSlider({ slides }) {
     <section
       aria-roledescription="carousel"
       aria-label="Banner thương hiệu thời trang tại LUCID"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-      className="relative mt-16 overflow-hidden bg-[#0A0A0A] text-canvas"
+      className="relative mt-16 flex w-full items-center justify-center overflow-hidden bg-[#0A0A0A] text-canvas md:aspect-video"
     >
-      {/* Pure solid black backdrop when brand has no banner image; cropped banner image when provided */}
+      {/* Pure solid black 16:9 backdrop when brand has no banner image; 16:9 cropped banner image when provided */}
       {current.img ? (
         <div className="absolute inset-0">
           <img
             key={current.id}
-            src={optimizeImageUrl(current.img, { width: 1600, quality: 82 })}
+            src={optimizeImageUrl(current.img, { width: 1920, quality: 84 })}
             onError={handleOptimizedImageError(current.img)}
             alt={`Banner thương hiệu ${current.title} tại LUCID`}
             decoding="async"
@@ -378,18 +350,18 @@ function BrandBannerSlider({ slides }) {
         </>
       )}
 
-      <div className="relative z-10 mx-auto flex min-h-[380px] max-w-7xl flex-col items-center justify-center px-14 py-16 text-center sm:min-h-[430px] sm:px-20 lg:py-20">
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col items-center justify-center px-14 py-12 text-center sm:px-20 lg:py-14">
         <p className="text-[11px] font-medium tracking-[0.28em] text-bronze uppercase">
           {current.eyebrow}
         </p>
-        <h2 className="mt-3 max-w-2xl font-serif text-4xl font-semibold text-canvas sm:text-5xl lg:text-6xl">
+        <h2 className="mt-2.5 flex min-h-[3.25rem] max-w-2xl items-center justify-center font-serif text-4xl font-semibold text-canvas sm:min-h-[3.75rem] sm:text-5xl lg:min-h-[4.25rem] lg:text-6xl">
           {current.title}
         </h2>
-        <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-200 sm:text-base">
-          {current.description}
+        <p className="mt-3 flex min-h-[3.25rem] max-w-xl items-center justify-center text-sm leading-relaxed text-neutral-200 sm:min-h-[3.5rem] sm:text-base">
+          <span className="line-clamp-2">{current.description}</span>
         </p>
 
-        <div className="mt-7 flex flex-wrap justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <ButtonLink to={current.primaryCta.to} variant="bronze" size="lg">
             {current.primaryCta.label}
           </ButtonLink>
@@ -403,15 +375,7 @@ function BrandBannerSlider({ slides }) {
           </ButtonLink>
         </div>
 
-        {/* All Brands Navigation Rail (Scrollable by default, expandable to view all brands at once) */}
-        <div
-          ref={railRef}
-          className={`mt-10 w-full max-w-4xl ${
-            showAllBrandTabs
-              ? 'flex flex-wrap items-center justify-center gap-2'
-              : 'flex flex-nowrap items-center gap-2 overflow-x-auto pb-1.5 [scrollbar-width:thin]'
-          }`}
-        >
+        <div className="mt-8 flex w-full max-w-4xl flex-wrap items-center justify-center gap-2">
           {slides.map((slide, idx) => {
             const active = idx === safeIndex;
             return (
@@ -421,7 +385,7 @@ function BrandBannerSlider({ slides }) {
                 aria-label={`Xem banner ${slide.label}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
-                className={`shrink-0 border px-3 py-1.5 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors ${
+                className={`shrink-0 border px-2.5 py-1 text-[10px] font-medium tracking-[0.12em] uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-[11px] ${
                   active
                     ? 'border-bronze bg-bronze text-ink'
                     : 'border-canvas/30 bg-black/30 text-neutral-200 hover:border-canvas/70 hover:text-canvas'
@@ -431,21 +395,6 @@ function BrandBannerSlider({ slides }) {
               </button>
             );
           })}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-[11px] tracking-[0.2em] text-neutral-300 tabular-nums">
-          <span>
-            {String(safeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-          </span>
-          {total > 8 && (
-            <button
-              type="button"
-              onClick={() => setShowAllBrandTabs((v) => !v)}
-              className="border-b border-canvas/40 pb-0.5 text-[11px] font-medium tracking-[0.14em] text-bronze uppercase transition-colors hover:border-bronze hover:text-canvas"
-            >
-              {showAllBrandTabs ? 'Thu gọn thanh thương hiệu' : `Hiện toàn bộ ${total} thương hiệu`}
-            </button>
-          )}
         </div>
       </div>
     </section>

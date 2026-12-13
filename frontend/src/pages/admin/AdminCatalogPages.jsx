@@ -1268,8 +1268,8 @@ export function AdminBrandsPage() {
         <div>
           <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Thương hiệu</h1>
           <p className="mt-1 text-xs text-muted-strong">
-            Hỗ trợ thêm ảnh banner thương hiệu (không bắt buộc), cắt xén theo tỉ lệ 3:1 và giữ nguyên ảnh gốc để căn
-            chỉnh lại. Thương hiệu không có ảnh banner hiển thị nền đen tối giản.
+            Hỗ trợ thêm ảnh banner thương hiệu (không bắt buộc), cắt xén theo tỉ lệ ngang 16:9 và giữ nguyên ảnh gốc để
+            căn chỉnh lại. Thương hiệu không có ảnh banner hiển thị nền đen tối giản 16:9.
           </p>
         </div>
         <Button onClick={() => openModal()}>
@@ -1308,7 +1308,7 @@ export function AdminBrandsPage() {
                   <tr key={item.brandId}>
                     <td className="px-4 py-2.5">
                       {item.bannerImageUrl ? (
-                        <div className="h-9 w-24 overflow-hidden border border-border bg-ink">
+                        <div className="aspect-video w-20 overflow-hidden border border-border bg-[#0A0A0A]">
                           <img
                             src={item.bannerImageUrl}
                             alt={`Banner ${item.name}`}
@@ -1317,7 +1317,7 @@ export function AdminBrandsPage() {
                           />
                         </div>
                       ) : (
-                        <div className="flex h-9 w-24 items-center justify-center border border-border bg-[#0A0A0A] text-[10px] tracking-wider text-neutral-300 uppercase">
+                        <div className="flex aspect-video w-20 items-center justify-center border border-border bg-[#0A0A0A] text-[10px] tracking-wider text-neutral-300 uppercase">
                           Nền đen
                         </div>
                       )}

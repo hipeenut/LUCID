@@ -54,7 +54,7 @@ export function BrandsPage() {
                 className="group flex flex-col justify-between overflow-hidden border border-border bg-canvas transition-colors hover:border-ink hover:bg-cream/40"
               >
                 <div>
-                  <div className="relative aspect-[3/1] w-full overflow-hidden bg-[#0A0A0A]">
+                  <div className="relative aspect-video w-full overflow-hidden bg-[#0A0A0A]">
                     {brand.bannerImageUrl && (
                       <>
                         <img

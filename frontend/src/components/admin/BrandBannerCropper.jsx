@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Crop, Move, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { Button } from '../ui/UIKit.jsx';
 
-const BANNER_TARGET_ASPECT = 3; // 3:1 horizontal spotlight banner ratio
+const BANNER_TARGET_ASPECT = 16 / 9; // 16:9 horizontal spotlight banner ratio
 
 function computeDefaultCrop(imgWidth, imgHeight, targetAspect = BANNER_TARGET_ASPECT) {
   if (!imgWidth || !imgHeight) return { x: 0, y: 0, width: 1, height: 1 };
@@ -144,8 +144,8 @@ export function BrandBannerCropper({
             Thêm banner ảnh thương hiệu (không bắt buộc)
           </p>
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-strong">
-            Nếu không thêm ảnh banner, thương hiệu sẽ hiển thị nền đen tối giản. Khi tải ảnh, bạn có thể kéo và cắt xén
-            phần ảnh thừa theo khung ngang 3:1 — ảnh gốc luôn được giữ lại để căn chỉnh lại sau.
+            Nếu không thêm ảnh banner, thương hiệu sẽ hiển thị nền đen tối giản (tỉ lệ ngang 16:9). Khi tải ảnh, bạn có
+            thể kéo và cắt xén phần ảnh thừa theo khung ngang 16:9 — ảnh gốc luôn được giữ lại để căn chỉnh lại sau.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -313,12 +313,12 @@ export function BrandBannerCropper({
             </label>
           </div>
 
-          {/* Exact 3:1 Live Storefront Preview */}
+          {/* Exact 16:9 Live Storefront Preview */}
           <div>
             <p className="mb-1 text-[11px] font-medium text-muted-strong">
-              Xem trước hiển thị thực tế trên trang chủ (tỉ lệ banner 3:1):
+              Xem trước hiển thị thực tế trên trang chủ (tỉ lệ banner ngang 16:9):
             </p>
-            <div className="relative aspect-[3/1] w-full overflow-hidden border border-border bg-ink text-canvas">
+            <div className="relative aspect-video w-full overflow-hidden border border-border bg-[#0A0A0A] text-canvas">
               <img
                 src={imageUrl}
                 alt="Xem trước banner sau cắt xén"
@@ -339,10 +339,10 @@ export function BrandBannerCropper({
           </div>
         </div>
       ) : (
-        <div className="relative flex aspect-[3/1] w-full flex-col items-center justify-center border border-border bg-[#0A0A0A] px-4 text-center text-canvas">
+        <div className="relative flex aspect-video w-full flex-col items-center justify-center border border-border bg-[#0A0A0A] px-4 text-center text-canvas">
           <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">Chưa chọn ảnh banner</p>
           <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">{brandName || 'Tên thương hiệu'}</p>
-          <p className="mt-1 text-[11px] text-neutral-400">Hiển thị nền đen tối giản (không dùng ảnh)</p>
+          <p className="mt-1 text-[11px] text-neutral-400">Hiển thị nền đen tối giản 16:9 (không dùng ảnh)</p>
         </div>
       )}
     </div>
