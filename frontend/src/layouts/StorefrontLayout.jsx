@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
   Heart,
@@ -15,13 +15,36 @@ import { useCart } from '../contexts/CartContext.jsx';
 import { Drawer } from '../components/ui/UIKit.jsx';
 
 const NAV_LINKS = [
-  { to: '/', label: 'Trang chủ' },
-  { to: '/products', label: 'Bộ sưu tập' },
-  { to: '/products?gender=WOMEN', label: 'Nữ' },
-  { to: '/products?gender=MEN', label: 'Nam' },
-  { to: '/brands', label: 'Thương hiệu' },
-  { to: '/flash-sale', label: 'Flash Sale', accent: true },
+  { key: 'home', to: '/', label: 'Trang chủ' },
+  { key: 'collection', to: '/products', label: 'Bộ sưu tập' },
+  { key: 'women', to: '/products?gender=WOMEN', label: 'Nữ' },
+  { key: 'men', to: '/products?gender=MEN', label: 'Nam' },
+  { key: 'brands', to: '/brands', label: 'Thương hiệu' },
+  { key: 'flash-sale', to: '/flash-sale', label: 'Flash Sale', accent: true },
 ];
+
+function isNavItemActive(item, location) {
+  const { pathname, search } = location;
+  const params = new URLSearchParams(search);
+  const gender = (params.get('gender') || '').toUpperCase();
+
+  switch (item.key) {
+    case 'home':
+      return pathname === '/';
+    case 'women':
+      return pathname === '/products' && gender === 'WOMEN';
+    case 'men':
+      return pathname === '/products' && gender === 'MEN';
+    case 'collection':
+      return (pathname === '/products' && gender !== 'WOMEN' && gender !== 'MEN') || pathname.startsWith('/products/');
+    case 'brands':
+      return pathname === '/brands' || pathname.startsWith('/brands/');
+    case 'flash-sale':
+      return pathname === '/flash-sale';
+    default:
+      return false;
+  }
+}
 
 export function StorefrontLayout() {
   const { user, isAuthenticated, isStaff, isCustomer, logout } = useAuth();
@@ -29,6 +52,7 @@ export function StorefrontLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const location = useLocation();
   const navigate = useNavigate();
 
   const handleSearch = (e) => {
@@ -60,19 +84,35 @@ export function StorefrontLayout() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <nav aria-label="Điều hướng chính" className="hidden items-center gap-6 lg:flex">
-              {NAV_LINKS.map((item) => (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  className={`inline-flex items-center gap-1 text-xs font-medium tracking-[0.12em] uppercase transition-colors hover:text-bronze-text ${
-                    item.accent ? 'text-bronze-text' : 'text-ink'
-                  }`}
-                >
-                  {item.accent && <Zap className="h-3.5 w-3.5" />}
-                  {item.label}
-                </Link>
-              ))}
+            <nav aria-label="Điều hướng chính" className="hidden h-full items-center gap-6 lg:flex">
+              {NAV_LINKS.map((item) => {
+                const active = isNavItemActive(item, location);
+                return (
+                  <Link
+                    key={item.key}
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    className={`group relative inline-flex items-center gap-1 py-2 text-xs tracking-[0.12em] uppercase transition-colors duration-200 ${
+                      active
+                        ? item.accent
+                          ? 'font-semibold text-bronze-text'
+                          : 'font-semibold text-ink'
+                        : item.accent
+                          ? 'font-medium text-bronze-text/85 hover:text-bronze-text'
+                          : 'font-medium text-ink/80 hover:text-ink'
+                    }`}
+                  >
+                    {item.accent && <Zap className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{item.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute right-0 bottom-0 left-0 h-[1.5px] origin-center transition-transform duration-200 ease-out ${
+                        item.accent ? 'bg-bronze-text' : 'bg-ink'
+                      } ${active ? 'scale-x-100 opacity-100' : 'scale-x-0 opacity-60 group-hover:scale-x-100'}`}
+                    />
+                  </Link>
+                );
+              })}
             </nav>
           </div>
 
@@ -205,16 +245,29 @@ export function StorefrontLayout() {
         className="lg:hidden"
       >
         <nav aria-label="Menu di động" className="flex flex-col gap-1 p-6">
-          {NAV_LINKS.map((item) => (
-            <NavLink
-              key={item.label}
-              to={item.to}
-              onClick={() => setMobileMenuOpen(false)}
-              className="py-3 text-sm font-medium tracking-[0.12em] text-ink uppercase hover:text-bronze-text"
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const active = isNavItemActive(item, location);
+            return (
+              <Link
+                key={item.key}
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between border-l-2 py-3 pl-3 text-sm tracking-[0.12em] uppercase transition-colors ${
+                  active
+                    ? item.accent
+                      ? 'border-bronze-text font-semibold text-bronze-text'
+                      : 'border-ink font-semibold text-ink'
+                    : 'border-transparent font-medium text-ink/80 hover:border-border hover:text-bronze-text'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {item.accent && <Zap className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
           <div className="my-3 border-t border-border" />
           {isStaff && (
             <Link
