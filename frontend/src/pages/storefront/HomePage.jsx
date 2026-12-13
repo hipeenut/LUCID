@@ -208,7 +208,6 @@ function HeroBannerSlider({ banners, fallbackImage }) {
 function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
   const visibleCount = useResponsiveVisibleCount();
   const [startIndex, setStartIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
 
   const total = items.length;
   const canSlide = total > visibleCount;
@@ -223,18 +222,6 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
     if (!canSlide) return;
     setStartIndex((idx) => (idx + 1) % total);
   };
-
-  // Auto-advance by 1 product every 5 seconds
-  useEffect(() => {
-    if (paused || !canSlide) return undefined;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
-      return undefined;
-    }
-    const timer = window.setInterval(() => {
-      setStartIndex((idx) => (idx + 1) % total);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [paused, canSlide, total]);
 
   const visibleItems = useMemo(() => {
     if (total === 0) return [];
@@ -253,10 +240,6 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
       role="region"
       aria-roledescription="carousel"
       aria-label="Băng chuyền sản phẩm gợi ý cho bạn"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
       className="relative"
     >
       {canSlide && (
@@ -292,24 +275,19 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
       </div>
 
       {canSlide && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {items.map((item, idx) => (
-              <button
-                key={item.productId}
-                type="button"
-                aria-label={`Xem sản phẩm gợi ý số ${idx + 1}`}
-                aria-current={idx === safeStart ? 'true' : undefined}
-                onClick={() => setStartIndex(idx)}
-                className={`h-1.5 transition-all ${
-                  idx === safeStart ? 'w-6 bg-ink' : 'w-2 bg-border hover:bg-muted'
-                }`}
-              />
-            ))}
-          </div>
-          <p className="text-[11px] tracking-[0.18em] text-muted-strong tabular-nums uppercase">
-            {String(safeStart + 1).padStart(2, '0')} / {String(total).padStart(2, '0')} • Tự động trượt mỗi 5s
-          </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
+          {items.map((item, idx) => (
+            <button
+              key={item.productId}
+              type="button"
+              aria-label={`Xem sản phẩm gợi ý số ${idx + 1}`}
+              aria-current={idx === safeStart ? 'true' : undefined}
+              onClick={() => setStartIndex(idx)}
+              className={`h-1.5 transition-all ${
+                idx === safeStart ? 'w-6 bg-ink' : 'w-2 bg-border hover:bg-muted'
+              }`}
+            />
+          ))}
         </div>
       )}
     </div>

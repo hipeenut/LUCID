@@ -895,7 +895,7 @@ export function AdminSuggestionsPage() {
             Gợi ý cho bạn ({draft.length}/{MAX_SUGGESTIONS})
           </h1>
           <p className="mt-1 text-xs text-muted-strong">
-            Quản trị viên hoặc Nhân viên khuyến mãi có thể chọn tối đa {MAX_SUGGESTIONS} sản phẩm đang bán để hiển thị trên băng chuyền tự động trượt (mỗi 5s) và điều hướng &lt; &gt; ở trang chủ.
+            Quản trị viên hoặc Nhân viên khuyến mãi có thể chọn tối đa {MAX_SUGGESTIONS} sản phẩm đang bán để hiển thị trên băng chuyền điều hướng &lt; &gt; ở trang chủ.
           </p>
         </div>
         <Button onClick={handleSave} loading={saving}>
