@@ -179,7 +179,7 @@ export function StorefrontLayout() {
                           ? 'font-semibold text-bronze-text'
                           : 'font-semibold text-ink'
                         : item.accent
-                          ? 'font-medium text-bronze-text/85 hover:text-bronze-text'
+                          ? 'font-medium text-bronze-text hover:text-ink'
                           : 'font-medium text-ink/80 hover:text-ink'
                     }`}
                   >

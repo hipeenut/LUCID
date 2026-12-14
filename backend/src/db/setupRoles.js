@@ -64,6 +64,7 @@ export async function setupRolesAndGrants({ target = 'dev' } = {}) {
   await client.connect();
 
   try {
+    await client.query("SELECT pg_advisory_lock(hashtext('lucid_setup_roles_and_grants'))");
     const dbRes = await client.query('SELECT current_database() AS db');
     const databaseName = dbRes.rows[0].db;
 
@@ -98,6 +99,7 @@ export async function setupRolesAndGrants({ target = 'dev' } = {}) {
 
     return { target, database: databaseName, rolesConfigured: rolesToEnsure.map((r) => r.name) };
   } finally {
+    await client.query("SELECT pg_advisory_unlock(hashtext('lucid_setup_roles_and_grants'))").catch(() => {});
     await client.end();
   }
 }

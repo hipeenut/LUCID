@@ -44,11 +44,12 @@ function useResponsiveVisibleCount() {
   return visible;
 }
 
-function HeroBannerSlider({ banners }) {
+function HeroBannerSlider({ banners, loading = false }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
   const hasCustomBanners = banners.length > 0;
+  const useBottomLayout = hasCustomBanners || loading;
   const total = hasCustomBanners ? banners.length : 1;
   const safeIndex = activeIndex % total;
   const current = hasCustomBanners ? banners[safeIndex] : null;
@@ -135,7 +136,7 @@ function HeroBannerSlider({ banners }) {
 
       <div
         className={`relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center px-6 text-center sm:px-8 ${
-          hasCustomBanners ? 'justify-end pb-16 lg:pb-20' : 'justify-center py-14'
+          useBottomLayout ? 'justify-end pb-14 lg:pb-16' : 'justify-center py-14'
         }`}
       >
         <p className="text-[11px] font-medium tracking-[0.34em] text-[#D4B886] uppercase">
@@ -171,7 +172,7 @@ function HeroBannerSlider({ banners }) {
               <Link
                 to="/products?gender=WOMEN"
                 className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center px-7 text-xs font-semibold tracking-[0.16em] uppercase transition-colors ${
-                  hasCustomBanners
+                  useBottomLayout
                     ? 'bg-canvas text-ink hover:bg-cream'
                     : 'bg-[#C4A979] text-[#070708] hover:bg-[#D4B886]'
                 }`}
@@ -181,7 +182,7 @@ function HeroBannerSlider({ banners }) {
               <Link
                 to="/products?gender=MEN"
                 className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center border px-7 text-xs font-semibold tracking-[0.16em] uppercase backdrop-blur-sm transition-colors ${
-                  hasCustomBanners
+                  useBottomLayout
                     ? 'border-canvas/85 bg-black/35 text-canvas hover:bg-canvas hover:text-ink'
                     : 'border-[#C4A979]/75 bg-transparent text-[#F3E7D0] hover:border-[#D4B886] hover:bg-[#C4A979]/15'
                 }`}
@@ -195,7 +196,7 @@ function HeroBannerSlider({ banners }) {
         <Link
           to="/products"
           className={`mt-6 inline-flex items-center gap-1.5 border-b pb-0.5 text-[11px] font-medium tracking-[0.22em] uppercase transition-colors ${
-            hasCustomBanners
+            useBottomLayout
               ? 'border-canvas/60 text-cream hover:border-bronze hover:text-bronze'
               : 'border-[#C4A979]/55 text-[#E5D3B3] hover:border-[#D4B886] hover:text-[#D4B886]'
           }`}
@@ -204,20 +205,26 @@ function HeroBannerSlider({ banners }) {
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
 
-        {total > 1 && (
-          <div className="mt-6 flex items-center gap-2">
-            {banners.map((b, idx) => (
-              <button
-                key={b.bannerId}
-                type="button"
-                aria-label={`Chuyển đến ảnh bìa ${idx + 1}`}
-                aria-current={idx === safeIndex ? 'true' : undefined}
-                onClick={() => setActiveIndex(idx)}
-                className={`h-1.5 transition-all ${
-                  idx === safeIndex ? 'w-8 bg-bronze' : 'w-3 bg-canvas/45 hover:bg-canvas/80'
-                }`}
-              />
-            ))}
+        {useBottomLayout && (
+          <div className="mt-5 flex h-6 items-center justify-center gap-1">
+            {total > 1 &&
+              banners.map((b, idx) => (
+                <button
+                  key={b.bannerId}
+                  type="button"
+                  aria-label={`Chuyển đến ảnh bìa ${idx + 1}`}
+                  aria-current={idx === safeIndex ? 'true' : undefined}
+                  onClick={() => setActiveIndex(idx)}
+                  className="inline-flex h-6 min-w-[24px] items-center justify-center px-1"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`block h-1.5 transition-all ${
+                      idx === safeIndex ? 'w-8 bg-bronze' : 'w-3 bg-canvas/45 hover:bg-canvas/80'
+                    }`}
+                  />
+                </button>
+              ))}
           </div>
         )}
       </div>
@@ -295,7 +302,7 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
       </div>
 
       {canSlide && (
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-0.5">
           {items.map((item, idx) => (
             <button
               key={item.productId}
@@ -303,10 +310,15 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
               aria-label={`Xem sản phẩm gợi ý số ${idx + 1}`}
               aria-current={idx === safeStart ? 'true' : undefined}
               onClick={() => setStartIndex(idx)}
-              className={`h-1.5 transition-all ${
-                idx === safeStart ? 'w-6 bg-ink' : 'w-2 bg-border hover:bg-muted'
-              }`}
-            />
+              className="inline-flex h-6 min-w-[24px] items-center justify-center px-1"
+            >
+              <span
+                aria-hidden="true"
+                className={`block h-1.5 transition-all ${
+                  idx === safeStart ? 'w-6 bg-ink' : 'w-2 bg-border hover:bg-muted'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}
@@ -544,7 +556,7 @@ export function HomePage() {
   return (
     <div>
       {/* 1. Admin-Managed Landscape Hero Cover Banner Carousel (or Black & Gold Luxury Backdrop) */}
-      <HeroBannerSlider banners={heroBanners} />
+      <HeroBannerSlider banners={heroBanners} loading={loading} />
 
       {/* 2. "Gợi ý cho bạn" — 15-Product Carousel (Admin / Promotion Staff Curated) */}
       <section aria-labelledby="suggestions-heading" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
