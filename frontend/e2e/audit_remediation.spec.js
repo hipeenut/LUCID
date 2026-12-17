@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { login, api } from './helpers.js';
-import { pool } from '../../backend/src/config/db.js';
+import { createE2ePool } from './db.js';
+
+const pool = createE2ePool();
+test.afterAll(async () => {
+  await pool.end();
+});
 
 test('H-01: Catalog sort=name_asc loads products in ascending order without 400 error', async ({ page }) => {
   await page.goto('/products');

@@ -2,6 +2,8 @@
 
 Nội dung chữ và bảng được giữ theo thứ tự tài liệu gốc. Bản này không thay thế các quyết định nghiệp vụ cần phê duyệt.
 
+> **Ghi chú đồng bộ `v1.1.3` (`2026-12-18`)**: Schema thực tế đã mở rộng lên **49 bảng** (**30 migrations `001–014`, `020–035`**); xem chi tiết tại [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md) và [DECISIONS.md](DECISIONS.md) (`DEC-37..DEC-41`). Theo quyết định chủ dự án: `LUCID-01` (provenance/giấy phép) là **`REMOVED REQUIREMENT`** (tùy chọn, không xóa bảng); `LUCID-02` (mục tiêu 5.000+ bản ghi) là **`OWNER MANAGED`**; `LUCID-03` (cây danh mục mở rộng 37 danh mục, không giới hạn 9 danh mục) là **`ACCEPTED CHANGE`**.
+
 L U C I D
 
 LUXURY  /  MINIMALISM

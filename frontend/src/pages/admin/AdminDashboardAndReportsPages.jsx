@@ -1,16 +1,6 @@
 import { dateRangeError } from '../../../../shared/dateRange.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Legend,
-} from 'recharts';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -26,6 +16,10 @@ import {
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
 import { formatDate, formatDateTime, formatVnd, formatVndExact, PROMO_TYPE_LABELS } from '../../utils/format.js';
+
+const ProfitBarChart = lazy(() =>
+  import('../../components/admin/ProfitBarChart.jsx').then((m) => ({ default: m.ProfitBarChart }))
+);
 
 function KpiCard({ label, value, subtext, accent = false }) {
   return (
@@ -143,18 +137,9 @@ export function AdminDashboardPage() {
             Doanh thu thuần — Giá vốn — Lợi nhuận gộp theo tháng
           </h2>
           <div className="mt-5 h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitSeries}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E2DC" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(val) => formatVnd(val)} />
-                <Legend />
-                <Bar dataKey="revenue" name="Doanh thu thuần" fill="#111111" />
-                <Bar dataKey="cogs" name="Giá vốn ròng" fill="#858585" />
-                <Bar dataKey="profit" name="Lợi nhuận gộp" fill="#B49B72" />
-              </BarChart>
-            </ResponsiveContainer>
+            <Suspense fallback={<LoadingSkeleton rows={4} />}>
+              <ProfitBarChart data={profitSeries} />
+            </Suspense>
           </div>
         </section>
       )}

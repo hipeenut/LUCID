@@ -20,4 +20,38 @@ describe('T03 Frontend apiClient configuration', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     await expect(api.get('/products')).rejects.toThrow('Lỗi mạng. Vui lòng thử lại !');
   });
+
+  it('F32: chuyển đổi HTTP 413 plain-text từ gateway (Vercel 4.5 MB) thành thông báo tiếng Việt rõ ràng', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('Request Entity Too Large', {
+          status: 413,
+          headers: { 'Content-Type': 'text/plain' },
+        })
+      )
+    );
+    await expect(api.post('/admin/banners', new FormData())).rejects.toMatchObject({
+      status: 413,
+      code: 'HTTP_413',
+      message: expect.stringMatching(/4\.5 MB/),
+    });
+  });
+
+  it('F32: giữ nguyên mã lỗi và thông điệp JSON khi server trả HTTP 413 có body JSON', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ code: 'FILE_TOO_LARGE', message: 'Ảnh vượt 5 MB.' }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+    await expect(api.post('/admin/banners', new FormData())).rejects.toMatchObject({
+      status: 413,
+      code: 'FILE_TOO_LARGE',
+      message: 'Ảnh vượt 5 MB.',
+    });
+  });
 });

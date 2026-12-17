@@ -9,6 +9,31 @@ export default defineConfig(({ mode }) => {
   return {
     test: { include: ['tests/**/*.test.js'] },
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-charts',
+                test: /[\\/]node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|redux|@reduxjs|reselect|es-toolkit|clsx|eventemitter3|decimal\.js-light|immer|use-sync-external-store|tiny-invariant)[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-icons',
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+                priority: 20,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       strictPort: true,

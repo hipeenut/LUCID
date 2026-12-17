@@ -1,21 +1,23 @@
-# ERD.md — LUCID | Thiết Kế ERD Vật Lý (39 Bảng), Index, Locking & Ma Trận SQL
+# ERD.md — LUCID | Thiết Kế ERD Vật Lý (49 Bảng), Index, Locking & Ma Trận SQL
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau `013_audit_remediation.sql` theo schema PostgreSQL thực tế: **39 bảng**, **13 migrations `001–013`**, **10 views** [`security_invoker = true`], **22 functions** [9 hàm nghiệp vụ + 13 trigger functions, đều gắn `SET search_path = public, pg_temp`], **9 procedures**, **31 triggers**, **108 indexes**, **259 constraints**).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` — `LUCID-09` sau `035_reconcile_schema_drift_and_rls.sql` theo schema PostgreSQL 17 thực tế: **49 bảng gốc** [`444` cột, `335` cột `NOT NULL`], **30 migrations `001–014`, `020–035`**, **12 views** [`security_invoker = true`], **44 functions** [`search_path` cố định], **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints** [`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`], **38 sequences**, **49/49 bảng bật RLS** [`88` policy local / `91` policy Supabase sau `035`]).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-28`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
 > **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml) · [database/README.md](../database/README.md).
 
 ---
 
-## 1. Tóm tắt Kiến trúc CSDL & Hiện trạng Schema Thực tế (`001–011`)
+## 1. Tóm tắt Kiến trúc CSDL & Hiện trạng Schema Thực tế (`001–035`)
 
-- **Hệ quản trị**: PostgreSQL 16 (local) / PostgreSQL 17 (Supabase production), driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM).
-- **Tổng số bảng thực tế (`39 bảng`)**:
+- **Hệ quản trị**: PostgreSQL 17 (PostgreSQL 17.9 Docker local / PostgreSQL 17.12 Supabase production), driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM).
+- **Tổng số bảng thực tế (`49 bảng`)**:
   - **36 bảng nghiệp vụ nền** giữ nguyên tên 100% theo `docs/SRS.md` §6–§7.
-  - **3 bảng mở rộng đã áp dụng có giải trình** (theo `DEC-23` & yêu cầu ví voucher khách hàng):
+  - **3 bảng mở rộng `v1.0.1`** (`#37–#39`):
     1. `#37 schema_migrations` *(Bảng kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
     2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004_returns_refunds_reviews_and_stock_docs.sql`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
     3. `#39 user_saved_vouchers` *(Ví voucher đã lưu của khách hàng — `010_user_saved_vouchers.sql`)*: Lưu danh sách voucher khách hàng đã lưu (`PRIMARY KEY (user_id, voucher_id)`, `saved_at`) để chọn trực tiếp từ combobox khi thanh toán.
-- **Số liệu kiểm chứng thực tế trên PostgreSQL (`013_audit_remediation.sql` — `2026-12-06`)**: **39 bảng**, **10 views** (`security_invoker = true`), **22 functions** (`9` domain + `13` trigger functions, tất cả có `SET search_path = public, pg_temp`), **9 procedures** (bổ sung `sp_reconcile_failed_delivery`), **31 triggers** (`6` nhóm nghiệp vụ/audit + `6` trigger bất biến chứng từ kho đã chốt + `19` timestamp `trg_update_timestamp`), **108 indexes** (gồm `uq_product_images_one_primary`, `uq_stock_issue_items_issue_order_item`, `uq_refunds_return_payment_normal`, `uq_refunds_cancelled_replacement_payment` và 8 FK hot-path indexes), **259 constraints** (`39 PK / 81 FK / 26 UNIQUE / 113 CHECK`), **13 migration files (`001–013`)**.
+  - **7 bảng mở rộng `v1.1.0` (`020–026`, `#40–#46`)**: `membership_tiers`, `customer_memberships`, `membership_history`, `storage_cleanup_jobs`, `catalog_sources`, `product_provenance`, `image_provenance` (xem chi tiết tại §7; 3 bảng provenance là **tùy chọn** theo `LUCID-01`).
+  - **3 bảng mở rộng `v1.1.0–v1.1.2` (`027–029`, `#47–#49`)**: `recommended_products`, `flash_sales`, `hero_banners` (xem chi tiết tại §8).
+- **Số liệu kiểm chứng thực tế trên PostgreSQL 17 (`035_reconcile_schema_drift_and_rls.sql` — `2026-12-18`)**: **49 bảng gốc** (`444` cột, `335` `NOT NULL`), **12 views** (`security_invoker = true`), **44 functions** (`search_path` cố định), **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints** (`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`), **38 sequences**, **49/49 bảng bật RLS** (`88` policy local / `91` policy trên bản mô phỏng Supabase production sau `035`), **30 migration files (`001–014`, `020–035`)**.
 - **Bổ sung cột thiết yếu trong 36 bảng nền** (chi tiết từng cột tại [DATA_DICTIONARY.md](DATA_DICTIONARY.md)):
   - `users.token_version` (`DEC-20`: thu hồi JWT tức thì khi khóa/đổi mật khẩu/đổi vai trò).
   - `stock_movements` bổ sung 5 FK nguồn cụ thể nullable (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`) + `CHECK` khớp `source_type` (SRS §7.3).
@@ -921,3 +923,75 @@ Mọi luồng đặt đơn (`orders.service.js`) và đổi hàng (`returns.serv
 2. `promotions` / `promotion_products` / `vouchers` (khóa `FOR UPDATE` theo `promotion_id ASC`)
 3. `users` (khóa `FOR UPDATE` theo `user_id` khi kiểm tra giới hạn 5 đơn `PENDING` và đồng bộ `customer_memberships`)
 4. `carts` → `orders` → `payments` / `refunds`
+
+---
+
+## 8. Mở rộng Schema, ERD & Đối tượng SQL `v1.1.1–v1.1.3` (`Migrations 027–035` — **49 Bảng**, `2026-12-18`)
+
+### 8.1. Sơ đồ ERD Phân hệ Tuyển chọn, Flash Sale & Hero Banner (3 Bảng `#47–#49` + Cột Crop `032–033`)
+
+```mermaid
+erDiagram
+  users ||--o{ recommended_products : "curates"
+  products ||--o| recommended_products : "featured_in_slot"
+  users ||--o{ flash_sales : "creates"
+  products ||--o{ flash_sales : "runs_flash_sale"
+  flash_sales |o--o{ order_items : "applied_on_line"
+  users ||--o{ hero_banners : "uploads"
+
+  recommended_products {
+    SMALLINT slot PK
+    BIGINT product_id UK,FK
+    BIGINT updated_by FK
+    TIMESTAMPTZ updated_at
+  }
+
+  flash_sales {
+    BIGINT flash_sale_id PK
+    BIGINT product_id FK
+    VARCHAR title
+    NUMERIC discount_percent
+    INTEGER quantity_limit
+    INTEGER quantity_used
+    TIMESTAMPTZ start_at
+    TIMESTAMPTZ end_at
+    VARCHAR status
+    BIGINT created_by FK
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ updated_at
+  }
+
+  hero_banners {
+    BIGINT banner_id PK
+    TEXT image_url
+    TEXT original_image_url
+    JSONB crop_config
+    VARCHAR title
+    VARCHAR subtitle
+    VARCHAR link_url
+    INTEGER width
+    INTEGER height
+    SMALLINT sort_order
+    BOOLEAN is_active
+    BIGINT created_by FK
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ updated_at
+  }
+```
+
+### 8.2. Ma trận Đối tượng SQL & Migration Mới (`027–035`)
+
+| Migration | Đối tượng / Thay đổi chính | Chức năng & Cơ chế Concurrency / Bảo mật |
+| :---: | --- | --- |
+| `027` | `#47 recommended_products`, `fn_validate_recommended_product`, `trg_validate_recommended_product`, `fn_cleanup_inactive_recommended_product`, `trg_cleanup_inactive_recommended_product` | Giữ danh sách sản phẩm gợi ý theo vị trí `slot`; chặn gắn sản phẩm không `ACTIVE` và tự xóa khỏi danh sách khi sản phẩm ngừng kinh doanh. |
+| `028` | `#48 flash_sales`, `order_items.flash_sale_id`, `uq_flash_sales_active_product`, `idx_flash_sales_active_window`, `idx_flash_sales_product_id`, `trg_flash_sales_updated_at` | Tách Flash Sale theo sản phẩm (cộng dồn voucher); tối đa 1 đợt `ACTIVE` mỗi sản phẩm; khóa `FOR UPDATE` + `CHECK (quantity_used <= quantity_limit)`; hoàn quota trong `sp_cancel_order`. |
+| `029` | `#49 hero_banners`, `fn_enforce_hero_banners_max_10`, `trg_hero_banners_max_10`, `idx_hero_banners_active_sort`, `trg_hero_banners_updated_at` | Tối đa `10` hero banner; `CHECK (width > height)` bắt buộc ảnh ngang; `sort_order BETWEEN 1 AND 10`. |
+| `030` | Cập nhật `chk_recommended_products_slot` (`1..15`) & `fn_enforce_cart_sku_growth` / `fn_enforce_cart_reactivation_limit` | Mở rộng danh sách gợi ý lên 15 vị trí; cập nhật giới hạn giỏ kiểm soát **tổng số lượng (`SUM(quantity)`) lẫn số SKU phân biệt** theo hạng thành viên. |
+| `031` | `fn_cart_value_limit(BIGINT)` + cập nhật trigger giỏ | Cưỡng chế trần giá trị giỏ hàng tức thời ngay khi thêm/tăng (`409 CART_VALUE_LIMIT_REACHED`) theo `membership_tiers.order_value_limit`. |
+| `032` | `brands.banner_image_url`, `brands.banner_original_image_url`, `brands.banner_crop_config`, `chk_brands_banner_crop_valid`, `chk_brands_banner_pair` | Hỗ trợ crop banner thương hiệu 16:9 không phá hủy (bảo toàn ảnh gốc khi recrop); cặp URL bắt buộc đồng thời `NULL` hoặc đồng thời `NOT NULL`. |
+| `033` | `hero_banners.original_image_url`, `hero_banners.crop_config`, `chk_hero_banners_crop_valid` | Hỗ trợ crop Hero Banner không phá hủy (bảo toàn ảnh gốc khi recrop). |
+| `034` | Dọn policy RLS trùng lặp | Loại bỏ policy dư thừa trước khi đồng bộ chuẩn ở `035`. |
+| `035` | `fn_membership_financial_identity`, `fn_membership_payment_identity`, `fn_membership_refund_identity`, `trg_membership_{order,payment,refund}_identity`, RLS `49/49` bảng & `88` policy chuẩn (`+3` `lucid_vercel_*_all` có điều kiện) | Khắc phục `LUCID-07`: hợp nhất 3 trigger bất biến định danh tài chính (`FINANCIAL_IDENTITY_IMMUTABLE` → HTTP `409`), thu hồi `EXECUTE` khỏi non-owner, bật RLS `49/49`, gỡ `lucid_app_catalog_read` trùng và `9` policy chết trên bảng không có `GRANT`, thu hồi quyền `INSERT`/`UPDATE` dư trên `schema_migrations` và 3 bảng provenance của `lucid_app`/`lucid_vercel`, đồng bộ `lucid_report_reader` (`roles`, `user_roles`, `user_saved_vouchers`, policy `lucid_report_read` trên `users` với quyền cột hẹp). |
+
+### 8.3. Khóa Provisioning DDL Toàn Cluster (`setupRoles.js` — `LUCID-11`)
+- `backend/src/db/setupRoles.js` mở kết nối tới database bảo trì `postgres` để giữ **PostgreSQL cluster-wide advisory lock `(8411, 1)`** (bảo vệ `pg_authid` dùng chung giữa mọi DB trên cùng cluster), sau đó mở **một transaction `BEGIN ... COMMIT` duy nhất** trên DB đích với `pg_advisory_xact_lock(8411, 2)` và `SET LOCAL lock_timeout = '30s'`, bọc trọn `CREATE ROLE`, `ALTER ROLE`, `GRANT CONNECT ON DATABASE` và `database/permissions/001_db_roles_and_grants.sql`. Mọi thất bại giữa chừng đều rollback nguyên tử, không để lại role hoặc quyền cấp dở dang.

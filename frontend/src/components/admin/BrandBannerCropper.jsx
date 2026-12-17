@@ -109,7 +109,11 @@ export function BrandBannerCropper({
       stageW: rect.width,
       stageH: rect.height,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Synthetic touch/pointer events in some browsers do not register an active pointerId.
+    }
   };
 
   const handlePointerMove = useCallback(
@@ -208,7 +212,7 @@ export function BrandBannerCropper({
             </div>
 
             <div className="flex justify-center overflow-hidden border border-border bg-neutral-950 p-2">
-              <div ref={stageRef} className="relative inline-block max-h-[280px] select-none">
+              <div ref={stageRef} className="relative inline-block max-h-[280px] touch-none select-none">
                 <img
                   src={imageUrl}
                   alt="Ảnh banner gốc để căn chỉnh cắt xén"
@@ -230,7 +234,7 @@ export function BrandBannerCropper({
                     width: `${activeCrop.width * 100}%`,
                     height: `${activeCrop.height * 100}%`,
                   }}
-                  className="absolute cursor-grab overflow-hidden border-2 border-bronze shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] active:cursor-grabbing"
+                  className="absolute cursor-grab touch-none overflow-hidden border-2 border-bronze shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] active:cursor-grabbing"
                 >
                   <img
                     src={imageUrl}

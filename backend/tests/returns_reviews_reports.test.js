@@ -113,7 +113,15 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     tokens.warehouse = await loginAs('warehouse@lucid.local');
     tokens.order = await loginAs('orders@lucid.local');
     tokens.promo = await loginAs('promo@lucid.local');
-    tokens.cust1 = await loginAs('customer1@lucid.local');
+    const custEmail = `returns-t15-${Date.now()}-${Math.random().toString(16).slice(2, 8)}@lucid.test`;
+    const regCust = await request(app).post('/api/v1/auth/register').send({
+      fullName: 'Khách Đổi Trả',
+      email: custEmail,
+      phone: '0909888777',
+      password: demoPassword,
+    });
+    expect(regCust.status).toBe(201);
+    tokens.cust1 = regCust.body.accessToken || (await loginAs(custEmail));
 
     supplierId = (await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')).rows[0]
       .supplier_id;

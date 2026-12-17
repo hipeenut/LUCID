@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
 import { login, api } from './helpers.js';
-import { pool } from '../../backend/src/config/db.js';
+import { createE2ePool } from './db.js';
+
+const pool = createE2ePool();
+test.afterAll(async () => {
+  await pool.end();
+});
 
 const sharp = createRequire(new URL('../../backend/package.json', import.meta.url))('sharp');
 

@@ -277,3 +277,30 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 | **Backup, Restore & Reset Rehearsal** | `lucid_restore_t10_provenance` + T08 R2 backup | **PASS** | `--dry-run`, `--rollback`, `--simulate-failure` (`22012`) đạt `100%` (`5` bảng / `126` tài khoản trùng SHA-256, `41` bảng reset sạch, `90` FK = `0` lỗi); `2,000` ảnh R2 backup xác minh đủ. |
 | **Secret Scanning & Dependency Audit** | Repo + `npm audit --omit=dev` | **PASS** | `npm run security:scan` = `202` files + Gitleaks `0` secrets; `0` production npm vulnerabilities. |
 | **Production Read-Only Smoke** | `https://lucid-fashion-boutique.vercel.app` | **PASS (`6/6` HTTP `200`)** | Chỉ đọc (`0` ghi dữ liệu), xác nhận production vẫn đang chạy `v1.0.1` ổn định trước cutover. |
+
+---
+
+## 10. Kết quả Kiểm thử Hồi quy & Tái kiểm toán `v1.1.3` (`2026-12-18`)
+
+Toàn bộ kiểm thử chạy trên nhánh `fix/v1.1.3-stability` (PostgreSQL `17.9` Docker cô lập `127.0.0.1:55432`, `STORAGE_DRIVER=local`, **0** ghi/xóa trên Supabase production `pedlnlxjntiyilhfaium` và Cloudflare R2 `lucid01`).
+
+| Bộ kiểm thử / Cổng chất lượng | Môi trường / Lệnh | Trước (`15/12`) | **Sau (`v1.1.3`)** | Chi tiết xác minh |
+| --- | --- | :---: | :---: | --- |
+| **ESLint** | `npm run lint` | PASS | **PASS** | `0` errors, `0` warnings (`lucid-backend@1.1.3` & `lucid-frontend@1.1.3`). |
+| **Production Build (Vite 8.4.1)** | `npm run build` | PASS *(2 warn >500 kB)* | **PASS (`0` warn)** | `2,846` modules, `1.24s`; `index` `76.08 kB` (gzip `19.89 kB`), tổng JS khởi động `/` `361.90 kB` (gzip `111.53 kB`), `AdminDashboardAndReportsPages` `30.41 kB` (gzip `5.93 kB`), `vendor-charts` lazy-load (`433.10 kB`). |
+| **OpenAPI 3.0.3 Validation** | `SwaggerParser.validate('docs/openapi.yaml')` | PASS (`1.1.0`) | **PASS (`1.1.3`)** | `116` paths, `148` operations hợp lệ. |
+| **Backend Vitest + Supertest + PG 17** | `npm --prefix backend test` (`lucid_test` sạch, `30/30` migrations) | `161/161` (`21` tệp) | **`171/171` (`23` tệp)** | `0` failed, `0` skipped (`226.70s`), gồm `setup_roles_resilience.test.js` (`5/5`) và `v113_financial_redelivery_and_r2.test.js` (`5/5`); `0` kết nối rò rỉ. |
+| **Frontend Vitest** | `npm --prefix frontend test` | `22/22` (`5` tệp) | **`24/24` (`5` tệp)** | `0` failed, `0` skipped (`519ms`), bổ sung test xử lý HTTP `413` plain-text/JSON (`apiClient.test.js`). |
+| **Playwright E2E — Chromium** | `PLAYWRIGHT_BROWSER=chromium` (`lucid_e2e`) | `35/38` (`3` FAIL) | **`43/43` (`0` FAIL)** | `5.6m`, `0` skipped, gồm `+1` ca `CART_VALUE_LIMIT_REACHED` và `+4` ca `v113-features.spec.js`; `0` kết nối rò rỉ. |
+| **Playwright E2E — Firefox** | `PLAYWRIGHT_BROWSER=firefox` (`lucid_e2e`) | `34/38` (`4` FAIL) | **`43/43` (`0` FAIL)** | `8.0m`, `0` skipped, `0` crash Gecko (`LUCID-10`, tách sibling `Page` giữ 100% assertion/axe rule); `0` kết nối rò rỉ. |
+| **Playwright E2E — WebKit** | `PLAYWRIGHT_BROWSER=webkit` (`lucid_e2e`) | `31/38` (`7` FAIL) | **`43/43` (`0` FAIL)** | `7.4m`, `0` skipped, khôi phục focus Modal/Drawer PASS đủ `375/768/1024/1440px` (`LUCID-12`); `0` kết nối rò rỉ. |
+| **Tổng bộ kiểm thử tự động** | Backend + Frontend + 3 trình duyệt | `283/297` (`14` FAIL) | **`324/324` (`0` FAIL)** | Tăng `+27` ca, giảm `14 → 0` FAIL. |
+| **UAT 6 tác nhân & Deadlock Stress** | `lucid_uat` (`lucid_app`, `V113-UAT-20261218`) | PASS | **PASS (`8/8`)** | Đủ 8 hành trình (`J1–J8`), `MEMBER → SILVER → GOLD → DIAMOND → GOLD`, `24` đơn song song đối nghịch `[A,B]` vs `[B,A]` (`24×201`, `0` deadlock `40P01`), `0` vi phạm bất biến. |
+| **API Benchmark & `EXPLAIN ANALYZE`** | `lucid_uat` (`11.558+` dòng, loopback) | — | **PASS (`700/700`)** | `7` endpoint × `100` mẫu (`c=5`), `p50` `6.60–31.63 ms`, `p99` `9.06–47.47 ms`, `0` lỗi, `0` pool leak. |
+| **Route Runtime & CLS (`vite preview`)** | Chromium Desktop/Mobile | `/brands` `0.48491` *(đo đầu)* | **Mọi tuyến `< 0.03`** | `/` `0.02724` (desktop) / `0.02939` (mobile), `/brands` giảm xuống **`0.00305`**, `/products` `0.00894`, `/admin` `0.01275`, `/admin/reports` `0.00940`. |
+| **PostgreSQL Integrity & Backup/Restore** | Prod read-only + `lucid_uat → lucid_restore` | PASS | **PASS** | Prod `96/96` FK `0` orphan, MVAWC `420` SKU `0/0` lệch, `vw_monthly_profit` khớp `0` lệch, `pg_dump -Fc`/`pg_restore` khớp `49/49` bảng (`0` diff). |
+| **Cloudflare R2 (`lucid01`)** | Read-only S3 + local PG 17 outbox test | `104/104` *(write BLOCKED)* | **`104/104` *(write BLOCKED)*** | `0` missing/orphan/duplicate, `104/104` HEAD `200`; `F08` ghi thực vẫn `BLOCKED` (chưa có bucket staging / quyền `r2:write`). |
+| **Secret Scan & `npm audit`** | `npm run security:scan`, `gitleaks`, `npm audit` | PASS | **PASS (`0` secrets, `0` vulns)** | `244` tệp + `53` commits `0` leaks; `npm audit` backend/frontend `0/0/0/0/0`; `F40` native GitHub Settings `BLOCKED` (chưa có phiên maintainer). |
+| **Production Read-Only Check (`8` tài khoản)** | `https://lucid-fashion-boutique.vercel.app` | `8/8` | **`8/8` PASS** | Đủ 4 vai trò + 4 hạng `CUSTOMER`, `0` rò rỉ `passwordHash`/giá vốn, `49/49` bảng (`2.498` dòng) nguyên vẹn sau phiên kiểm tra. |
+
+> **Lưu ý vận hành test backend**: Một số bộ test nền cũ (như `audit_remediation_v1.test.js`) dùng chung tài khoản `customer1@lucid.local` và để lại đơn `PENDING`; hãy tạo `lucid_test` sạch (`DROP DATABASE IF EXISTS lucid_test WITH (FORCE)` và `CREATE DATABASE lucid_test`, sau đó chạy `db:migrate:test` & `db:roles:test`) trước khi chạy toàn bộ `npm --prefix backend test`. `returns_reviews_reports.test.js` đã được tách sang tài khoản khách đăng ký mới trong `v1.1.3`.

@@ -3,6 +3,7 @@
 > **Ngày lập**: 2026-12-02 | **Task nguồn**: `T01`
 > **Nguồn sự thật**: [SRS.md](SRS.md) §3.2, §4.2, §5.1, [DECISIONS.md](DECISIONS.md) (`DEC-03`, `DEC-05`, `DEC-14`–`DEC-19`).
 > **Mục đích**: Làm chuẩn duy nhất cho mọi `CHECK (status IN ...)`, trigger `trg_validate_order_transition` / `trg_validate_return`, kiểm tra trạng thái ở Service và ẩn/hiện nút hành động trên UI — bảo đảm **0 mâu thuẫn với quy tắc kho & COD**.
+> **Đồng bộ `v1.1.3` (`2026-12-18`)**: Migration `035` hợp nhất 3 trigger bất biến định danh tài chính (`trg_membership_order_identity` trên `orders.user_id`, `trg_membership_payment_identity` trên `payments.order_id`, `trg_membership_refund_identity` trên `refunds.payment_id`), từ chối thay đổi khóa sở hữu bằng lỗi `FINANCIAL_IDENTITY_IMMUTABLE` (HTTP `409`).
 
 ---
 

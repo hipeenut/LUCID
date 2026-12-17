@@ -1,6 +1,6 @@
 # NORMALIZATION.md — LUCID | Chứng Minh Chuẩn Hóa 3NF & Giải Trình Snapshot Có Chủ Đích
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Đồng bộ `T40` theo schema thực tế **39 bảng**: 36 bảng nền SRS + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`)
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` theo schema PostgreSQL thực tế **49 bảng** — **30 migrations `001–014`, `020–035`**, `444` cột bảng gốc, `335` cột `NOT NULL`: `36` bảng nền SRS + `3` bảng `v1.0.1` + `7` bảng `020–026` + `3` bảng `027–029`).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §1.1 & §8.2, [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
 ---
@@ -24,7 +24,7 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 | Lưu danh sách sản phẩm trong đơn / phiếu nhập / phiếu kiểm kê dạng JSON | Tách thành các bảng chi tiết dòng riêng biệt: `order_items`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `return_items`, `cart_items` |
 | Lưu nhiều mã voucher / nhiều SKU trong 1 chuỗi của `promotions` | Tách thành `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages` |
 
-**Kết luận 1NF**: 100% các bảng (`#01`–`#39`) chỉ chứa thuộc tính nguyên tử và có khóa chính xác định rõ.
+**Kết luận 1NF (nền tảng `#01`–`#39`, mở rộng `#40`–`#49` tại §7–§8)**: 100% các bảng nền chỉ chứa thuộc tính nguyên tử và có khóa chính xác định rõ.
 
 ---
 
@@ -32,14 +32,14 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 
 **Tiêu chuẩn 2NF**: Đạt 1NF và mọi thuộc tính không khóa phải phụ thuộc hàm **đầy đủ** vào **toàn bộ khóa chính** (không có phụ thuộc bộ phận).
 
-- **Nhóm bảng có khóa chính đơn (`BIGINT` identity, `VARCHAR` version hoặc `variant_id`)** — gồm 35/39 bảng (33/36 bảng nghiệp vụ nền + `schema_migrations`, `return_status_history`): Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
+- **Nhóm bảng có khóa chính đơn (`BIGINT` identity, `SMALLINT`, `VARCHAR` version hoặc `variant_id`)** — gồm 45/49 bảng (35 bảng nền `#01`–`#39` + toàn bộ 10 bảng mở rộng `#40`–`#49`): Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
 - **Nhóm 4 bảng có khóa chính ghép (Composite PK)** — kiểm tra trực tiếp từng thuộc tính không khóa:
   1. `user_roles(user_id, role_id)` → thuộc tính không khóa: `assigned_by`, `assigned_at`. Cả hai mô tả *việc gán đúng vai trò `role_id` cho đúng người dùng `user_id`*, không phụ thuộc riêng `user_id` hay riêng `role_id` → **đạt 2NF**.
   2. `wishlists(user_id, product_id)` → thuộc tính không khóa: `created_at` (thời điểm đúng user đó lưu đúng sản phẩm đó) → phụ thuộc đầy đủ cả cặp khóa → **đạt 2NF**.
   3. `promotion_products(promotion_id, variant_id)` → thuộc tính không khóa: `quantity_limit`, `quantity_used` (hạn mức & số lượng đã dùng của đúng SKU đó trong đúng chương trình Flash Sale đó) → phụ thuộc đầy đủ cả cặp `(promotion_id, variant_id)` → **đạt 2NF**.
   4. `user_saved_vouchers(user_id, voucher_id)` *(migration `010`)* → thuộc tính không khóa: `saved_at` (thời điểm đúng khách hàng `user_id` lưu đúng mã `voucher_id` vào ví cá nhân) → phụ thuộc đầy đủ cả cặp `(user_id, voucher_id)` → **đạt 2NF**.
 
-**Kết luận 2NF**: Toàn bộ **39 bảng** (36 bảng nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đạt 2NF.
+**Kết luận 2NF**: Toàn bộ **49 bảng** (45 bảng khóa chính đơn + 4 bảng khóa chính ghép) đều đạt 2NF.
 
 ---
 
@@ -89,7 +89,7 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 
 ## 6. Kết luận Thẩm định 3NF cho Bảo vệ Đồ án
 
-- Toàn bộ **39 bảng thực tế** (36 bảng nghiệp vụ nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đều **đạt chuẩn 3NF** trên các quan hệ danh mục & cấu trúc thực thể cốt lõi.
+- Toàn bộ nhóm **39 bảng nền `v1.0.1`** (36 bảng nghiệp vụ nền + `#37 schema_migrations`, `#38 return_status_history`, `#39 user_saved_vouchers`) đều **đạt chuẩn 3NF** trên các quan hệ danh mục & cấu trúc thực thể cốt lõi. Xem thẩm định 10 bảng mở rộng (`#40`–`#49`) và tổng kết **49 bảng `v1.1.3`** tại §7 và §8.
 - Toàn bộ 8 điểm phi chuẩn hóa/snapshot đều là **quyết định kiến trúc có chủ đích**, được chứng minh cần thiết bởi các yêu cầu bắt buộc trong SRS (`BR-15`, `BR-33`, `TC-05`, `TC-17`, `TC-22`) và được khóa chặt bằng `GENERATED ALWAYS AS`, `CHECK`, `FOR UPDATE` hoặc `TRIGGER` nên không sinh dị thường cập nhật.
 
 
@@ -112,3 +112,35 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 ### Tổng kết Thẩm định Chuẩn hóa `v1.1.0` (**46 Bảng**)
 - **46/46 bảng** đạt **1NF** (trừ `product_provenance.source_attributes JSONB` là trường lưu trữ metadata nguồn bán cấu trúc có kiểm soát `CHECK (jsonb_typeof(source_attributes) = 'object')`, không tham gia khóa hay nghiệp vụ cốt lõi) và **2NF**.
 - Toàn bộ các quan hệ nghiệp vụ lõi và 7 bảng mở rộng `#40–#46` đạt **3NF**, kết hợp **9 điểm Controlled Snapshot / Counter Cache** (8 điểm nền `v1.0.1` + `#9 membership_history.spending`) đều có ràng buộc `CHECK`, `TRIGGER`, `GENERATED ALWAYS AS` hoặc `FOR UPDATE` khóa chặt chống dị thường dữ liệu.
+
+---
+
+## 8. Mở rộng Chuẩn Hóa 3NF cho 3 Bảng Mới & Cột Mở Rộng `v1.1.1–v1.1.3` (`#47–#49`, Migrations `027–035`)
+
+> **Cập nhật 2026-12-18 (`v1.1.3` — `LUCID-09`)**: Schema thực tế trên cả PostgreSQL 17.9 local (`lucid_fresh`) và Supabase PostgreSQL 17.12 (`pedlnlxjntiyilhfaium`) gồm đúng **49 bảng gốc** (`444` cột, `335` cột `NOT NULL`), **339 ràng buộc** (`49 PK`, `96 FK`, `34 UNIQUE`, `160 CHECK`), **12 views**, **44 functions**, **9 procedures**, **47 triggers**, **139 indexes**, **38 sequences**, **49/49 bảng bật RLS** (`88` policy chuẩn trên local; `91` policy trên Supabase sau migration `035`, cộng thêm 3 policy có điều kiện cho role `lucid_vercel`) và **30 migrations** (`001–014`, `020–035`).
+
+### 8.1. Thẩm định Phụ thuộc Hàm 3 Bảng `#47–#49`
+
+| # | Bảng | Migration | Khóa chính (PK) & Khóa ứng viên (CK) | Phụ thuộc hàm chính (FDs) | 1NF / 2NF / 3NF | Giải trình Thiết kế & Ràng buộc Toàn vẹn |
+| :---: | --- | :---: | --- | --- | :---: | --- |
+| `#47` | `recommended_products` | `027`, `030` | PK: `slot` (`1..15`); CK: `product_id` (`UNIQUE`) | `slot → {product_id, updated_by, updated_at}`; `product_id → {slot, updated_by, updated_at}` | **3NF / BCNF** | Bảng tuyển chọn vị trí "Gợi ý cho bạn" tách khỏi `products` để tránh thêm cột nullable `recommended_slot` trên hàng trăm sản phẩm. Mỗi vị trí và mỗi sản phẩm chỉ xuất hiện 1 lần; trigger `trg_validate_recommended_product` yêu cầu sản phẩm `ACTIVE` và `trg_cleanup_inactive_recommended_product` tự gỡ khi sản phẩm chuyển khỏi `ACTIVE`. |
+| `#48` | `flash_sales` | `028` | PK: `flash_sale_id` | `flash_sale_id → {product_id, title, discount_percent, quantity_limit, quantity_used, start_at, end_at, status, created_by, created_at, updated_at}` | **3NF + Controlled Counter Cache** | Bảng Flash Sale độc lập theo sản phẩm (cộng dồn với voucher khi checkout). Partial unique index `uq_flash_sales_active_product (product_id) WHERE status = 'ACTIVE'` chặn trùng 2 đợt Flash Sale đang chạy cùng sản phẩm. Cột `quantity_used` là Counter Cache được khóa `FOR UPDATE` và ràng buộc `CHECK (quantity_used >= 0 AND quantity_used <= quantity_limit)`. |
+| `#49` | `hero_banners` | `029`, `033` | PK: `banner_id` | `banner_id → {image_url, title, subtitle, link_url, width, height, sort_order, is_active, created_by, created_at, updated_at, original_image_url, crop_config}` | **3NF** *(cột `crop_config` JSONB có `CHECK` cấu trúc)* | Lưu tối đa 10 banner trang chủ (cưỡng chế bằng trigger `trg_hero_banners_max_10`), bắt buộc tỷ lệ ngang `CHECK (width > height)`, `sort_order BETWEEN 1 AND 10`. |
+
+### 8.2. Giải trình 2 Cột `JSONB` Metadata Cắt Ảnh (`032`, `033`) & Cột Mở Rộng
+
+| Bảng & Cột | Migration | Kiểu | Giải trình Chuẩn 1NF/3NF & Ràng buộc |
+| --- | :---: | --- | --- |
+| `brands.banner_image_url`, `brands.banner_original_image_url`, `brands.banner_crop_config` | `032` | `TEXT`, `TEXT`, `JSONB` | Bảo toàn ảnh gốc khi recrop không phá hủy. `banner_crop_config` là **giá trị hình học tổng hợp (normalized rectangle `{x, y, width, height}`)** chỉ đọc/ghi trọn vẹn cùng khung cắt, được khóa bằng `chk_brands_banner_crop_valid` (`jsonb_typeof = 'object'`, đủ 4 khóa, `x >= 0`, `y >= 0`, `width > 0`, `height > 0`, `x + width <= 1.001`, `y + height <= 1.001`) và `chk_brands_banner_pair` (cặp URL ảnh hiển thị & ảnh gốc phải cùng `NULL` hoặc cùng `NOT NULL`). Không tham gia khóa hay phép JOIN quan hệ. |
+| `hero_banners.original_image_url`, `hero_banners.crop_config` | `033` | `TEXT`, `JSONB` | Tương tự `brands.banner_crop_config`, khóa bằng `chk_hero_banners_crop_valid`. |
+| `products.catalog_price_basis` | `025` | `VARCHAR` | Ghi nhận cơ sở giá (`CHECK IN ('SIMULATED_VND', 'VERIFIED_VND')`), phụ thuộc trực tiếp `product_id`. |
+| `order_items.flash_sale_id` | `028` | `BIGINT` | `FK → flash_sales(flash_sale_id) ON DELETE SET NULL`, cho phép hoàn trả `flash_sales.quantity_used` khi hủy đơn mà không suy diễn từ text. |
+
+### 8.3. Ghi nhận Cập nhật Yêu cầu Chủ dự án (`LUCID-01`, `LUCID-02`, `LUCID-03`)
+- **`LUCID-01` (`REMOVED REQUIREMENT`)**: Bảng `#44 catalog_sources`, `#45 product_provenance`, `#46 image_provenance` được **giữ nguyên cấu trúc 3NF và ràng buộc** trong schema để phục vụ tùy chọn truy vết/ghi công, nhưng **không còn là điều kiện bắt buộc** để sản phẩm/ảnh được coi là hợp lệ nghiệm thu (chủ dự án tự quản lý quyền sử dụng hình ảnh).
+- **`LUCID-02` (`OWNER MANAGED`)**: Mục tiêu quy mô 5.000+ bản ghi do chủ dự án tự bổ sung; schema không phụ thuộc vào số lượng dòng để đảm bảo 3NF.
+- **`LUCID-03` (`ACCEPTED CHANGE`)**: Cây danh mục `categories(parent_id → category_id)` là thay đổi hợp lệ (37 danh mục tổng, 11 danh mục lá có sản phẩm trên production); không giới hạn cứng ở 9 danh mục.
+
+### 8.4. Tổng kết Thẩm định Chuẩn hóa `v1.1.3` (**49 Bảng**)
+- **49/49 bảng** đạt **1NF** (ghi nhận trung thực 3 cột `JSONB` bán cấu trúc/hình học có `CHECK` khóa chặt: `product_provenance.source_attributes`, `brands.banner_crop_config`, `hero_banners.crop_config` — đều không tham gia khóa, chỉ số lọc hay phép tính kế toán) và **2NF** (45 PK đơn + 4 PK ghép).
+- **49/49 bảng** đạt **3NF** trên toàn bộ quan hệ thực thể cốt lõi, kết hợp **10 điểm Controlled Snapshot / Counter Cache** (8 điểm `v1.0.1` + `#9 membership_history.spending` + `#10 flash_sales.quantity_used`), cùng 3 trigger bất biến định danh tài chính (`trg_membership_order_identity`, `trg_membership_payment_identity`, `trg_membership_refund_identity`) được hợp nhất vào migration `035_reconcile_schema_drift_and_rls.sql`.

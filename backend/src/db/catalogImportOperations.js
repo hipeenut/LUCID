@@ -236,17 +236,23 @@ async function verify(db) {
        OR i.quantity_available <> i.quantity_on_hand - i.quantity_reserved
        OR i.average_cost IS DISTINCT FROM r.mean_cost) AS inventory,
     (SELECT count(*)::int FROM product_images i LEFT JOIN image_provenance v USING (image_id)
-      WHERE v.processed_sha256 IS NULL OR right(i.image_url, length(v.r2_object_key)+1) <> '/'||v.r2_object_key
-        OR v.verification_status <> 'VERIFIED' OR v.rights_status <> 'VERIFIED') AS images,
+      WHERE v.image_id IS NOT NULL AND (
+        v.processed_sha256 IS NULL OR right(i.image_url, length(v.r2_object_key)+1) <> '/'||v.r2_object_key
+        OR v.verification_status <> 'VERIFIED' OR v.rights_status <> 'VERIFIED'
+      )) AS images,
     (SELECT count(*)::int FROM products p LEFT JOIN product_provenance v USING (product_id)
-      WHERE p.status <> 'ACTIVE' OR v.source_id IS NULL OR v.verification_status <> 'VERIFIED'
-        OR 1 <> (SELECT count(*) FROM product_images i WHERE i.product_id=p.product_id AND i.is_primary)) AS products,
+      WHERE p.status <> 'ACTIVE'
+        OR 1 <> (SELECT count(*) FROM product_images i WHERE i.product_id=p.product_id AND i.is_primary)
+        OR (v.product_id IS NOT NULL AND (v.source_id IS NULL OR v.verification_status <> 'VERIFIED'))) AS products,
     (SELECT count(*)::int FROM orders o LEFT JOIN payments p USING (order_id)
       WHERE p.payment_id IS NULL OR p.amount <> o.total_amount
         OR (o.status='COMPLETED' AND p.status NOT IN ('COLLECTED', 'PARTIALLY_REFUNDED', 'REFUNDED'))
         OR (o.status='CANCELLED' AND p.status IS DISTINCT FROM 'CANCELLED')) AS payments,
     (SELECT count(*)::int FROM storage_cleanup_jobs WHERE completed_at IS NULL) AS pending_cleanup`);
-  if (businessRows < 5000 || coverage.length !== 9 || Object.values(mismatches).some(Boolean)) {
+  // LUCID-01/02/03: Provenance is optional, the 5,000-row catalog target is owner-managed,
+  // and the expanded category hierarchy (> 9 categories) is accepted. Only fail on real
+  // structural/accounting mismatches or malformed provenance rows that are present.
+  if (Object.values(mismatches).some(Boolean)) {
     throw new Error(`Catalog reconciliation failed: ${JSON.stringify({ businessRows, categories: coverage.length, mismatches })}`);
   }
   const { rows: orderStates } = await db.query('SELECT status, count(*)::int AS total FROM orders GROUP BY status ORDER BY status');

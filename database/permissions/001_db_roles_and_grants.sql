@@ -168,8 +168,10 @@ BEGIN
     REVOKE ALL ON SEQUENCE public.catalog_sources_source_id_seq FROM lucid_app, lucid_report_reader;
     FOREACH provenance_table IN ARRAY ARRAY['catalog_sources', 'product_provenance', 'image_provenance']
     LOOP
+      -- Migration 034/035: remove redundant lucid_app_catalog_read; lucid_app_access below provides the single SELECT/RLS policy
+      -- while table-level GRANT remains strictly SELECT-only for lucid_app.
       EXECUTE format('DROP POLICY IF EXISTS lucid_app_catalog_read ON public.%I', provenance_table);
-      EXECUTE format('CREATE POLICY lucid_app_catalog_read ON public.%I FOR SELECT TO lucid_app USING (true)', provenance_table);
+      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', provenance_table);
     END LOOP;
   END IF;
   IF to_regclass('public.recommended_products') IS NOT NULL THEN
@@ -211,11 +213,91 @@ BEGIN
     'public.fn_enforce_pending_order_limit()',
     'public.fn_validate_recommended_product()',
     'public.fn_cleanup_inactive_recommended_product()',
-    'public.fn_enforce_hero_banners_max_10()'
+    'public.fn_enforce_hero_banners_max_10()',
+    'public.fn_membership_financial_identity()',
+    'public.fn_membership_payment_identity()',
+    'public.fn_membership_refund_identity()'
   ]
   LOOP
     IF to_regprocedure(provenance_table) IS NOT NULL THEN
       EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, lucid_app, lucid_report_reader', provenance_table);
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- 5. Declarative RLS & Policy Reconciliation (matches Migration 035 / LUCID-07)
+-- Ensures running setupRoles either before or after migrations produces identical
+-- RLS enablement (49/49 tables) and zero duplicate/dead policies.
+DO $$
+DECLARE
+  tbl TEXT;
+  app_all_tables CONSTANT TEXT[] := ARRAY[
+    'addresses', 'brands', 'cart_items', 'carts', 'catalog_sources',
+    'categories', 'colors', 'image_provenance', 'inventory', 'order_items',
+    'order_status_history', 'orders', 'payments', 'product_images',
+    'product_provenance', 'product_variants', 'products', 'promotion_gifts',
+    'promotion_products', 'promotion_usages', 'promotions', 'refunds',
+    'return_items', 'return_status_history', 'returns', 'reviews', 'roles',
+    'sizes', 'stock_check_items', 'stock_checks', 'stock_issue_items',
+    'stock_issues', 'stock_movements', 'stock_receipt_items', 'stock_receipts',
+    'storage_cleanup_jobs', 'suppliers', 'user_roles', 'users', 'vouchers',
+    'wishlists'
+  ];
+  report_read_tables CONSTANT TEXT[] := ARRAY[
+    'brands', 'categories', 'colors', 'inventory', 'order_items',
+    'order_status_history', 'orders', 'payments', 'product_images',
+    'product_variants', 'products', 'promotion_gifts', 'promotion_products',
+    'promotion_usages', 'promotions', 'refunds', 'return_items',
+    'return_status_history', 'returns', 'reviews', 'roles', 'sizes',
+    'stock_check_items', 'stock_checks', 'stock_issue_items', 'stock_issues',
+    'stock_movements', 'stock_receipt_items', 'stock_receipts', 'suppliers',
+    'user_roles', 'user_saved_vouchers', 'users', 'vouchers'
+  ];
+  report_denied_tables CONSTANT TEXT[] := ARRAY[
+    'addresses', 'cart_items', 'carts', 'catalog_sources',
+    'image_provenance', 'product_provenance', 'schema_migrations',
+    'storage_cleanup_jobs', 'wishlists'
+  ];
+BEGIN
+  FOR tbl IN
+    SELECT c.relname
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r'
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+  END LOOP;
+
+  IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+    DROP POLICY IF EXISTS lucid_app_access ON public.schema_migrations;
+    DROP POLICY IF EXISTS lucid_report_read ON public.schema_migrations;
+  END IF;
+
+  FOREACH tbl IN ARRAY report_denied_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', tbl);
+    END IF;
+  END LOOP;
+
+  FOREACH tbl IN ARRAY app_all_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_app_access ON public.%I', tbl);
+      EXECUTE format('CREATE POLICY lucid_app_access ON public.%I FOR ALL TO lucid_app USING (true) WITH CHECK (true)', tbl);
+    END IF;
+  END LOOP;
+
+  IF to_regclass('public.user_saved_vouchers') IS NOT NULL THEN
+    DROP POLICY IF EXISTS lucid_app_access ON public.user_saved_vouchers;
+    DROP POLICY IF EXISTS lucid_app_all_user_saved_vouchers ON public.user_saved_vouchers;
+    CREATE POLICY lucid_app_all_user_saved_vouchers ON public.user_saved_vouchers
+      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+  END IF;
+
+  FOREACH tbl IN ARRAY report_read_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', tbl);
+      EXECUTE format('CREATE POLICY lucid_report_read ON public.%I FOR SELECT TO lucid_report_reader USING (true)', tbl);
     END IF;
   END LOOP;
 END;

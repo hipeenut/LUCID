@@ -77,7 +77,7 @@ export function BrandsPage() {
   }, [filteredBrands]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+    <div className="mx-auto min-h-[75vh] max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
       {/* Editorial Monumental Header */}
       <header className="mx-auto max-w-3xl text-center">
         <div className="mx-auto h-px w-12 bg-bronze" aria-hidden="true" />
@@ -91,15 +91,20 @@ export function BrandsPage() {
           Danh mục các nhà mốt và thương hiệu thời trang đương đại được tuyển chọn theo chuẩn mực tối giản, tinh xảo và
           bền vững tại LUCID.
         </p>
-        {!loading && !error && brands.length > 0 && (
-          <p className="mt-5 text-[11px] font-medium tracking-[0.22em] text-muted tabular-nums uppercase">
-            {String(brands.length).padStart(2, '0')} Thương hiệu tuyển chọn
-          </p>
-        )}
+        <p
+          aria-hidden={loading || Boolean(error) || brands.length === 0 ? 'true' : undefined}
+          className="mt-5 min-h-[1rem] text-[11px] font-medium tracking-[0.22em] text-muted tabular-nums uppercase"
+        >
+          {!loading && !error && brands.length > 0
+            ? `${String(brands.length).padStart(2, '0')} Thương hiệu tuyển chọn`
+            : '\u00A0'}
+        </p>
       </header>
 
       {/* Search & A-Z Editorial Index Rail */}
-      {!loading && !error && brands.length > 0 && (
+      {loading ? (
+        <div className="mt-12 h-[140px] border-y border-border/60 py-6" aria-hidden="true" />
+      ) : !error && brands.length > 0 && (
         <div className="mt-12 space-y-6 border-y border-border py-6">
           <div className="mx-auto flex max-w-md items-center border-b border-ink/30 pb-2 transition-colors focus-within:border-ink">
             <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
@@ -182,7 +187,7 @@ export function BrandsPage() {
       )}
 
       {/* Architectural Typographic Brand Directory */}
-      <div className="mt-12">
+      <div className="mt-12 min-h-[480px]">
         {loading ? (
           <LoadingSkeleton rows={6} />
         ) : error ? (

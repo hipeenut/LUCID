@@ -3,6 +3,7 @@
 > **Ngày lập**: 2026-12-02 | **Task nguồn**: `T01`
 > **Nguồn sự thật**: [SRS.md](SRS.md) §2.1 & §9.3, [DECISIONS.md](DECISIONS.md) (`DEC-06`, `DEC-20`).
 > **Nguyên tắc vàng**: Mọi kiểm tra xác thực, vai trò (`RBAC`) và quyền sở hữu (`Ownership`) bắt buộc thực thi **tại Backend Express** và bổ trợ bởi **3 DB roles** ở PostgreSQL. Việc ẩn/hiện menu ở Frontend chỉ mang tính trải nghiệm người dùng, **không thay thế bảo vệ ở Server**.
+> **Đồng bộ `v1.1.3` (`2026-12-18`)**: Schema **49 bảng** đều bật RLS (`49/49`, `88` policy chuẩn trên local / `91` policy trên Supabase sau migration `035`, cộng thêm 3 policy có điều kiện cho `lucid_vercel`). Đã thu hồi quyền `INSERT`/`UPDATE` dư trên `schema_migrations` và 3 bảng provenance (`catalog_sources`, `product_provenance`, `image_provenance`) khỏi `lucid_app`/`lucid_vercel`, và bổ sung `SELECT` tối thiểu trên `roles`, `user_roles`, `user_saved_vouchers` cùng policy `lucid_report_read` trên `users` (vẫn giới hạn cột `(user_id, full_name, email, status)`) cho `lucid_report_reader`. `setupRoles.js` chạy nguyên tử trong một transaction với cluster advisory lock `(8411, 1)` và `(8411, 2)`.
 
 ---
 

@@ -1,6 +1,6 @@
-# DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (39 Bảng — 36 Bảng Nền + 3 Bảng Mở Rộng)
+# DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (49 Bảng — 36 Bảng Nền + 13 Bảng Mở Rộng)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Đồng bộ sau kiểm toán `v1.0.0` theo **14 migrations `001–014`**, **39 bảng**, **108 indexes**, **259 constraints** thực tế trên PostgreSQL).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` — `LUCID-09` theo **30 migrations `001–014`, `020–035`**, **49 bảng gốc**, **444 cột**, **335 cột `NOT NULL`**, **139 indexes**, **339 constraints** [`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`], **38 sequences**, **49/49 bảng bật RLS**).
 > **Chuẩn toàn cục**:
 > - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`).
 > - Tiền tệ VND: `NUMERIC(15,2)` (làm tròn nguyên `ROUND_HALF_UP`, lưu `.00`).
@@ -10,7 +10,7 @@
 
 ---
 
-## Thứ tự tạo bảng theo phụ thuộc FK (Migrations `001–014`)
+## Thứ tự tạo bảng theo phụ thuộc FK (30 Migrations `001–014`, `020–035`)
 
 1. `schema_migrations` *(kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*
 2. `001_init_users_catalog.sql`: `roles` → `users` → `user_roles` → `addresses` → `categories` → `brands` → `products` → `colors` → `sizes` → `product_variants` → `product_images` → `wishlists`
@@ -22,6 +22,10 @@
 8. `011_product_image_primary.sql`: chuẩn hóa gallery hiện có + partial unique index `uq_product_images_one_primary` trên `product_images(product_id) WHERE is_primary`
 9. `012_retire_cart_order_enhancements.sql`: dọn các đối tượng SQL thử nghiệm ngoài baseline `69d752f`
 10. `013_audit_remediation.sql` & `014_audit_final_hardening.sql`: bổ sung `refunds.cancelled_replacement_order_id`, partial unique indexes (`uq_refunds_return_payment_normal`, `uq_refunds_cancelled_replacement_payment`, `uq_stock_issue_items_issue_order_item`), +8 FK indexes nóng, `fn_calculate_return_gift_deduction`, `sp_reconcile_failed_delivery`, 6 trigger bất biến chứng từ kho (`OLD` + `NEW`), `security_invoker = true` cho 10 views, `search_path` cho toàn bộ routine và siết quyền tối thiểu DB roles.
+11. `020_membership_cod_spending.sql` → `026_v110_reporting_security_hardening.sql`: thêm `#40 membership_tiers` → `#41 customer_memberships` → `#42 membership_history`, `#43 storage_cleanup_jobs`, `#44 catalog_sources` → `#45 product_provenance`, `#46 image_provenance`; thêm `products.catalog_price_basis`; cưỡng chế giới hạn giỏ/đơn/5 đơn `PENDING`; thêm 2 view báo cáo (`vw_membership_tier_summary`, `vw_pending_orders_summary`) và thu hồi quyền `anon`/`authenticated`.
+12. `027_recommended_products.sql` → `029_hero_banners.sql`: thêm `#47 recommended_products`, `#48 flash_sales` (+ `order_items.flash_sale_id`), `#49 hero_banners`.
+13. `030_suggestions_and_cart_limit_fix.sql` → `034_cleanup_duplicate_rls_policies.sql`: mở rộng gợi ý 15 slot, cập nhật trần giỏ theo tổng số lượng & giá trị tức thời (`fn_cart_value_limit`), bổ sung cột crop ảnh không phá hủy cho `brands` (`032`) và `hero_banners` (`033`), dọn policy RLS trùng (`034`).
+14. `035_reconcile_schema_drift_and_rls.sql`: hợp nhất 3 hàm & 3 trigger bất biến định danh tài chính (`orders.user_id`, `payments.order_id`, `refunds.payment_id`), bật RLS `49/49` bảng, đồng bộ `88` policy chuẩn (`+3` `lucid_vercel_*_all` có điều kiện) và rà soát quyền tối thiểu `lucid_app`/`lucid_report_reader`.
 
 ---
 
@@ -76,7 +80,7 @@
 | --- | --- | :---: | --- | --- |
 | `category_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `parent_id` | `BIGINT` | `NULL` | — | `FK → categories(category_id) ON DELETE RESTRICT`, `CHECK (parent_id <> category_id)` |
-| `name` | `VARCHAR(120)` | `NOT NULL` | — | Tên danh mục (9 danh mục chính theo SRS) |
+| `name` | `VARCHAR(120)` | `NOT NULL` | — | Tên danh mục (cây phân cấp mở rộng; xem `LUCID-03: ACCEPTED CHANGE` — không giới hạn cứng 9 danh mục) |
 | `slug` | `VARCHAR(140)` | `NOT NULL` | — | `UNIQUE` |
 | `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` |
 | `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự hiển thị |
@@ -91,6 +95,9 @@
 | `slug` | `VARCHAR(140)` | `NOT NULL` | — | `UNIQUE` |
 | `description` | `TEXT` | `NULL` | — | Mô tả thương hiệu |
 | `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` |
+| `banner_image_url` | `TEXT` | `NULL` | — | *(Migration `032`)* URL ảnh banner thương hiệu 16:9 đã crop; ràng buộc cặp `chk_brands_banner_pair` |
+| `banner_original_image_url` | `TEXT` | `NULL` | — | *(Migration `032`)* URL ảnh gốc bảo toàn để recrop không phá hủy |
+| `banner_crop_config` | `JSONB` | `NULL` | — | *(Migration `032`)* Tọa độ chuẩn hóa `{x, y, width, height}`; `chk_brands_banner_crop_valid` (`x,y >= 0`, `width,height > 0`, `x+width <= 1.001`, `y+height <= 1.001`) |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
 
@@ -105,6 +112,7 @@
 | `description` | `TEXT` | `NULL` | — | Mô tả chi tiết chất liệu/kiểu dáng |
 | `gender` | `VARCHAR(15)` | `NOT NULL` | `'UNISEX'` | `CHECK (gender IN ('MEN','WOMEN','UNISEX'))` (`BR-09`) |
 | `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('ACTIVE','INACTIVE'))` (`BR-07`, `BR-08`) |
+| `catalog_price_basis` | `VARCHAR` | `NULL` | — | *(Migration `025`)* Cơ sở giá niêm yết; `CHECK (catalog_price_basis IN ('SIMULATED_VND','VERIFIED_VND'))` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua trigger |
 
@@ -353,6 +361,7 @@
 | `is_gift` | `BOOLEAN` | `NOT NULL` | `FALSE` | `TRUE` nếu là quà tặng `BUY_X_GET_Y` |
 | `gift_reference_price` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-15`)* Snapshot giá bán quà để khấu trừ nếu trả hàng không trả quà |
 | `source_promotion_id` | `BIGINT` | `NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` (chương trình KM trực tiếp/quà áp dụng cho dòng) |
+| `flash_sale_id` | `BIGINT` | `NULL` | — | *(Migration `028`)* `FK → flash_sales(flash_sale_id) ON DELETE SET NULL` (truy vết đợt Flash Sale áp dụng để hoàn quota khi hủy đơn) |
 - **Ràng buộc bảng**: `CHECK ((is_gift = TRUE AND unit_price = 0 AND direct_discount_amount = 0 AND voucher_discount_amount = 0 AND line_total = 0) OR (is_gift = FALSE AND line_total = (unit_price * quantity) - direct_discount_amount - voucher_discount_amount))`
 
 ### `#26` `order_status_history`
@@ -634,3 +643,55 @@
 | `mime_type` / `width` / `height` | `VARCHAR(20)` / `INTEGER` | `NOT NULL` | — | Chỉ `image/jpeg`, `image/png`, `image/webp`; `<= 8192px`, tổng `<= 16MP` |
 | `verification_status` / `rights_status` | `VARCHAR(20)` | `NOT NULL` | `'NEEDS_REVIEW'` | Bắt buộc có `verification_evidence` & `rights_evidence` khi `VERIFIED` |
 | `source_image_locator` / `attribution` / `transformations` / `uploaded_at` | `TEXT` / `TIMESTAMPTZ` | `NULL` / `NOT NULL` | — | Vị trí tệp trong archive gốc, ghi công CC BY 4.0, mô tả chuyển đổi WebP và thời điểm tải lên R2 |
+
+> **Lưu ý `v1.1.3` (`LUCID-01: REMOVED REQUIREMENT`)**: Ba bảng `#44 catalog_sources`, `#45 product_provenance`, `#46 image_provenance` được giữ nguyên cấu trúc và dữ liệu/ràng buộc, nhưng hồ sơ nguồn gốc là **tùy chọn** (không còn điều kiện bắt buộc nghiệm thu).
+
+---
+
+## Nhóm 6 — Tuyển chọn, Flash Sale & Hero Banner `v1.1.0–v1.1.3` (3 bảng: `#47`–`#49`)
+
+> **Cập nhật 2026-12-18 (`Migrations 027–035`)**: Tổng schema đạt đúng **49 bảng gốc** (`444` cột bảng gốc, `335` cột `NOT NULL`, `339` constraints: `49 PK / 96 FK / 34 UNIQUE / 160 CHECK`, `139` indexes, `38` sequences, `49/49` bảng bật RLS).
+
+### `#47` `recommended_products` *(Migrations `027`, `030`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `slot` | `SMALLINT` | `NOT NULL` | — | `PK`, `chk_recommended_products_slot`: `CHECK (slot >= 1 AND slot <= 15)` |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → products(product_id) ON DELETE CASCADE` |
+| `updated_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm cập nhật slot |
+- **Trigger**: `trg_validate_recommended_product` (chặn gắn sản phẩm không `ACTIVE`), `trg_cleanup_inactive_recommended_product` trên `products` (tự gỡ khi sản phẩm rời `ACTIVE`).
+
+### `#48` `flash_sales` *(Migration `028`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `flash_sale_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE CASCADE`; partial unique `uq_flash_sales_active_product (product_id) WHERE status = 'ACTIVE'` |
+| `title` | `VARCHAR(180)` | `NOT NULL` | `'Flash Sale'` | Tiêu đề đợt Flash Sale |
+| `discount_percent` | `NUMERIC(5,2)` | `NOT NULL` | — | `CHECK (discount_percent > 0 AND discount_percent <= 95)` |
+| `quantity_limit` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity_limit > 0)` |
+| `quantity_used` | `INTEGER` | `NOT NULL` | `0` | `CHECK (quantity_used >= 0 AND quantity_used <= quantity_limit)` |
+| `start_at` | `TIMESTAMPTZ` | `NOT NULL` | — | Thời điểm bắt đầu |
+| `end_at` | `TIMESTAMPTZ` | `NOT NULL` | — | `CHECK (end_at > start_at)` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | `CHECK (status IN ('DRAFT','ACTIVE','PAUSED','ENDED'))` |
+| `created_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua `trg_flash_sales_updated_at` |
+
+### `#49` `hero_banners` *(Migrations `029`, `033`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `banner_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `image_url` | `TEXT` | `NOT NULL` | — | URL ảnh banner hiển thị (đã crop nếu có `crop_config`) |
+| `title` | `VARCHAR(180)` | `NULL` | — | Tiêu đề tùy chọn |
+| `subtitle` | `VARCHAR(300)` | `NULL` | — | Phụ đề tùy chọn |
+| `link_url` | `VARCHAR(255)` | `NULL` | — | Đường dẫn điều hướng tùy chọn |
+| `width` | `INTEGER` | `NOT NULL` | — | `CHECK (width > 0)`, `chk_hero_banners_landscape`: `CHECK (width > height)` |
+| `height` | `INTEGER` | `NOT NULL` | — | `CHECK (height > 0)` |
+| `sort_order` | `SMALLINT` | `NOT NULL` | `1` | `CHECK (sort_order >= 1 AND sort_order <= 10)` |
+| `is_active` | `BOOLEAN` | `NOT NULL` | `TRUE` | Cờ bật/tắt hiển thị; index `idx_hero_banners_active_sort (is_active, sort_order, banner_id)` |
+| `created_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE SET NULL` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Tự cập nhật qua `trg_hero_banners_updated_at` |
+| `original_image_url` | `TEXT` | `NULL` | — | *(Migration `033`)* URL ảnh gốc bảo toàn để recrop không phá hủy |
+| `crop_config` | `JSONB` | `NULL` | — | *(Migration `033`)* Tọa độ chuẩn hóa `{x, y, width, height}`; `chk_hero_banners_crop_valid` |
+- **Trigger**: `trg_hero_banners_max_10` (chặn vượt quá `10` bản ghi hero banner).

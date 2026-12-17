@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { login, api } from './helpers.js';
+import { createE2ePool } from './db.js';
+
+const pool = createE2ePool();
+test.afterAll(async () => {
+  await pool.end();
+});
 
 test('public storefront routes, search, filters and sort use real API',async({page})=>{
   await page.goto('/products?search=ao+thun');
@@ -69,6 +75,12 @@ for(const width of [375,768,1024,1440])test(`responsive and accessibility ${widt
   expect(axe.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.screenshot({path:info.outputPath(`modal-${width}.png`)});
   await page.keyboard.press('Escape');await expect(modal).not.toBeVisible();await expect(page.getByRole('button',{name:'Thêm mới',exact:true})).toBeFocused();
+  // LUCID-12: Sequential modal reopen & close via close button restores focus to the exact trigger across engines
+  await page.getByRole('button',{name:'Thêm mới',exact:true}).click();
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button',{name:'Đóng hộp thoại',exact:true}).click();
+  await expect(modal).not.toBeVisible();
+  await expect(page.getByRole('button',{name:'Thêm mới',exact:true})).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -171,13 +183,22 @@ test('Admin SRS UI: category parentId, colors & sizes creation, promotion status
 
 test('Admin edits category brand supplier and SKU price, persisted after reload',async({page})=>{
   await login(page,'admin');const stamp=Date.now();
-  for(const [route,nameLabel,extra] of [['categories','Tên danh mục',{Slug:`e2e-category-${stamp}`}],['brands','Tên thương hiệu',{Slug:`e2e-brand-${stamp}`,'Mô tả':'E2E description'}],['suppliers','Tên nhà cung cấp',{'Điện thoại':'0901234567',Email:'e2e@lucid.test','Địa chỉ':'Test address'}]]){
+  const entities = [
+    ['categories', 'Tên danh mục', 'Lưu thông tin', { Slug: `e2e-category-${stamp}` }, 'categories', 'slug', `e2e-category-${stamp}`],
+    ['brands', 'Tên thương hiệu', 'Lưu thương hiệu', { Slug: `e2e-brand-${stamp}`, 'Mô tả': 'E2E description' }, 'brands', 'slug', `e2e-brand-${stamp}`],
+    ['suppliers', 'Tên nhà cung cấp', 'Lưu thông tin', { 'Điện thoại': '0901234567', Email: `e2e-${stamp}@lucid.test`, 'Địa chỉ': 'Test address' }, 'suppliers', 'email', `e2e-${stamp}@lucid.test`],
+  ];
+  for(const [route, nameLabel, saveLabel, extra, table, lookupCol, lookupVal] of entities){
     const name=`E2E ${route} ${stamp}`;
     await page.goto(`/admin/${route}`);await page.getByRole('button',{name:'Thêm mới',exact:true}).click();let modal=page.getByRole('dialog');await modal.getByLabel(nameLabel).fill(name);
     for(const [label,value] of Object.entries(extra))await modal.getByLabel(label).fill(value);
-    await modal.getByRole('button',{name:'Lưu thông tin'}).click();await expect(modal).not.toBeVisible();
-    const row=page.getByRole('row').filter({hasText:name});await row.getByRole('button',{name:'Chỉnh sửa'}).click();modal=page.getByRole('dialog');await modal.getByLabel(nameLabel).fill(name+' edited');await modal.getByRole('button',{name:'Lưu thông tin'}).click();await expect(modal).not.toBeVisible();
+    await modal.getByRole('button',{name:saveLabel,exact:true}).click();await expect(modal).not.toBeVisible();
+    const createdRow=(await pool.query(`SELECT name, status FROM ${table} WHERE ${lookupCol}=$1`,[lookupVal])).rows[0];
+    expect(createdRow).toEqual({name,status:'ACTIVE'});
+    const row=page.getByRole('row').filter({hasText:name});await row.getByRole('button',{name:'Chỉnh sửa'}).click();modal=page.getByRole('dialog');await modal.getByLabel(nameLabel).fill(name+' edited');await modal.getByRole('button',{name:saveLabel,exact:true}).click();await expect(modal).not.toBeVisible();
     await page.reload();await expect(page.getByRole('row').filter({hasText:name+' edited'})).toBeVisible();
+    const updatedRow=(await pool.query(`SELECT name, status FROM ${table} WHERE ${lookupCol}=$1`,[lookupVal])).rows[0];
+    expect(updatedRow).toEqual({name:name+' edited',status:'ACTIVE'});
   }
   const baseProd=await api(page,'get','/products/ao-thun-cotton-supima-lucid');
   await page.goto('/admin/variants');
@@ -190,4 +211,6 @@ test('Admin edits category brand supplier and SKU price, persisted after reload'
   await expect.poll(async()=>page.getByLabel('Chọn sản phẩm').locator(`option[value="${baseProd.productId}"]`).count()).toBe(1);
   await page.getByLabel('Chọn sản phẩm').selectOption(String(baseProd.productId));
   await expect(page.getByText('790.000',{exact:false}).first()).toBeVisible();
+  const dbPrices=(await pool.query('SELECT selling_price FROM product_variants WHERE product_id=$1 ORDER BY variant_id ASC',[baseProd.productId])).rows.map(r=>r.selling_price);
+  expect(dbPrices).toContain('790000.00');
 });

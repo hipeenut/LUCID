@@ -187,36 +187,162 @@ export function StatusBadge({ status, label, kind = 'auto' }) {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Modal({ open, onClose, title, subtitle, children, size = 'md' }) {
+const INTERACTIVE_TRIGGER_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [role="button"], [tabindex]:not([tabindex="-1"])';
+
+const openOverlayStack = [];
+let savedBodyOverflow = '';
+let lastActivatedRef = null;
+let lastActivatedAt = 0;
+let triggerTrackingInstalled = false;
+
+function ensureTriggerTracking() {
+  if (triggerTrackingInstalled || typeof document === 'undefined') return;
+  triggerTrackingInstalled = true;
+  const record = (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const interactive = target.closest(INTERACTIVE_TRIGGER_SELECTOR);
+    if (!interactive) return;
+    lastActivatedRef = typeof WeakRef === 'function' ? new WeakRef(interactive) : interactive;
+    lastActivatedAt = Date.now();
+  };
+  document.addEventListener('pointerdown', record, true);
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Enter' || event.key === ' ') record(event);
+    },
+    true
+  );
+}
+
+ensureTriggerTracking();
+
+function resolveReturnFocusElement(returnFocusTo, container) {
+  const explicit =
+    returnFocusTo && typeof returnFocusTo === 'object' && 'current' in returnFocusTo
+      ? returnFocusTo.current
+      : returnFocusTo;
+  if (explicit instanceof HTMLElement && explicit.isConnected && !container?.contains(explicit)) {
+    return explicit;
+  }
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active.isConnected &&
+    active !== document.body &&
+    active !== document.documentElement &&
+    !container?.contains(active)
+  ) {
+    return active;
+  }
+  if (Date.now() - lastActivatedAt <= 2500 && lastActivatedRef) {
+    const candidate = typeof WeakRef === 'function' && lastActivatedRef instanceof WeakRef
+      ? lastActivatedRef.deref()
+      : lastActivatedRef;
+    if (candidate instanceof HTMLElement && candidate.isConnected && !container?.contains(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function restoreTriggerFocus(trigger) {
+  if (!(trigger instanceof HTMLElement) || !trigger.isConnected) return;
+  const attempt = () => {
+    if (!trigger.isConnected) return;
+    const topOverlay = openOverlayStack[openOverlayStack.length - 1];
+    if (topOverlay && !topOverlay.contains(trigger)) return;
+    trigger.focus({ preventScroll: true });
+  };
+  attempt();
+  // WebKit/Safari may reset focus to document.body after native <dialog>.close() completes.
+  queueMicrotask(() => {
+    const active = document.activeElement;
+    if (active === document.body || active === document.documentElement || active === null) {
+      attempt();
+    }
+  });
+}
+
+function pushOverlay(el) {
+  if (openOverlayStack.length === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openOverlayStack.push(el);
+}
+
+function popOverlay(el) {
+  const idx = openOverlayStack.lastIndexOf(el);
+  if (idx !== -1) openOverlayStack.splice(idx, 1);
+  if (openOverlayStack.length === 0) {
+    document.body.style.overflow = savedBodyOverflow;
+  }
+}
+
+function getVisibleFocusables(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.offsetParent !== null && !el.closest('fieldset:disabled') && !el.closest('[aria-hidden="true"]')
+  );
+}
+
+export function Modal({ open, onClose, title, subtitle, children, size = 'md', returnFocusTo = null }) {
   const dialogRef = useRef(null);
+  const returnFocusToRef = useRef(returnFocusTo);
   const titleId = useId();
+
+  useEffect(() => {
+    returnFocusToRef.current = returnFocusTo;
+  }, [returnFocusTo]);
+
   useEffect(() => {
     if (!open || !dialogRef.current) return undefined;
+    ensureTriggerTracking();
     const dialog = dialogRef.current;
-    const trigger = document.activeElement;
-    const overflow = document.body.style.overflow;
+    const trigger = resolveReturnFocusElement(returnFocusToRef.current, dialog);
+    pushOverlay(dialog);
     if (!dialog.open) dialog.showModal();
-    document.body.style.overflow = 'hidden';
+    if (!dialog.contains(document.activeElement)) {
+      const focusables = getVisibleFocusables(dialog);
+      if (focusables.length > 0) focusables[0].focus({ preventScroll: true });
+      else dialog.focus({ preventScroll: true });
+    }
     return () => {
       if (dialog.open) dialog.close();
-      document.body.style.overflow = overflow;
-      if (trigger?.isConnected) trigger.focus();
+      popOverlay(dialog);
+      restoreTriggerFocus(trigger);
     };
   }, [open]);
+
   const handleKeyDown = (e) => {
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusables = Array.from(dialogRef.current.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-      (el) => el.offsetParent !== null && !el.closest('fieldset:disabled')
-    );
-    if (!focusables.length) return;
+    if (!dialogRef.current || openOverlayStack[openOverlayStack.length - 1] !== dialogRef.current) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose?.();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const focusables = getVisibleFocusables(dialogRef.current);
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     if (e.shiftKey) {
-      if (document.activeElement === first || document.activeElement === dialogRef.current) {
+      if (
+        document.activeElement === first ||
+        document.activeElement === dialogRef.current ||
+        !dialogRef.current.contains(document.activeElement)
+      ) {
         e.preventDefault();
         last.focus();
       }
-    } else if (document.activeElement === last) {
+    } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
       e.preventDefault();
       first.focus();
     }
@@ -226,16 +352,21 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md' })
   return createPortal(
     <dialog
       ref={dialogRef}
+      tabIndex={-1}
       aria-labelledby={titleId}
       aria-modal="true"
       onKeyDown={handleKeyDown}
       onCancel={(e) => {
         e.preventDefault();
-        onClose?.();
+        if (openOverlayStack[openOverlayStack.length - 1] === dialogRef.current) {
+          onClose?.();
+        }
       }}
-      className="fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/50 p-4 text-ink backdrop:bg-transparent"
+      className="fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/50 p-4 text-ink outline-none backdrop:bg-transparent"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
+        if (e.target === e.currentTarget && openOverlayStack[openOverlayStack.length - 1] === dialogRef.current) {
+          onClose?.();
+        }
       }}
     >
       <div className={`max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
@@ -262,38 +393,41 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md' })
   );
 }
 
-export function Drawer({ open, onClose, title, side = 'left', className = '', children }) {
+export function Drawer({ open, onClose, title, side = 'left', className = '', children, returnFocusTo = null }) {
   const panelRef = useRef(null);
+  const returnFocusToRef = useRef(returnFocusTo);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
 
   useEffect(() => {
-    if (!open) return undefined;
-    const trigger = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    returnFocusToRef.current = returnFocusTo;
+    onCloseRef.current = onClose;
+  }, [returnFocusTo, onClose]);
 
+  useEffect(() => {
+    if (!open || !panelRef.current) return undefined;
+    ensureTriggerTracking();
     const panel = panelRef.current;
-    if (panel) {
-      const focusables = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null
-      );
-      if (focusables.length > 0) focusables[0].focus();
-      else panel.focus();
-    }
+    const trigger = resolveReturnFocusElement(returnFocusToRef.current, panel);
+    pushOverlay(panel);
+
+    const focusables = getVisibleFocusables(panel);
+    if (focusables.length > 0) focusables[0].focus({ preventScroll: true });
+    else panel.focus({ preventScroll: true });
 
     const onKeyDown = (e) => {
+      if (openOverlayStack[openOverlayStack.length - 1] !== panel) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose?.();
+        e.stopPropagation();
+        onCloseRef.current?.();
         return;
       }
-      if (e.key === 'Tab' && panel) {
-        const focusables = Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-          (el) => el.offsetParent !== null
-        );
-        if (!focusables.length) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
+      if (e.key === 'Tab') {
+        const items = getVisibleFocusables(panel);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
         if (e.shiftKey) {
           if (document.activeElement === first || !panel.contains(document.activeElement)) {
             e.preventDefault();
@@ -308,10 +442,10 @@ export function Drawer({ open, onClose, title, side = 'left', className = '', ch
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
-      if (trigger?.isConnected) trigger.focus();
+      popOverlay(panel);
+      restoreTriggerFocus(trigger);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -365,6 +499,7 @@ export function ConfirmDialog({
   reasonLabel = 'Lý do thực hiện',
   reasonPlaceholder = 'Nhập lý do chi tiết...',
   loading = false,
+  returnFocusTo = null,
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -395,7 +530,7 @@ export function ConfirmDialog({
   };
 
   return (
-    <Modal open={open} onClose={handleClose} title={title} size="sm">
+    <Modal open={open} onClose={handleClose} title={title} size="sm" returnFocusTo={returnFocusTo}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {description && <p className="text-sm leading-relaxed text-muted-strong">{description}</p>}
         {requireReason && (

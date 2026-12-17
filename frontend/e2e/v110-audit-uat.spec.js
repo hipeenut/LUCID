@@ -2,8 +2,9 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { login, api } from './helpers.js';
-import { pool } from '../../backend/src/config/db.js';
+import { createE2ePool } from './db.js';
 
+const pool = createE2ePool();
 const evidenceDir = process.env.LUCID_UAT_EVIDENCE_DIR || '';
 
 test.afterAll(async () => {
@@ -65,19 +66,33 @@ test('v1.1.0 HomePage renders DB-driven catalog imagery and passes WCAG 2.1 AA',
   expect(pageErrors).toEqual([]);
 });
 
-test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async ({ page }) => {
+test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async ({ page, context }) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
   await login(page, 'customer1');
   await page.goto('/account/membership');
-  await expect(page.getByRole('heading', { name: 'Hạng thành viên' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Quyền lợi thành viên' })).toBeVisible();
+  // In Playwright 1.65.2 + Firefox 159.0, combining getByRole('region') and
+  // AxeBuilder.analyze() on the same Page instance (in either order) crashes
+  // the Gecko content process (LUCID-10). Wait with DOM selectors here so the
+  // full unchanged WCAG 2.0/2.1 A/AA AxeBuilder audit runs cleanly, then verify
+  // the ARIA heading/region landmark roles in a fresh sibling page.
+  await expect(page.locator('h2', { hasText: 'Hạng thành viên' })).toBeVisible();
+  await expect(page.locator('section[aria-label="Quyền lợi thành viên"]')).toBeVisible();
   await expect(page.getByText('Kích hoạt thành viên')).toBeVisible();
   await maybeShot(page, 'uat_membership_customer.png');
 
   const memberAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(memberAxe.violations, 'AccountMembershipPage WCAG violations').toEqual([]);
+
+  const rolePage = await context.newPage();
+  try {
+    await rolePage.goto('/account/membership');
+    await expect(rolePage.getByRole('heading', { name: 'Hạng thành viên' })).toBeVisible();
+    await expect(rolePage.getByRole('region', { name: 'Quyền lợi thành viên' })).toBeVisible();
+  } finally {
+    await rolePage.close();
+  }
 
   await page.goto('/account/orders');
   await expect(page.getByText(/\/5\b/)).toBeVisible();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, EmptyState, ErrorState, Input, LoadingSkeleton, Modal, Select, StatusBadge } from '../ui/UIKit.jsx';
@@ -13,6 +13,7 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
   const [draft, setDraft] = useState(null);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const triggerRef = useRef(null);
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try { setItems((await api.get(endpoint)).data || []); }
@@ -20,7 +21,10 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
     finally { setLoading(false); }
   }, [endpoint]);
   useEffect(() => { load(); }, [load]);
-  const open = (item = null) => {
+  const open = (item = null, event = null) => {
+    if (event?.currentTarget instanceof HTMLElement) {
+      triggerRef.current = event.currentTarget;
+    }
     setEditing(item);
     setDraft(
       Object.fromEntries(
@@ -64,7 +68,7 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
       <h1 className="font-serif text-3xl font-semibold text-ink">{title}</h1>
-      <Button onClick={() => open()}>Thêm mới</Button>
+      <Button onClick={(e) => open(null, e)}>Thêm mới</Button>
     </div>
     <Input label="Tìm kiếm" value={search} onChange={e => setSearch(e.target.value)} />
     {loading ? <LoadingSkeleton rows={4} /> : error ? <ErrorState message={error} onRetry={load} /> : !filtered.length ? <EmptyState title="Không có dữ liệu phù hợp" /> : <>
@@ -75,12 +79,12 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
           <tbody className="divide-y divide-border">{filtered.map(item => <tr key={item[idKey]}>
             {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{f.renderCell ? f.renderCell(item, items) : (item[f.key] ?? '—')}</td>)}
             <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={() => open(item)}>Chỉnh sửa</Button></td>
+            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={(e) => open(item, e)}>Chỉnh sửa</Button></td>
           </tr>)}</tbody>
         </table>
       </div>
     </>}
-    <Modal open={Boolean(draft)} onClose={() => !saving && setDraft(null)} title={editing ? 'Chỉnh sửa thông tin' : 'Thêm mới'}>
+    <Modal open={Boolean(draft)} onClose={() => !saving && setDraft(null)} title={editing ? 'Chỉnh sửa thông tin' : 'Thêm mới'} returnFocusTo={triggerRef}>
       {draft && <form onSubmit={save} className="space-y-4">
         {fields.map(f => f.type === 'select' ? (
           <Select key={f.key} label={f.label} required={f.required} value={draft[f.key]} onChange={e => setDraft({ ...draft, [f.key]: e.target.value })}>

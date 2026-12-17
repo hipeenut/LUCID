@@ -5,24 +5,27 @@ import { ProtectedRoute } from '../components/ProtectedRoute.jsx';
 import { LoadingSkeleton } from '../components/ui/UIKit.jsx';
 
 import { HomePage } from '../pages/storefront/HomePage.jsx';
-import { CatalogPage } from '../pages/storefront/CatalogPage.jsx';
-import { ProductDetailPage } from '../pages/storefront/ProductDetailPage.jsx';
-import { BrandsPage, FlashSalePage } from '../pages/storefront/BrandsAndFlashSalePages.jsx';
-import { WishlistPage, CartPage } from '../pages/storefront/WishlistAndCartPages.jsx';
-import { CheckoutPage, OrderSuccessPage } from '../pages/storefront/CheckoutAndSuccessPages.jsx';
-import { LoginPage, RegisterPage } from '../pages/storefront/AuthPages.jsx';
-import {
-  AccountLayout,
-  AccountProfilePage,
-  AccountAddressesPage,
-  AccountVouchersPage,
-  AccountOrdersPage,
-  AccountOrderDetailPage,
-  AccountReturnsPage,
-  AccountReviewsPage,
-} from '../pages/storefront/AccountPages.jsx';
 
 const lazyNamed = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+
+const CatalogPage = lazyNamed(() => import('../pages/storefront/CatalogPage.jsx'), 'CatalogPage');
+const ProductDetailPage = lazyNamed(() => import('../pages/storefront/ProductDetailPage.jsx'), 'ProductDetailPage');
+const BrandsPage = lazyNamed(() => import('../pages/storefront/BrandsAndFlashSalePages.jsx'), 'BrandsPage');
+const FlashSalePage = lazyNamed(() => import('../pages/storefront/BrandsAndFlashSalePages.jsx'), 'FlashSalePage');
+const WishlistPage = lazyNamed(() => import('../pages/storefront/WishlistAndCartPages.jsx'), 'WishlistPage');
+const CartPage = lazyNamed(() => import('../pages/storefront/WishlistAndCartPages.jsx'), 'CartPage');
+const CheckoutPage = lazyNamed(() => import('../pages/storefront/CheckoutAndSuccessPages.jsx'), 'CheckoutPage');
+const OrderSuccessPage = lazyNamed(() => import('../pages/storefront/CheckoutAndSuccessPages.jsx'), 'OrderSuccessPage');
+const LoginPage = lazyNamed(() => import('../pages/storefront/AuthPages.jsx'), 'LoginPage');
+const RegisterPage = lazyNamed(() => import('../pages/storefront/AuthPages.jsx'), 'RegisterPage');
+const AccountLayout = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountLayout');
+const AccountProfilePage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountProfilePage');
+const AccountAddressesPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountAddressesPage');
+const AccountVouchersPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountVouchersPage');
+const AccountOrdersPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountOrdersPage');
+const AccountOrderDetailPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountOrderDetailPage');
+const AccountReturnsPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountReturnsPage');
+const AccountReviewsPage = lazyNamed(() => import('../pages/storefront/AccountPages.jsx'), 'AccountReviewsPage');
 
 const AdminLayout = lazyNamed(() => import('../layouts/AdminLayout.jsx'), 'AdminLayout');
 const AdminDashboardPage = lazyNamed(() => import('../pages/admin/AdminDashboardAndReportsPages.jsx'), 'AdminDashboardPage');
