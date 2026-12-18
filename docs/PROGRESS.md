@@ -1,7 +1,6 @@
 # PROGRESS.md — LUCID | Nhật Ký Mốc Phát Triển Dự Án
 
 > **Cập nhật lần cuối**: 2026-12-18 (`v1.1.3` — nhánh `fix/v1.1.3-stability`).
-> **Lưu ý lưu trữ**: Bản nhật ký điều phối nội bộ chi tiết giai đoạn `T00–v1.0.1` đã được lưu nguyên trạng ngoài repository tại `C:/ProjectGit/LUCID-INTERNAL-ARCHIVE/PROGRESS-v1.0.1-internal.md` (không viết lại lịch sử Git).
 > **Khai báo sử dụng AI (Minh bạch học thuật)**: Dự án có sử dụng trợ lý lập trình AI hỗ trợ biên soạn mã nguồn, kiểm thử, rà soát bảo mật và tài liệu kỹ thuật dưới sự định hướng, kiểm duyệt và quyết định nghiệp vụ của chủ dự án.
 
 ---
@@ -10,9 +9,9 @@
 
 | Chỉ số | Giá trị |
 | --- | --- |
-| **Phiên bản mục tiêu** | `v1.1.3` — Stability & Database Integrity Update *(đang chuẩn bị trên `fix/v1.1.3-stability`, chưa merge `main`)* |
-| **Production hiện hành** | `https://lucid-fashion-boutique.vercel.app` (Supabase PostgreSQL 17.12, Cloudflare R2 `lucid01`, commit `0ac09b3`) |
-| **Tag phát hành gần nhất** | `v1.1.2` (`026aab7`) |
+| **Phiên bản mục tiêu** | `v1.1.3` — Stability & Database Integrity Update |
+| **Production hiện hành** | `https://lucid-fashion-boutique.vercel.app` (Supabase PostgreSQL 17.12, Cloudflare R2 `lucid01`) |
+| **Các bản phát hành** | [GitHub Releases](https://github.com/hipeenut/LUCID/releases) |
 | **Schema PostgreSQL (`v1.1.3`)** | **49 bảng gốc** (`444` cột, `335` `NOT NULL`), **30 migrations** (`001–014`, `020–035`), **12 views**, **44 functions**, **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints**, **49/49 RLS** |
 | **Báo cáo kiểm thử chi tiết** | Xem [TEST_REPORT.md](TEST_REPORT.md) |
 
@@ -31,4 +30,4 @@
 | 2026-12-14 | `v1.1.1` | `e9c95aa` | Cưỡng chế giới hạn giá trị giỏ tức thời (`031_strict_cart_value_limit.sql`) và cảnh báo dừng thêm khi chạm trần SL/giá trị. |
 | 2026-12-14 | `v1.1.2` | `026aab7` | Hiển thị toàn bộ thương hiệu trong spotlight và thêm bộ crop banner thương hiệu không phá hủy (`032_brand_banner_crop.sql`). |
 | 2026-12-15 | Post-`v1.1.2` UX & Hardening | `0ac09b3` | Thiết kế lại trang danh bạ thương hiệu Maison A–Z, hiển thị tên đầy đủ & hạng thành viên trên header, crop hero banner (`033`), tối ưu WebP phía client & thông báo 413, tắt cache `/banners`, cải thiện hero CLS/WCAG/`robots.txt`, dọn RLS trùng (`034`). |
-| 2026-12-18 | `v1.1.3` *(pre-release)* | `fix/v1.1.3-stability` | Khắc phục `9/9` vấn đề kỹ thuật từ kiểm toán `2026-12-15` (`LUCID-04..LUCID-12`), cập nhật `LUCID-01` (`REMOVED REQUIREMENT`), `LUCID-02` (`OWNER MANAGED`), `LUCID-03` (`ACCEPTED CHANGE`), bổ sung migration `035_reconcile_schema_drift_and_rls.sql`, bọc nguyên tử `setupRoles.js` với cluster advisory lock, tối ưu bundle Vite 8, sửa focus trap/restore Modal đa trình duyệt, thêm `touch-action: none` cho bộ crop banner thương hiệu, đồng bộ toàn bộ tài liệu CSDL & OpenAPI `1.1.3`. Xem [TEST_REPORT.md](TEST_REPORT.md#10-kết-quả-kiểm-thử-hồi-quy--tái-kiểm-toán-v113-2026-12-18) cho số liệu kiểm chứng sau sửa. |
+| 2026-12-18 | `v1.1.3` | `fix/v1.1.3-stability` | Khắc phục `9/9` vấn đề kỹ thuật từ kiểm toán `2026-12-15` (`LUCID-04..LUCID-12`), cập nhật `LUCID-01` (`REMOVED REQUIREMENT`), `LUCID-02` (`OWNER MANAGED`), `LUCID-03` (`ACCEPTED CHANGE`), bổ sung migration `035_reconcile_schema_drift_and_rls.sql`, bọc nguyên tử `setupRoles.js` với cluster advisory lock, tối ưu bundle Vite 8, sửa focus trap/restore Modal đa trình duyệt, thêm `touch-action: none` cho bộ crop banner thương hiệu, đồng bộ toàn bộ tài liệu CSDL & OpenAPI `1.1.3`. Xem [TEST_REPORT.md](TEST_REPORT.md#10-kết-quả-kiểm-thử-hồi-quy--tái-kiểm-toán-v113-2026-12-18) cho số liệu kiểm chứng sau sửa. |

@@ -8,7 +8,33 @@
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
 REVOKE EXECUTE ON ALL PROCEDURES IN SCHEMA public FROM PUBLIC;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
+-- PG17 applies default ACLs of the creating role, never those inherited via
+-- membership. A schema REVOKE can only undo a schema GRANT, not the built-in
+-- global PUBLIC grant. Cover both scopes, before transferring ownership.
+DO $defaults$
+DECLARE
+  creator name;
+  target_role name;
+BEGIN
+  FOR creator IN
+    SELECT DISTINCT rolname FROM pg_catalog.pg_roles r
+    WHERE rolname IN (current_user, 'lucid_owner')
+       OR EXISTS (SELECT FROM pg_catalog.pg_proc p
+                  WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = r.oid
+                    AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d
+                                    WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))
+  LOOP
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I REVOKE EXECUTE ON ROUTINES FROM PUBLIC', creator);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM PUBLIC', creator);
+    FOR target_role IN SELECT rolname FROM pg_catalog.pg_roles
+      WHERE rolname IN ('anon', 'authenticated', 'lucid_app', 'lucid_vercel', 'lucid_report_reader')
+    LOOP
+      EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM %I', creator, target_role);
+    END LOOP;
+  END LOOP;
+END;
+$defaults$;
+
 
 -- 2. Vai trò chủ sở hữu schema (lucid_owner — dùng chạy migration DDL)
 GRANT USAGE, CREATE ON SCHEMA public TO lucid_owner;
@@ -48,18 +74,9 @@ BEGIN
       END IF;
     END LOOP;
 
-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public REVOKE EXECUTE ON ROUTINES FROM PUBLIC';
-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO lucid_app';
-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lucid_app';
-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT EXECUTE ON ROUTINES TO lucid_app';
-    EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE lucid_owner IN SCHEMA public GRANT SELECT ON TABLES TO lucid_report_reader';
   END IF;
 END;
 $$;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO lucid_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO lucid_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON ROUTINES TO lucid_app;
 
 -- 3. Vai trò ứng dụng Express (lucid_app): KHÔNG có quyền DDL/owner
 REVOKE ALL ON SCHEMA public FROM lucid_app;
@@ -158,53 +175,26 @@ BEGIN
     PERFORM public.fn_configure_membership_grants();
   END IF;
   IF to_regclass('public.storage_cleanup_jobs') IS NOT NULL THEN
-    DROP POLICY IF EXISTS lucid_app_access ON public.storage_cleanup_jobs;
-    CREATE POLICY lucid_app_access ON public.storage_cleanup_jobs TO lucid_app USING (true) WITH CHECK (true);
     GRANT SELECT, INSERT, UPDATE ON public.storage_cleanup_jobs TO lucid_app;
     GRANT USAGE ON SEQUENCE public.storage_cleanup_jobs_cleanup_id_seq TO lucid_app;
   END IF;
   IF to_regclass('public.product_provenance') IS NOT NULL THEN
     GRANT SELECT ON public.catalog_sources, public.product_provenance, public.image_provenance TO lucid_app;
     REVOKE ALL ON SEQUENCE public.catalog_sources_source_id_seq FROM lucid_app, lucid_report_reader;
-    FOREACH provenance_table IN ARRAY ARRAY['catalog_sources', 'product_provenance', 'image_provenance']
-    LOOP
-      -- Migration 034/035: remove redundant lucid_app_catalog_read; lucid_app_access below provides the single SELECT/RLS policy
-      -- while table-level GRANT remains strictly SELECT-only for lucid_app.
-      EXECUTE format('DROP POLICY IF EXISTS lucid_app_catalog_read ON public.%I', provenance_table);
-      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', provenance_table);
-    END LOOP;
   END IF;
   IF to_regclass('public.recommended_products') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.recommended_products TO lucid_app;
     GRANT SELECT ON public.recommended_products TO lucid_report_reader;
-    DROP POLICY IF EXISTS lucid_app_recommended_all ON public.recommended_products;
-    CREATE POLICY lucid_app_recommended_all ON public.recommended_products
-      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
-    DROP POLICY IF EXISTS lucid_report_reader_recommended_select ON public.recommended_products;
-    CREATE POLICY lucid_report_reader_recommended_select ON public.recommended_products
-      FOR SELECT TO lucid_report_reader USING (true);
   END IF;
   IF to_regclass('public.flash_sales') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.flash_sales TO lucid_app;
     GRANT USAGE, SELECT ON SEQUENCE public.flash_sales_flash_sale_id_seq TO lucid_app;
     GRANT SELECT ON public.flash_sales TO lucid_report_reader;
-    DROP POLICY IF EXISTS lucid_app_flash_sales_all ON public.flash_sales;
-    CREATE POLICY lucid_app_flash_sales_all ON public.flash_sales
-      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
-    DROP POLICY IF EXISTS lucid_report_reader_flash_sales_select ON public.flash_sales;
-    CREATE POLICY lucid_report_reader_flash_sales_select ON public.flash_sales
-      FOR SELECT TO lucid_report_reader USING (true);
   END IF;
   IF to_regclass('public.hero_banners') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.hero_banners TO lucid_app;
     GRANT USAGE, SELECT ON SEQUENCE public.hero_banners_banner_id_seq TO lucid_app;
     GRANT SELECT ON public.hero_banners TO lucid_report_reader;
-    DROP POLICY IF EXISTS lucid_app_hero_banners_all ON public.hero_banners;
-    CREATE POLICY lucid_app_hero_banners_all ON public.hero_banners
-      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
-    DROP POLICY IF EXISTS lucid_report_reader_hero_banners_select ON public.hero_banners;
-    CREATE POLICY lucid_report_reader_hero_banners_select ON public.hero_banners
-      FOR SELECT TO lucid_report_reader USING (true);
   END IF;
   FOREACH provenance_table IN ARRAY ARRAY[
     'public.fn_enforce_cart_sku_growth()',
@@ -226,12 +216,11 @@ BEGIN
 END;
 $$;
 
--- 5. Declarative RLS & Policy Reconciliation (matches Migration 035 / LUCID-07)
--- Ensures running setupRoles either before or after migrations produces identical
--- RLS enablement (49/49 tables) and zero duplicate/dead policies.
+-- 5. Declarative RLS and protected grants, identical to migration 035.
 DO $$
 DECLARE
   tbl TEXT;
+  r_name TEXT;
   app_all_tables CONSTANT TEXT[] := ARRAY[
     'addresses', 'brands', 'cart_items', 'carts', 'catalog_sources',
     'categories', 'colors', 'image_provenance', 'inventory', 'order_items',
@@ -259,7 +248,13 @@ DECLARE
     'image_provenance', 'product_provenance', 'schema_migrations',
     'storage_cleanup_jobs', 'wishlists'
   ];
+  provenance_tables CONSTANT TEXT[] := ARRAY[
+    'catalog_sources', 'product_provenance', 'image_provenance'
+  ];
+  desired RECORD;
+  has_report BOOLEAN := EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'lucid_report_reader');
 BEGIN
+  -- Ensure RLS is enabled on every base table in schema public (including schema_migrations).
   FOR tbl IN
     SELECT c.relname
     FROM pg_catalog.pg_class c
@@ -269,36 +264,94 @@ BEGIN
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
   END LOOP;
 
+  -- Never expose schema_migrations to runtime, reporting, or Data API roles.
   IF to_regclass('public.schema_migrations') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.schema_migrations FROM PUBLIC;
     DROP POLICY IF EXISTS lucid_app_access ON public.schema_migrations;
     DROP POLICY IF EXISTS lucid_report_read ON public.schema_migrations;
+    FOR r_name IN
+      SELECT rolname FROM pg_catalog.pg_roles
+      WHERE rolname IN ('anon', 'authenticated', 'lucid_app', 'lucid_vercel', 'lucid_report_reader')
+    LOOP
+      EXECUTE format('REVOKE ALL ON TABLE public.schema_migrations FROM %I', r_name);
+    END LOOP;
   END IF;
 
+  -- Provenance tables remain read-only for runtime roles and optional for catalog acceptance (LUCID-01).
+  FOREACH tbl IN ARRAY provenance_tables LOOP
+    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+      EXECUTE format('DROP POLICY IF EXISTS lucid_app_catalog_read ON public.%I', tbl);
+      FOR r_name IN
+        SELECT rolname FROM pg_catalog.pg_roles
+        WHERE rolname IN ('anon', 'authenticated', 'lucid_report_reader')
+      LOOP
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', tbl, r_name);
+      END LOOP;
+      FOR r_name IN
+        SELECT rolname FROM pg_catalog.pg_roles
+        WHERE rolname IN ('lucid_app', 'lucid_vercel')
+      LOOP
+        EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM %I', tbl, r_name);
+        EXECUTE format('GRANT SELECT ON TABLE public.%I TO %I', tbl, r_name);
+      END LOOP;
+    END IF;
+  END LOOP;
+
+  -- Remove dead lucid_report_read policies on tables with zero SELECT grant for lucid_report_reader.
   FOREACH tbl IN ARRAY report_denied_tables LOOP
     IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
       EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', tbl);
     END IF;
   END LOOP;
 
-  FOREACH tbl IN ARRAY app_all_tables LOOP
-    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-      EXECUTE format('DROP POLICY IF EXISTS lucid_app_access ON public.%I', tbl);
-      EXECUTE format('CREATE POLICY lucid_app_access ON public.%I FOR ALL TO lucid_app USING (true) WITH CHECK (true)', tbl);
-    END IF;
-  END LOOP;
 
-  IF to_regclass('public.user_saved_vouchers') IS NOT NULL THEN
-    DROP POLICY IF EXISTS lucid_app_access ON public.user_saved_vouchers;
-    DROP POLICY IF EXISTS lucid_app_all_user_saved_vouchers ON public.user_saved_vouchers;
-    CREATE POLICY lucid_app_all_user_saved_vouchers ON public.user_saved_vouchers
-      FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+  IF has_report THEN
+    GRANT SELECT ON TABLE public.roles, public.user_roles, public.user_saved_vouchers TO lucid_report_reader;
+    REVOKE ALL ON TABLE public.users FROM lucid_report_reader;
+    GRANT SELECT (user_id, full_name, email, status) ON TABLE public.users TO lucid_report_reader;
   END IF;
 
-  FOREACH tbl IN ARRAY report_read_tables LOOP
-    IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
-      EXECUTE format('DROP POLICY IF EXISTS lucid_report_read ON public.%I', tbl);
-      EXECUTE format('CREATE POLICY lucid_report_read ON public.%I FOR SELECT TO lucid_report_reader USING (true)', tbl);
-    END IF;
+  -- Historic default grants also covered views and protected ledgers.
+  FOR r_name IN SELECT rolname FROM pg_catalog.pg_roles WHERE rolname IN ('lucid_app', 'lucid_vercel')
+  LOOP
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON public.roles FROM %I', r_name);
+    EXECUTE format('REVOKE UPDATE, DELETE ON public.stock_movements, public.order_status_history,
+                   public.return_status_history, public.refunds FROM %I', r_name);
+    FOR tbl IN SELECT viewname FROM pg_catalog.pg_views
+               WHERE schemaname = 'public' AND left(viewname, 3) = 'vw_'
+    LOOP
+      EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON public.%I FROM %I', tbl, r_name);
+    END LOOP;
+  END LOOP;
+
+  DROP POLICY IF EXISTS lucid_app_access ON public.user_saved_vouchers;
+  -- Repair only LUCID-managed names. Keep other deployment policies intact.
+  FOR desired IN
+    WITH special(tbl_name, suffix) AS (
+      VALUES ('recommended_products','recommended'), ('flash_sales','flash_sales'), ('hero_banners','hero_banners')
+    ), expected(tbl_name, pol, grantee, command) AS (
+      SELECT unnest(app_all_tables), 'lucid_app_access', 'lucid_app', 'ALL'
+      UNION ALL SELECT unnest(report_read_tables), 'lucid_report_read', 'lucid_report_reader', 'SELECT'
+      UNION ALL SELECT 'user_saved_vouchers','lucid_app_all_user_saved_vouchers','lucid_app','ALL'
+      UNION ALL SELECT tbl_name, 'lucid_app_' || suffix || '_all', 'lucid_app', 'ALL' FROM special
+      UNION ALL SELECT tbl_name, 'lucid_report_reader_' || suffix || '_select', 'lucid_report_reader', 'SELECT' FROM special
+      UNION ALL SELECT tbl_name, 'lucid_vercel_' || suffix || '_all', 'lucid_vercel', 'ALL' FROM special
+      UNION ALL SELECT unnest(ARRAY['membership_tiers','customer_memberships','membership_history']),
+                       role_name || '_membership_read', role_name, 'SELECT'
+                FROM (VALUES ('lucid_app'),('lucid_report_reader')) AS membership(role_name)
+    )
+    SELECT e.* FROM expected e JOIN pg_catalog.pg_roles r ON r.rolname = e.grantee
+    WHERE NOT EXISTS (
+      SELECT FROM pg_catalog.pg_policies p
+      WHERE p.schemaname = 'public' AND p.tablename = e.tbl_name AND p.policyname = e.pol
+        AND p.roles = ARRAY[e.grantee::name] AND p.cmd = e.command AND p.permissive = 'PERMISSIVE'
+        AND p.qual = 'true' AND p.with_check IS NOT DISTINCT FROM CASE WHEN e.command = 'ALL' THEN 'true' END
+    )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', desired.pol, desired.tbl_name);
+    EXECUTE format('CREATE POLICY %I ON public.%I AS PERMISSIVE FOR %s TO %I USING (true)%s',
+                   desired.pol, desired.tbl_name, desired.command, desired.grantee,
+                   CASE WHEN desired.command = 'ALL' THEN ' WITH CHECK (true)' ELSE '' END);
   END LOOP;
 END;
 $$;

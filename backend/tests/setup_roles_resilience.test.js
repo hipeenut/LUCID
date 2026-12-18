@@ -196,6 +196,76 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     }
   });
 
+  it('denies public and inherited execute on future functions and procedures for each DDL role', async () => {
+    await adminClient.query('BEGIN');
+    try {
+      for (const role of ['postgres', 'lucid_owner']) {
+        await adminClient.query(`SET LOCAL ROLE ${pg.escapeIdentifier(role)}`);
+        await adminClient.query(`
+          CREATE FUNCTION public.probe_${role}() RETURNS int LANGUAGE sql AS 'SELECT 1';
+          CREATE PROCEDURE public.proc_${role}() LANGUAGE sql AS 'SELECT 1';
+        `);
+        await adminClient.query('RESET ROLE');
+        const result = await adminClient.query(`
+          SELECT p.proname, EXISTS (
+            SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+            WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
+          ) OR EXISTS (
+            SELECT FROM pg_roles r WHERE r.rolname IN
+              ('lucid_app','lucid_vercel','lucid_report_reader','anon','authenticated')
+              AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+          ) AS exposed FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+            AND p.proname IN ($1, $2)
+        `, [`probe_${role}`, `proc_${role}`]);
+        expect(result.rowCount).toBe(2);
+        expect(result.rows.every((r) => !r.exposed)).toBe(true);
+      }
+    } finally {
+      await adminClient.query('ROLLBACK');
+    }
+  });
+
+  it('repairs policy definitions and voucher access in either order, preserves other policies and rolls back errors', async () => {
+    const migration = await fs.readFile(new URL('../../database/migrations/035_reconcile_schema_drift_and_rls.sql', import.meta.url), 'utf8');
+    const grants = await fs.readFile(new URL('../../database/permissions/001_db_roles_and_grants.sql', import.meta.url), 'utf8');
+    const catalog = async () => (await adminClient.query(`
+      SELECT tablename, policyname, roles::text, cmd, permissive, qual, with_check
+      FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname
+    `)).rows;
+    await adminClient.query('BEGIN');
+    try {
+      await adminClient.query('CREATE POLICY external_read ON public.products FOR SELECT TO lucid_owner USING (false)');
+      const expected = await catalog();
+      for (const sql of [migration, grants, migration]) {
+        await adminClient.query(`
+          REVOKE SELECT ON public.user_saved_vouchers FROM lucid_report_reader;
+          ALTER POLICY lucid_app_access ON public.products TO PUBLIC USING (false) WITH CHECK (false);
+          ALTER POLICY lucid_app_access ON public.orders WITH CHECK (false);
+          ALTER POLICY lucid_report_read ON public.categories USING (false);
+          DROP POLICY lucid_report_read ON public.user_saved_vouchers;
+          CREATE POLICY lucid_report_read ON public.user_saved_vouchers AS RESTRICTIVE FOR ALL
+            TO lucid_app USING (true) WITH CHECK (true);
+          DROP POLICY lucid_app_membership_read ON public.membership_tiers;
+          ALTER POLICY lucid_report_reader_flash_sales_select ON public.flash_sales TO PUBLIC;
+          SAVEPOINT before_repair;
+        `);
+        const drift = await catalog();
+        await expect(adminClient.query(sql + '\nSELECT 1/0;')).rejects.toMatchObject({ code: '22012' });
+        await adminClient.query('ROLLBACK TO SAVEPOINT before_repair');
+        expect(await catalog()).toEqual(drift);
+        await adminClient.query(sql);
+        await adminClient.query(sql);
+        expect(await catalog()).toEqual(expected);
+        await adminClient.query('SET LOCAL ROLE lucid_report_reader');
+        await adminClient.query('SELECT * FROM public.user_saved_vouchers LIMIT 1');
+        await adminClient.query('RESET ROLE');
+      }
+    } finally {
+      await adminClient.query('ROLLBACK');
+    }
+  });
+
+
   it('LUCID-07: blocks reparenting orders.user_id, payments.order_id and refunds.payment_id (FINANCIAL_IDENTITY_IMMUTABLE)', async () => {
     await adminClient.query('BEGIN');
     try {

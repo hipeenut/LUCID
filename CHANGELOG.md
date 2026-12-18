@@ -2,11 +2,11 @@
 
 Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/).
 
-## [1.1.3] — 2026-12-18 *(Pre-release trên nhánh `fix/v1.1.3-stability`)*
+## [1.1.3] — 2026-12-18
 
 ### Added
 - **Migration `035_reconcile_schema_drift_and_rls.sql`** (`LUCID-07`): Hợp nhất 3 hàm & 3 trigger bất biến định danh tài chính (`fn_membership_financial_identity`, `fn_membership_payment_identity`, `fn_membership_refund_identity` và `trg_membership_{order,payment,refund}_identity`) với `SET search_path = pg_catalog, pg_temp`, bật RLS cho toàn bộ `49/49` bảng gốc và đồng nhất `88` policy chuẩn (`+3` policy có điều kiện `lucid_vercel_*_all` trên Supabase).
-- **`backend/tests/setup_roles_resilience.test.js`** (`5` tests): Kiểm thử rollback nguyên tử khi lỗi giữa chừng (failure injection), chạy đồng thời cùng DB và chéo DB (`lucid_test` + `lucid_dev`), `aclexplode(datacl)`, quyền tối thiểu và `LUCID-07`.
+- **`backend/tests/setup_roles_resilience.test.js`** (`7` tests): Kiểm thử rollback nguyên tử khi lỗi giữa chừng (failure injection), chạy đồng thời cùng DB và chéo DB (`lucid_test` + `lucid_dev`), `aclexplode(datacl)`, quyền tối thiểu và `LUCID-07`.
 - **`backend/tests/v113_financial_redelivery_and_r2.test.js`** (`5` tests): Kiểm thử giới hạn 3 lần giao lại & `reconcile-return` (`F18`), đổi hàng chênh lệch giá cao/thấp & hoàn tiền chia nhiều đợt (`F41`), và vòng đời outbox R2 cleanup/retry/backoff/referenced-protection/`SKIP LOCKED`.
 - **`frontend/src/components/admin/ProfitBarChart.jsx`** (`LUCID-08`): Component lazy-load cho biểu đồ Recharts `BarChart` trên trang Dashboard Admin.
 - **`frontend/e2e/db.js`** (`LUCID-06`): Factory `createE2ePool()` tách vòng đời `pg.Pool` độc lập theo từng file spec E2E.
@@ -20,9 +20,10 @@ Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận th
 - **`frontend/vite.config.js`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/pages/admin/AdminDashboardAndReportsPages.jsx`** (`LUCID-08`): Cấu hình Rolldown `codeSplitting.groups` (`vendor-react`, `vendor-charts`, `vendor-icons`), lazy-load các route phụ Storefront và biểu đồ `ProfitBarChart` (không thay đổi `chunkSizeWarningLimit`).
 - **Tài liệu CSDL & OpenAPI** (`LUCID-09`): Đồng bộ `docs/NORMALIZATION.md`, `docs/ERD.md`, `docs/DATA_DICTIONARY.md`, `database/README.md`, `docs/DECISIONS.md` (`DEC-37..DEC-41`), `docs/SRS.md`, `docs/ACCESS_MATRIX.md`, `docs/state-machines.md`, `docs/TEST_REPORT.md` (§10), `README.md` theo đúng **49 bảng gốc / 30 migrations**, nâng `docs/openapi.yaml` lên `1.1.3` (`116` paths / `148` ops).
 - **Đồng bộ phiên bản**: Cập nhật `"1.1.3"` cho `package.json`, `backend/package.json`, `backend/package-lock.json`, `frontend/package.json`, `frontend/package-lock.json`, `shared/package.json`.
-- **Dọn dẹp tài liệu AI nội bộ**: Lưu nguyên trạng `docs/PROGRESS.md` gốc sang thư mục ngoài repo (`C:/ProjectGit/LUCID-INTERNAL-ARCHIVE/PROGRESS-v1.0.1-internal.md`), thay bằng bảng mốc kỹ thuật công khai sạch kèm khai báo minh bạch học thuật về sử dụng AI.
+- **Dọn dẹp tài liệu AI nội bộ**: Lưu nhật ký gốc ngoài repo, thay bằng bảng mốc kỹ thuật công khai sạch kèm khai báo minh bạch học thuật về sử dụng AI.
 
 ### Fixed
+- PostgreSQL 17 thu hồi quyền `EXECUTE` mặc định của `PUBLIC` theo từng role tạo routine. Migration 035 và setupRoles kiểm tra cả định nghĩa policy, khôi phục quyền đọc voucher và thu hồi quyền ghi dư trên sổ cái và view báo cáo.
 - **`LUCID-04`** (`frontend/e2e/cart-sku-limit.spec.js`): Đồng bộ kiểm thử giỏ hàng với chính sách hiện hành (tổng số lượng, số SKU phân biệt, giá trị giỏ tức thời `409 CART_VALUE_LIMIT_REACHED`, đồng bộ nhiều tab và giữ giỏ khi thu hẹp chính sách).
 - **`LUCID-05`** (`frontend/e2e/product.spec.js`): Sửa locator nút lưu thương hiệu (`Lưu thương hiệu`) và bổ sung đối chiếu PostgreSQL trực tiếp cho CRUD danh mục/thương hiệu/nhà cung cấp/giá SKU.
 - **`LUCID-06`** (`frontend/e2e/*.spec.js`): Chấm dứt lỗi `Cannot use a pool after calling end on the pool` bằng cách thay thế singleton `pool` bằng `createE2ePool()` riêng theo từng spec.

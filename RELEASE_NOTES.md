@@ -2,7 +2,6 @@
 
 - **Ngày chuẩn bị**: 2026-12-18
 - **Nhánh phát triển**: `fix/v1.1.3-stability` *(tách từ `main` @ `0ac09b3eeef5b61b7191368839ba3219d6c856d9`)*
-- **Trạng thái phát hành**: **Pre-release chờ xác nhận của chủ dự án** — **CHƯA** merge `main`, **CHƯA** áp migration `035` lên production, **CHƯA** deploy production, **CHƯA** tạo tag `v1.1.3` hay GitHub Release.
 
 ---
 
@@ -11,7 +10,7 @@
 1. **Khắc phục `9/9` vấn đề kỹ thuật** từ đợt kiểm toán ngày `15/12/2026` (`LUCID-04..LUCID-12`).
 2. **Đồng bộ Schema & RLS PostgreSQL (`LUCID-07` — Migration `035`)**:
    - Hợp nhất 3 hàm & 3 trigger bất biến định danh tài chính (`orders.user_id`, `payments.order_id`, `refunds.payment_id` → `409 FINANCIAL_IDENTITY_IMMUTABLE`).
-   - Bật RLS trên `49/49` bảng gốc; đồng nhất `88` policy chuẩn trên local (`91` policy trên bản mô phỏng Supabase production sau `035`, cộng đúng 3 policy có điều kiện `lucid_vercel_*_all`).
+   - Bật RLS trên `49/49` bảng gốc; đồng nhất `88` policy chuẩn trên local (`91` policy trên bản phục hồi Supabase sau `035`, cộng đúng 3 policy có điều kiện `lucid_vercel_*_all`).
    - Thu hồi quyền `INSERT`/`UPDATE` dư trên `schema_migrations` và 3 bảng provenance khỏi `lucid_app`/`lucid_vercel`; vá quyền `SELECT` tối thiểu của `lucid_report_reader` để đọc được `vw_customer_statistics` dưới RLS mà vẫn chặn tuyệt đối `password_hash`.
    - Không chỉnh sửa bất kỳ migration đã áp dụng nào (`001–034`).
 3. **Role Provisioning Nguyên tử Toàn Cluster (`LUCID-11`)**: `setupRoles.js` bọc trọn `CREATE ROLE`, `ALTER ROLE`, `GRANT CONNECT ON DATABASE` và `001_db_roles_and_grants.sql` trong một transaction với cluster advisory lock `(8411, 1)` & `(8411, 2)` và `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`.
@@ -36,28 +35,14 @@
 
 ---
 
-## 3. Tóm tắt Kiểm chứng
+## 3. Kiểm chứng
 
-- **ESLint**: PASS (`0` errors, `0` warnings) · **Vite Build**: PASS (`1.24s`, `0` warnings) · **OpenAPI 3.0.3**: PASS (`1.1.3`, `116` paths / `148` ops).
-- **Backend Vitest**: `171/171` PASS (`23/23` tệp) · **Frontend Vitest**: `24/24` PASS (`5/5` tệp).
-- **Playwright E2E**: Chromium `43/43`, Firefox `43/43`, WebKit `43/43` → **Tổng `324/324` PASS (`0` FAIL, `0` SKIP)** (trước sửa: `283/297`, `14` E2E FAIL).
-- **UAT 6 tác nhân & Deadlock Stress**: `8/8` hành trình PASS (`24` đơn song song đối nghịch `[A,B]` vs `[B,A]`, `0` deadlock `40P01`).
-- **Bảo mật**: `npm run security:scan` `0` secrets (`244` tệp + `53` commits), `npm audit` `0` lỗ hổng (backend & frontend).
-- **Production nguyên vẹn**: `49/49` bảng (`2.498` dòng), `104/104` object R2 `lucid01`, `8/8` tài khoản đăng nhập chỉ đọc `200 OK`.
+- 326/326 lượt kiểm thử đạt, gồm Vitest backend 173/173, frontend 24/24 và Playwright 43/43 trên mỗi engine Chromium, Firefox và WebKit.
+- UAT sáu tác nhân đạt 8/8 hành trình. API loopback đạt 700/700 yêu cầu, không có deadlock khi đặt đồng thời 24 đơn đảo thứ tự SKU.
+- PostgreSQL 17 thu hồi quyền `EXECUTE` mặc định của `PUBLIC` theo role tạo routine. Migration 035 và setupRoles đối chiếu đầy đủ định nghĩa policy và bảo đảm quyền đọc `user_saved_vouchers` cho role báo cáo.
+- Đã kiểm tra ghi, thay thế, retry và dọn ảnh trên R2 staging riêng. GitHub Secret Scanning và Push Protection đã bật. Cắt ảnh cảm ứng đạt trên ba engine giả lập, chưa kiểm chứng bằng điện thoại vật lý.
+- ESLint, production build và OpenAPI 1.1.3 đạt. Gitleaks và npm audit không có phát hiện trong phạm vi kiểm tra.
 
----
+## 4. Nâng cấp
 
-## 4. Điểm Blocker Hạ tầng/Quyền hạn Còn lại (Chờ Chủ dự án)
-
-- **`F08` (`BLOCKED`)**: Ghi/xóa thực tế trên Cloudflare R2 chưa thể chạy do chỉ có duy nhất bucket production `lucid01`, R2 API token cấp quyền theo bucket (không theo prefix), và tài khoản môi trường thiếu quyền `r2:write` để tạo bucket staging.
-- **`F40` (`BLOCKED`)**: Chưa thể xác minh/bật Native GitHub Secret Scanning & Push Protection do thiếu phiên xác thực maintainer GitHub.
-- **`F43` (Lưu ý thiết bị vật lý)**: Đã kiểm thử bằng Playwright trên viewport cảm ứng giả lập `390×844` (`hasTouch: true`, `touch-action: none`); khuyến nghị chủ dự án vuốt thử thêm trên điện thoại vật lý.
-
----
-
-## 5. Hướng dẫn Áp dụng Khi Chủ dự án Phê duyệt
-
-1. Kiểm thử trực tiếp trên localhost với nhánh `fix/v1.1.3-stability` và DB cô lập `lucid_dev` (`127.0.0.1:55432`, đã seed `121` SP / `765` SKU).
-2. Chụp backup toàn phần Supabase production (`pg_dump -Fc ... -f lucid-prod-pre-035.dump`).
-3. Merge `fix/v1.1.3-stability` vào `main` (hoặc tạo PR), áp migration `035_reconcile_schema_drift_and_rls.sql` lên Supabase production và triển khai Vercel.
-4. Gắn annotated tag `v1.1.3` và tạo GitHub Release (không force push, không ghi đè tag cũ).
+Sao lưu và thử phục hồi trước khi nâng cấp. Chạy migration 035 trước khi chuyển lưu lượng sang ứng dụng mới. Bản cũ và bản mới đều đã được kiểm tra trên bản phục hồi sau migration. Xem [hướng dẫn database](database/README.md) để biết cách xử lý khi có lỗi và bảo toàn giao dịch phát sinh.

@@ -282,9 +282,9 @@ Hai môi trường thử nghiệm chỉ chứa dữ liệu mẫu. Xem quy trình
 
 ## 10. Kết quả Kiểm thử Hồi quy & Tái kiểm toán `v1.1.3` (`2026-12-18`)
 
-Toàn bộ kiểm thử chạy trên nhánh `fix/v1.1.3-stability` (PostgreSQL `17.9` Docker cô lập `127.0.0.1:55432`, `STORAGE_DRIVER=local`, **0** ghi/xóa trên Supabase production `pedlnlxjntiyilhfaium` và Cloudflare R2 `lucid01`).
+Bảng dưới ghi nhận vòng nghiệm thu ban đầu tại `2f26100` trên nhánh `fix/v1.1.3-stability` (PostgreSQL `17.9` Docker cô lập `127.0.0.1:55432`, `STORAGE_DRIVER=local`, **0** ghi/xóa trên Supabase production `pedlnlxjntiyilhfaium` và Cloudflare R2 `lucid01`).
 
-| Bộ kiểm thử / Cổng chất lượng | Môi trường / Lệnh | Trước (`15/12`) | **Sau (`v1.1.3`)** | Chi tiết xác minh |
+| Bộ kiểm thử / Cổng chất lượng | Môi trường / Lệnh | Trước (`15/12`) | **Nghiệm thu ban đầu** | Chi tiết xác minh |
 | --- | --- | :---: | :---: | --- |
 | **ESLint** | `npm run lint` | PASS | **PASS** | `0` errors, `0` warnings (`lucid-backend@1.1.3` & `lucid-frontend@1.1.3`). |
 | **Production Build (Vite 8.4.1)** | `npm run build` | PASS *(2 warn >500 kB)* | **PASS (`0` warn)** | `2,846` modules, `1.24s`; `index` `76.08 kB` (gzip `19.89 kB`), tổng JS khởi động `/` `361.90 kB` (gzip `111.53 kB`), `AdminDashboardAndReportsPages` `30.41 kB` (gzip `5.93 kB`), `vendor-charts` lazy-load (`433.10 kB`). |
@@ -304,3 +304,10 @@ Toàn bộ kiểm thử chạy trên nhánh `fix/v1.1.3-stability` (PostgreSQL `
 | **Production Read-Only Check (`8` tài khoản)** | `https://lucid-fashion-boutique.vercel.app` | `8/8` | **`8/8` PASS** | Đủ 4 vai trò + 4 hạng `CUSTOMER`, `0` rò rỉ `passwordHash`/giá vốn, `49/49` bảng (`2.498` dòng) nguyên vẹn sau phiên kiểm tra. |
 
 > **Lưu ý vận hành test backend**: Một số bộ test nền cũ (như `audit_remediation_v1.test.js`) dùng chung tài khoản `customer1@lucid.local` và để lại đơn `PENDING`; hãy tạo `lucid_test` sạch (`DROP DATABASE IF EXISTS lucid_test WITH (FORCE)` và `CREATE DATABASE lucid_test`, sau đó chạy `db:migrate:test` & `db:roles:test`) trước khi chạy toàn bộ `npm --prefix backend test`. `returns_reviews_reports.test.js` đã được tách sang tài khoản khách đăng ký mới trong `v1.1.3`.
+
+### Kiểm tra lần cuối trước phát hành
+
+- **326/326 đạt** gồm Vitest backend 173, frontend 24 và 43 ca trên mỗi engine Chromium, Firefox và WebKit. Không bỏ qua ca nào. Hai ca SQL mới trong `setup_roles_resilience.test.js` kiểm tra quyền thực tế trên routine tương lai, policy sai định nghĩa, quyền voucher, chạy lặp và rollback.
+- PostgreSQL 17 trên database sạch và bản phục hồi khớp 88 policy chuẩn cùng ba policy Vercel theo môi trường. Dữ liệu nghiệp vụ của 49 bảng được đối chiếu trước và sau 035. Chỉ ledger migration có thêm một dòng.
+- UAT sáu tác nhân đạt 8/8 hành trình. API loopback đạt 700/700, p99 từ 7,64 đến 38,55 ms. Sau khi đóng các suite không còn kết nối thử nghiệm.
+- F08 đạt trên bucket R2 staging riêng với upload, thay ảnh, bảo vệ tham chiếu, lỗi DNS giả lập, retry và dọn sạch. F40 đã bật GitHub Secret Scanning và Push Protection. F43 đạt kéo và cắt lại ảnh qua PointerEvent cảm ứng giả lập trên ba engine, chưa có kiểm chứng thiết bị vật lý.

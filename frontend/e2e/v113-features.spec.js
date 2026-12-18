@@ -116,6 +116,12 @@ test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original im
 
     // Adjust vertical pan slider via touch viewport & save
     const panY = modal.getByLabel(/Dịch dọc/i);
+    await panY.fill('0.2');
+    const touch = { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 120 };
+    await cropBox.dispatchEvent('pointerdown', { ...touch, clientY: 140, buttons: 1 });
+    await cropBox.dispatchEvent('pointermove', { ...touch, clientY: 160, buttons: 1 });
+    await cropBox.dispatchEvent('pointerup', { ...touch, clientY: 160 });
+    await expect.poll(async () => Number(await panY.inputValue())).toBeGreaterThan(0.2);
     await panY.fill('0.1');
     await modal.getByRole('button', { name: 'Lưu thương hiệu', exact: true }).click();
     await expect(modal).not.toBeVisible();
