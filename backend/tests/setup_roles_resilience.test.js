@@ -146,7 +146,7 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     }
   });
 
-  it('LUCID-07: enables RLS on all 50 tables with zero duplicate policies and enforces least privilege', async () => {
+  it('LUCID-07: enables RLS on all 51 tables with zero duplicate policies and enforces least privilege', async () => {
     const summary = (await adminClient.query(`
       SELECT
         (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') AS total_tables,
@@ -156,11 +156,11 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
         (SELECT count(*)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers
     `)).rows[0];
 
-    expect(summary.total_tables).toBe(50);
-    expect(summary.rls_tables).toBe(50);
-    expect(summary.total_policies).toBe(89);
-    expect(summary.functions).toBe(52);
-    expect(summary.triggers).toBe(60);
+    expect(summary.total_tables).toBe(51);
+    expect(summary.rls_tables).toBe(51);
+    expect(summary.total_policies).toBe(90);
+    expect(summary.functions).toBe(58);
+    expect(summary.triggers).toBe(72);
 
     // Zero duplicate permissive policies on the same (tablename, roles, cmd) and no redundant lucid_app_catalog_read
     const dups = await adminClient.query(`

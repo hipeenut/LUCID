@@ -523,7 +523,7 @@ export async function listActiveFlashSales() {
 
 // ==================== ADMIN CATALOG CRUD ====================
 export async function listAdminCategories() {
-  const res = await pool.query('SELECT * FROM categories ORDER BY sort_order ASC, category_id ASC');
+  const res = await pool.query("SELECT * FROM categories WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='categories' AND z.id=categories.category_id) ORDER BY sort_order ASC, category_id ASC");
   return res.rows.map((r) => ({
     categoryId: r.category_id,
     parentId: r.parent_id,
@@ -604,7 +604,7 @@ function adminBrandDto(r) {
 }
 
 export async function listAdminBrands() {
-  const res = await pool.query('SELECT * FROM brands ORDER BY brand_id ASC');
+  const res = await pool.query("SELECT * FROM brands b WHERE NOT EXISTS(SELECT FROM recycle_bin WHERE kind='brands' AND id=b.brand_id) ORDER BY brand_id ASC");
   return res.rows.map(adminBrandDto);
 }
 
@@ -883,7 +883,7 @@ export async function deleteBrandBanner(brandId) {
 }
 
 export async function listColors(includeInactive = false) {
-  const res = await pool.query(`SELECT color_id, name, hex_code, status FROM colors WHERE ($1 OR status = 'ACTIVE') ORDER BY color_id ASC`, [includeInactive]);
+  const res = await pool.query(`SELECT color_id, name, hex_code, status FROM colors WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='colors' AND z.id=colors.color_id) AND ($1 OR status = 'ACTIVE') ORDER BY color_id ASC`, [includeInactive]);
   return res.rows.map((r) => ({ colorId: r.color_id, name: r.name, hexCode: r.hex_code, status: r.status }));
 }
 
@@ -896,7 +896,7 @@ export async function createColor({ name, hexCode = null }) {
 }
 
 export async function listSizes(includeInactive = false) {
-  const res = await pool.query(`SELECT size_id, size_code, size_type, sort_order, status FROM sizes WHERE ($1 OR status = 'ACTIVE') ORDER BY sort_order ASC, size_id ASC`, [includeInactive]);
+  const res = await pool.query(`SELECT size_id, size_code, size_type, sort_order, status FROM sizes WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='sizes' AND z.id=sizes.size_id) AND ($1 OR status = 'ACTIVE') ORDER BY sort_order ASC, size_id ASC`, [includeInactive]);
   return res.rows.map((r) => ({ sizeId: r.size_id, sizeCode: r.size_code, sizeType: r.size_type, sortOrder: r.sort_order, status: r.status }));
 }
 
@@ -911,7 +911,7 @@ export async function createSize({ sizeCode, sizeType, sortOrder = 0 }) {
 
 export async function listAdminProducts({ search, status, page, limit, offset }) {
   const params = [];
-  const conds = [];
+  const conds = ["NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='products' AND z.id=p.product_id)"];
   if (search && search.trim()) {
     const cleaned = search.trim().toLowerCase();
     const isAsciiOnly = /^[\x20-\x7e]+$/.test(cleaned);
@@ -938,7 +938,8 @@ export async function listAdminProducts({ search, status, page, limit, offset })
   params.push(limit, offset);
   const res = await pool.query(
     `SELECT p.*, c.name AS category_name, b.name AS brand_name,
-            (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.product_id) AS variant_count,
+            (SELECT COUNT(*)::int FROM product_variants pv WHERE pv.product_id = p.product_id
+              AND NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='variants' AND z.id=pv.variant_id)) AS variant_count,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS primary_image_url
      FROM products p
      JOIN categories c ON c.category_id = p.category_id
@@ -976,7 +977,7 @@ export async function getAdminProductDetail(productId, { includeCost = false } =
      FROM products p
      JOIN categories c ON c.category_id = p.category_id
      JOIN brands b ON b.brand_id = p.brand_id
-     WHERE p.product_id = $1`,
+     WHERE p.product_id = $1 AND NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='products' AND z.id=p.product_id)`,
     [productId]
   );
   if (prodRes.rowCount === 0) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
@@ -990,7 +991,7 @@ export async function getAdminProductDetail(productId, { includeCost = false } =
        JOIN colors co ON co.color_id = pv.color_id
        JOIN sizes sz ON sz.size_id = pv.size_id
        JOIN inventory inv ON inv.variant_id = pv.variant_id
-       WHERE pv.product_id = $1 ORDER BY pv.variant_id ASC`,
+       WHERE pv.product_id = $1 AND NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='variants' AND z.id=pv.variant_id) ORDER BY pv.variant_id ASC`,
       [productId]
     ),
     pool.query('SELECT * FROM product_images WHERE product_id = $1 ORDER BY sort_order ASC, image_id ASC', [
@@ -1204,7 +1205,7 @@ async function cleanRemovedImage(url, config) {
     if (ownedR2Key(url, config)) await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
     return;
   }
-  const used = await pool.query('SELECT 1 FROM product_images WHERE image_url = $1 LIMIT 1', [url]);
+  const used = await pool.query('SELECT 1 FROM product_images WHERE image_url = $1 UNION ALL SELECT 1 FROM order_items WHERE image_url_snapshot=$1 LIMIT 1', [url]);
   if (!used.rowCount) await removeLocalImageIfOwned(url);
 }
 
@@ -1487,7 +1488,7 @@ export async function listPublicHeroBanners() {
 
 export async function listAdminHeroBanners() {
   const res = await pool.query(
-    `SELECT * FROM hero_banners ORDER BY sort_order ASC, banner_id ASC LIMIT $1`,
+    `SELECT * FROM hero_banners h WHERE NOT EXISTS(SELECT FROM recycle_bin WHERE kind='banners' AND id=h.banner_id) ORDER BY sort_order ASC, banner_id ASC LIMIT $1`,
     [MAX_HERO_BANNERS]
   );
   return {
@@ -1501,7 +1502,7 @@ export async function uploadAdminHeroBanner(
   { title = null, subtitle = null, linkUrl = null, sortOrder = null, isActive = true, crop = null } = {},
   actorId = null
 ) {
-  const countRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM hero_banners');
+  const countRes = await pool.query("SELECT COUNT(*)::int AS cnt FROM hero_banners h WHERE NOT EXISTS(SELECT FROM recycle_bin WHERE kind='banners' AND id=h.banner_id)");
   if (countRes.rows[0].cnt >= MAX_HERO_BANNERS) {
     throw AppError.conflict(
       'HERO_BANNERS_LIMIT_REACHED',
@@ -1750,31 +1751,11 @@ export async function updateAdminHeroBanner(bannerId, input) {
   return heroBannerDto(res.rows[0], { includeAdmin: true });
 }
 
-export async function deleteAdminHeroBanner(bannerId) {
-  const config = env.storage.driver === 'r2' ? getR2Config() : null;
-  const staleUrls = await withTransaction(async (client) => {
-    const del = await client.query(
-      'DELETE FROM hero_banners WHERE banner_id = $1 RETURNING image_url, original_image_url',
-      [bannerId]
-    );
-    if (del.rowCount === 0) throw AppError.notFound('BANNER_NOT_FOUND', 'Ảnh bìa không tồn tại.');
-    const urls = Array.from(
-      new Set([del.rows[0].image_url, del.rows[0].original_image_url].filter(Boolean))
-    );
-    if (config) {
-      for (const u of urls) {
-        if (ownedR2Key(u, config)) await queueR2Cleanup(client, u, 0);
-      }
-    }
-    return urls;
-  });
-  for (const url of staleUrls) {
-    if (config && ownedR2Key(url, config)) {
-      await runR2Cleanup({ limit: 1, imageUrl: url }).catch(() => {});
-    } else {
-      await removeLocalImageIfOwned(url).catch(() => {});
-    }
-  }
+export async function deleteAdminHeroBanner(bannerId, actorId) {
+  const { rows: [row] } = await pool.query(
+    "SELECT fn_delete_lifecycle('banners',$1,$2,'Lưu trữ ảnh bìa trang chủ') AS result", [bannerId, actorId]
+  );
+  if (row.result.action === 'blocked') throw AppError.notFound('BANNER_NOT_FOUND', row.result.reason);
 }
 
 // ==================== DEDICATED FLASH SALES CRUD (ADMIN & PROMOTION_STAFF) ====================
@@ -1804,7 +1785,7 @@ function flashSaleAdminDto(r) {
 
 export async function listAdminFlashSales({ status, search, page, limit, offset }) {
   const params = [];
-  const conds = [];
+  const conds = ["NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='flash-sales' AND z.id=fs.flash_sale_id)"];
   if (status) {
     params.push(status);
     conds.push(`fs.status = $${params.length}`);

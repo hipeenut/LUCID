@@ -90,18 +90,18 @@ function DetailTable({ title, rows, columns, idKey }) {
   const shown = matching.slice((currentPage - 1) * limit, currentPage * limit);
   return (
     <section className="space-y-3">
-      <h2 className="font-serif text-xl font-semibold">{title}</h2>
+      <h2 className="font-serif text-xl font-semibold">{title} <span className="ml-2 font-sans text-xs text-muted-strong">{matching.length} dòng</span></h2>
       <div className="max-w-sm"><Input label={`Tìm kiếm ${title.toLowerCase()}`} value={search}
         onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></div>
       {shown.length === 0 ? <EmptyState title="Không có dữ liệu phù hợp" /> : (
-        <div className="overflow-x-auto border border-border bg-canvas">
+        <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto border border-border bg-canvas">
           <table className="w-full min-w-[720px] text-left text-xs tabular-nums">
             <thead className="border-b border-border bg-cream/60 uppercase">
               <tr>{columns.map(([label]) => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border">
               {shown.map((row) => <tr key={row[idKey]}>
-                {columns.map(([label, render]) => <td key={label} className="px-4 py-3">{render(row) ?? unknown}</td>)}
+                {columns.map(([label, render]) => <td data-label={label} key={label} className="px-4 py-3">{render(row) ?? unknown}</td>)}
               </tr>)}
             </tbody>
           </table>

@@ -709,3 +709,15 @@
 | `data_lifecycle_audit.created_at` | TIMESTAMPTZ NOT NULL | DEFAULT now() |
 
 Giỏ hàng dùng `cart_items.cart_item_id` làm định danh lựa chọn; `orders.subtotal` lưu tổng giá bán trước giảm giá. Khuyến mãi và giao dịch cũ tiếp tục giữ các định danh lịch sử hiện hành.
+
+### Migration 039
+
+| Trường | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| recycle_bin.kind, id | TEXT, BIGINT | Khóa chính ghép theo loại và bản ghi |
+| recycle_bin.label, previous_status | TEXT NOT NULL | Tên và trạng thái trước thao tác |
+| recycle_bin.audit_id | BIGINT UNIQUE NOT NULL | FK đến dòng audit lưu trữ |
+| recycle_bin.batch_id | BIGINT NOT NULL | FK đến dòng audit gốc, dùng khi chọn khôi phục con |
+| order_items.brand_name_snapshot, image_url_snapshot | TEXT NULL | Ghi khi INSERT, để trống khi lịch sử chưa có dữ liệu |
+
+`idx_recycle_batch` phục vụ khôi phục theo đợt. `idx_order_image` tra ảnh còn tham chiếu trước khi xử lý outbox. Bảng lịch sử audit độc lập với vòng đời bản ghi nguồn.

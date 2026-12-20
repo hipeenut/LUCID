@@ -84,7 +84,7 @@ export async function getCart(userId) {
             pv.sku, pv.selling_price, pv.status AS variant_status,
             p.product_id, p.name AS product_name, p.slug, p.status AS product_status, p.catalog_price_basis,
             cat.status AS category_status, b.status AS brand_status,
-            co.name AS color_name, sz.size_code,
+            co.name AS color_name, co.status AS color_status, sz.size_code, sz.status AS size_status,
             coalesce(inv.quantity_available, 0) AS quantity_available,
             (SELECT pi.image_url FROM product_images pi WHERE pi.product_id = p.product_id ORDER BY pi.is_primary DESC, pi.sort_order ASC LIMIT 1) AS image_url
      FROM carts c
@@ -136,7 +136,9 @@ export async function getCart(userId) {
         r.product_status === 'ACTIVE' &&
         r.variant_status === 'ACTIVE' &&
         r.category_status === 'ACTIVE' &&
-        r.brand_status === 'ACTIVE',
+        r.brand_status === 'ACTIVE' &&
+        r.color_status === 'ACTIVE' &&
+        r.size_status === 'ACTIVE',
     })),
   };
 }
@@ -146,11 +148,13 @@ export async function addCartItem(userId, { variantId, quantity }) {
     await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
     const vRes = await client.query(
       `SELECT pv.variant_id, pv.selling_price, pv.status AS v_status, p.status AS p_status,
-              cat.status AS c_status, b.status AS b_status, inv.quantity_available
+              cat.status AS c_status, b.status AS b_status, co.status AS co_status, sz.status AS sz_status, inv.quantity_available
        FROM product_variants pv
        JOIN products p ON p.product_id = pv.product_id
        JOIN categories cat ON cat.category_id = p.category_id
        JOIN brands b ON b.brand_id = p.brand_id
+       JOIN colors co ON co.color_id = pv.color_id
+       JOIN sizes sz ON sz.size_id = pv.size_id
        JOIN inventory inv ON inv.variant_id = pv.variant_id
        WHERE pv.variant_id = $1`,
       [variantId]
@@ -161,7 +165,9 @@ export async function addCartItem(userId, { variantId, quantity }) {
       v.v_status !== 'ACTIVE' ||
       v.p_status !== 'ACTIVE' ||
       v.c_status !== 'ACTIVE' ||
-      v.b_status !== 'ACTIVE'
+      v.b_status !== 'ACTIVE' ||
+      v.co_status !== 'ACTIVE' ||
+      v.sz_status !== 'ACTIVE'
     ) {
       throw AppError.notFound('VARIANT_NOT_AVAILABLE', 'Biến thể sản phẩm không tồn tại hoặc đã ngừng bán.');
     }
@@ -214,6 +220,7 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
     const ciRes = await client.query(
       `SELECT ci.quantity, c.user_id, c.status AS cart_status,
               pv.selling_price, pv.status AS v_status, p.status AS p_status, cat.status AS c_status, b.status AS b_status,
+              co.status AS co_status, sz.status AS sz_status,
               coalesce(inv.quantity_available, 0) AS quantity_available
        FROM cart_items ci
        JOIN carts c ON c.cart_id = ci.cart_id
@@ -221,6 +228,8 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
        JOIN products p ON p.product_id = pv.product_id
        JOIN categories cat ON cat.category_id = p.category_id
        JOIN brands b ON b.brand_id = p.brand_id
+       JOIN colors co ON co.color_id = pv.color_id
+       JOIN sizes sz ON sz.size_id = pv.size_id
        LEFT JOIN inventory inv ON inv.variant_id = ci.variant_id
        WHERE ci.cart_item_id = $1 AND c.user_id = $2 FOR UPDATE OF ci`,
       [cartItemId, userId]
@@ -235,7 +244,9 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
         row.v_status !== 'ACTIVE' ||
         row.p_status !== 'ACTIVE' ||
         row.c_status !== 'ACTIVE' ||
-        row.b_status !== 'ACTIVE'
+        row.b_status !== 'ACTIVE' ||
+        row.co_status !== 'ACTIVE' ||
+        row.sz_status !== 'ACTIVE'
       ) {
         throw AppError.conflict('PRODUCT_INACTIVE', 'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.');
       }
@@ -286,7 +297,7 @@ export async function clearCart(userId) {
 }
 
 // ==================== CHECKOUT PREVIEW (READ-ONLY) ====================
-export async function previewCheckout(userId, { addressId = null, voucherCode = null, selectedCartItemIds = null }) {
+export async function previewCheckout(userId, { addressId = null, voucherCode = null, selectedCartItemIds }) {
   if (addressId) {
     const addrRes = await pool.query(
       'SELECT address_id FROM addresses WHERE address_id = $1 AND user_id = $2',

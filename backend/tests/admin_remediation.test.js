@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -33,7 +34,7 @@ beforeAll(async()=>{
   const address=await call('customer1','post','/addresses',{recipientName:'History Audit',phone:'0901234567',province:'Hà Nội',district:'Thanh Xuân',ward:'Khương Đình',streetAddress:'123 Audit'});expect(address.status).toBe(201);
   const cart=await call('customer1','get','/cart');for(const item of cart.body.items || [])await call('customer1','delete',`/cart/items/${item.cartItemId}`);
   expect((await call('customer1','post','/cart/items',{variantId:historicalVariant,quantity:1})).status).toBe(200);
-  const order=await request(app).post('/api/v1/orders').set('Authorization',`Bearer ${tokens.customer1}`).set('Idempotency-Key',`history-${stamp}`).send({addressId:address.body.addressId,voucherCode:`HIST${stamp}`});expect(order.status, JSON.stringify(order.body)).toBe(201);
+  const order=await request(app).post('/api/v1/orders').set('Authorization',`Bearer ${tokens.customer1}`).set('Idempotency-Key',`history-${stamp}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.customer1),addressId:address.body.addressId,voucherCode:`HIST${stamp}`});expect(order.status, JSON.stringify(order.body)).toBe(201);
 });
 afterAll(async () => {
   await pool.query("UPDATE promotions SET status = 'ENDED' WHERE status = 'ACTIVE' AND promotion_id = ANY($1::bigint[])", [fixturePromotions]);

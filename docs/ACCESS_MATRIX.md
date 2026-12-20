@@ -148,3 +148,14 @@ flowchart LR
 | Preview, đặt hàng từ dòng giỏ của mình | — | — | — | — | Có |
 
 Các endpoint vòng đời xác thực actor và RBAC tại Express; thao tác xóa dựa trên routine PostgreSQL có kiểm tra actor. `data_lifecycle_audit` bật RLS, runtime chỉ đọc audit qua grants/policy hiện hành.
+
+### Thùng rác và khôi phục
+
+| Vai trò | Xem, lưu trữ, khôi phục và xóa vĩnh viễn |
+| --- | --- |
+| ADMIN | Tất cả 11 nhóm hỗ trợ |
+| WAREHOUSE_STAFF | Chỉ nhà cung cấp |
+| PROMOTION_STAFF | Khuyến mãi, voucher và Flash Sale |
+| ORDER_STAFF, CUSTOMER, khách vãng lai | Không có quyền |
+
+Áp dụng cho từng bản ghi và lô. Mỗi nhóm nhận tối đa 100 ID duy nhất. RLS giới hạn bảng cho runtime chỉ đọc. Express kiểm tra vai trò mỗi lần đọc và ghi. Hàm ghi kiểm tra lại actor đang hoạt động. Không cấp quyền xóa trực tiếp 11 bảng cho runtime.

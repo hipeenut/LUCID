@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   MapPin,
   Tag,
@@ -80,7 +80,7 @@ export function CheckoutPage() {
     try {
       const data = await api.post('/checkout/preview', {
         voucherCode: vCode.trim() || null,
-        ...(selectedKey !== null && { selectedCartItemIds: selectedKey ? selectedKey.split(",") : [] }),
+        selectedCartItemIds: selectedKey.split(',').map((s) => s.trim()).filter(Boolean),
       });
       setPreview(data);
       idempotencyKeyRef.current = createIdempotencyKey();
@@ -125,8 +125,8 @@ export function CheckoutPage() {
   }, [loadPreview, refreshPendingCapacity, searchParams]);
 
   useEffect(() => {
-    bootstrap();
-  }, [bootstrap]);
+    if (selectedKey) bootstrap();
+  }, [bootstrap, selectedKey]);
 
   useEffect(() => {
     const syncOnFocus = () => {
@@ -295,6 +295,10 @@ function formatSavedVoucherOption(v) {
     }
   };
 
+  if (!selectedKey) {
+    const voucher = searchParams.get('voucher');
+    return <Navigate replace to={voucher ? '/cart?voucher=' + encodeURIComponent(voucher) : '/cart'} />;
+  }
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">

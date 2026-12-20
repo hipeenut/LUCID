@@ -6,11 +6,15 @@ Website thương mại điện tử thời trang nam/nữ đa thương hiệu th
 
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 + React Router 7 (JavaScript)
 - **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM) + `sharp` (decode & tái mã hóa ảnh upload)
-- **Database**: PostgreSQL 16/17. Schema v1.2.0 local đã đo trực tiếp có **50 bảng**, 455 cột, 343 cột NOT NULL, **33 migrations `001–014`, `020–038`**, 12 views, 52 functions, 9 procedures, 60 triggers, 145 indexes, 351 constraints, 39 sequences, 50/50 bảng bật RLS và 89 policies local. Production v1.1.3 vẫn ở migration 035.
+- **Database**: PostgreSQL 16/17. Schema v1.2.0 local đã đo trực tiếp có **51 bảng**, 463 cột, 349 cột NOT NULL, **34 migrations `001–014`, `020–039`**, 12 views, 58 functions, 9 procedures, 72 triggers, 149 indexes, 355 constraints, 39 sequences, 51/51 bảng bật RLS và 90 policies local. Production v1.1.3 vẫn ở migration 035.
 - **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs`, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, thay thế Vercel Blob cho v1.1.0 kèm cơ chế bù trừ `storage_cleanup_jobs`) + Supabase PostgreSQL 17 (`lucid-fashion`)
 - **Tài liệu nguồn**: [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md)
 
 ---
+
+## Nghiệm thu v1.2.0
+
+Xóa dữ liệu danh mục sẽ chuyển vào [Thùng rác & Khôi phục](/docs/SRS.md#vòng-đời-dữ-liệu-v120). Mở `/admin/recycle-bin` để xem lý do, khôi phục hoặc xác nhận xóa vĩnh viễn. Khách phải gửi `selectedCartItemIds` ở cả bước xem trước và đặt đơn. Xem [quyền](docs/ACCESS_MATRIX.md), [hợp đồng API](docs/openapi.yaml) và [hướng dẫn nâng cấp](docs/DEPLOYMENT.md).
 
 ## 1. Cấu trúc thư mục dự án
 
@@ -22,7 +26,7 @@ LUCID/
 ├── backend/           # Express 5 Modular Monolith + pg Pool + Sharp upload pipeline
 │   └── src/{config,routes,middlewares,controllers,modules,services,utils,db}
 ├── shared/            # Tiện ích chia sẻ giữa Frontend & Backend (vd dateRange.js)
-├── database/          # SQL thuần: 33 migrations (001-014, 020-038), permissions (3 DB roles), init, README.md
+├── database/          # SQL thuần: 34 migrations (001-014, 020-039), permissions (3 DB roles), init, README.md
 ├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml (v1.2.0), GIT_SECURITY, PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
 ├── scripts/           # Script PowerShell kiểm tra môi trường, e2e-server.mjs & secret-scan.mjs
 ├── .githooks/         # Git pre-commit & pre-push secret scanning hooks

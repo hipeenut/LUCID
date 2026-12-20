@@ -22,14 +22,14 @@ function computeLineDiscount(lineGross, quantity, discountType, discountValue, r
  * Server-side Pricing Engine (T12, DEC-09 → DEC-13).
  * Chạy được trên cả pool (read-only preview) lẫn transaction client (createOrder).
  */
-export async function calculateCartPricing(client, { userId, voucherCode = null, selectedCartItemIds = null, now = new Date() }) {
+export async function calculateCartPricing(client, { userId, voucherCode = null, selectedCartItemIds, now = new Date() }) {
   // 1. Lấy giỏ hàng ACTIVE của user (kèm trạng thái category & brand theo H-09)
   const cartRes = await client.query(
     `SELECT ci.cart_item_id, ci.variant_id, ci.quantity,
             pv.sku, pv.selling_price, pv.status AS variant_status,
             p.product_id, p.name AS product_name, p.status AS product_status, p.catalog_price_basis,
             cat.status AS category_status, b.status AS brand_status,
-            co.name AS color_name, sz.size_code,
+            co.name AS color_name, co.status AS color_status, sz.size_code, sz.status AS size_status,
             coalesce(inv.quantity_available, 0) AS quantity_available
      FROM carts c
      JOIN cart_items ci ON ci.cart_id = c.cart_id
@@ -41,13 +41,12 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
      JOIN sizes sz ON sz.size_id = pv.size_id
      LEFT JOIN inventory inv ON inv.variant_id = pv.variant_id
      WHERE c.user_id = $1 AND c.status = 'ACTIVE'
-       AND ($2::bigint[] IS NULL OR ci.cart_item_id = ANY($2::bigint[]))
+       AND ci.cart_item_id = ANY($2::bigint[])
      ORDER BY ci.variant_id ASC`,
     [userId, selectedCartItemIds]
   );
 
-  if (selectedCartItemIds !== null &&
-      (selectedCartItemIds.length === 0 || cartRes.rowCount !== selectedCartItemIds.length)) {
+  if (!selectedCartItemIds?.length || cartRes.rowCount !== selectedCartItemIds.length) {
     throw AppError.conflict('CART_SELECTION_CHANGED', 'Dòng giỏ hàng đã thay đổi hoặc không thuộc tài khoản này.');
   }
   if (cartRes.rowCount === 0) {
@@ -56,13 +55,15 @@ export async function calculateCartPricing(client, { userId, voucherCode = null,
   const cartLines = cartRes.rows;
   const warnings = [];
 
-  // Kiểm tra trạng thái ACTIVE (SP/SKU/Danh mục/Thương hiệu) & tồn khả dụng cho từng dòng hàng mua
+  // Kiểm tra trạng thái ACTIVE (SP/SKU/Danh mục/Thương hiệu/Màu/Size) & tồn khả dụng cho từng dòng hàng mua
   for (const line of cartLines) {
     if (
       line.product_status !== 'ACTIVE' ||
       line.variant_status !== 'ACTIVE' ||
       line.category_status !== 'ACTIVE' ||
-      line.brand_status !== 'ACTIVE'
+      line.brand_status !== 'ACTIVE' ||
+      line.color_status !== 'ACTIVE' ||
+      line.size_status !== 'ACTIVE'
     ) {
       throw AppError.conflict('PRODUCT_INACTIVE', `Sản phẩm ${line.product_name} (${line.sku}) đã ngừng kinh doanh.`);
     }

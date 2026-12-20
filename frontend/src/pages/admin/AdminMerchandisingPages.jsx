@@ -3,7 +3,6 @@ import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import {
   Image as ImageIcon,
   Upload,
-  Trash2,
   Zap,
   Sparkles,
   ArrowUp,
@@ -19,7 +18,6 @@ import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
-  ConfirmDialog,
   EmptyState,
   ErrorState,
   Input,
@@ -55,8 +53,6 @@ export function AdminBannersPage() {
   const [form, setForm] = useState({ title: '', subtitle: '', linkUrl: '', sortOrder: '' });
   const [editing, setEditing] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [deleteId, setDeleteId] = useState(null);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!file) {
@@ -196,21 +192,6 @@ export function AdminBannersPage() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteId || deleting) return;
-    setDeleting(true);
-    try {
-      await api.delete(`/admin/banners/${deleteId}`);
-      toast.success('Đã xóa ảnh bìa.');
-      setDeleteId(null);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   const atLimit = banners.length >= MAX_BANNERS;
 
   return (
@@ -317,6 +298,7 @@ export function AdminBannersPage() {
       </form>
 
       {/* Banner List */}
+      <LifecycleDelete kind="banners" records={banners.map(b=>({id:b.bannerId,name:b.title || b.bannerId}))} onDone={load} />
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
@@ -384,10 +366,7 @@ export function AdminBannersPage() {
                     {b.isActive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     {b.isActive ? 'Ẩn' : 'Hiện'}
                   </Button>
-                  <Button size="xs" variant="danger" onClick={() => setDeleteId(b.bannerId)}>
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Xóa
-                  </Button>
+                  <LifecycleDelete kind="banners" id={b.bannerId} name={b.title} onDone={load} />
                 </div>
               </div>
             </div>
@@ -478,16 +457,7 @@ export function AdminBannersPage() {
         </Modal>
       )}
 
-      <ConfirmDialog
-        open={Boolean(deleteId)}
-        onClose={() => !deleting && setDeleteId(null)}
-        onConfirm={confirmDelete}
-        title="Xóa ảnh bìa trang chủ?"
-        description="Ảnh bìa sẽ bị xóa khỏi CSDL và hàng đợi dọn dẹp Cloudflare R2."
-        confirmLabel="Xóa ảnh bìa"
-        danger
-        loading={deleting}
-      />
+
     </div>
   );
 }
@@ -518,25 +488,29 @@ export function AdminFlashSalesPage() {
     status: 'ACTIVE',
   });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.get('/admin/flash-sales', {
+        signal,
         query: { page, limit: 20, status: statusFilter, search },
       });
+      if (signal?.aborted) return;
       setItems(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      setError(err.message);
+      if (!signal?.aborted) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [page, statusFilter, search]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [load, search]);
 
   const loadCandidateProducts = useCallback(async (keyword = '') => {
     try {
@@ -641,7 +615,7 @@ export function AdminFlashSalesPage() {
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="admin-toolbar">
         <Input
           label="Tìm sản phẩm hoặc tên Flash Sale"
           placeholder="Nhập tên sản phẩm, thương hiệu..."
@@ -665,8 +639,8 @@ export function AdminFlashSalesPage() {
           <option value="PAUSED">Tạm dừng</option>
           <option value="ENDED">Đã kết thúc</option>
         </Select>
+        <LifecycleDelete kind="flash-sales" records={items.map(fs=>({id:fs.flashSaleId,name:fs.title || fs.flashSaleId}))} onDone={load} />
       </div>
-
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : error ? (
@@ -698,7 +672,7 @@ export function AdminFlashSalesPage() {
                 const salePrice = Math.max(0, orig - Math.round((orig * pct) / 100));
                 return (
                   <tr key={fs.flashSaleId}>
-                    <td className="px-4 py-3">
+                    <td data-label="Sản phẩm" className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
                         {fs.primaryImageUrl ? (
                           <img
@@ -715,24 +689,24 @@ export function AdminFlashSalesPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-medium text-ink">{fs.title}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-red-700">-{pct}%</td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Chương trình" className="px-4 py-3 font-medium text-ink">{fs.title}</td>
+                    <td data-label="Giảm (%)" className="px-4 py-3 text-right font-semibold text-red-700">-{pct}%</td>
+                    <td data-label="Giá gốc → Flash Sale" className="px-4 py-3 text-right">
                       <span className="text-muted line-through">{formatVnd(orig)}</span>
                       <span className="ml-1.5 font-semibold text-ink">{formatVnd(salePrice)}</span>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Suất áp dụng" className="px-4 py-3 text-right">
                       {fs.quantityUsed} / {fs.quantityLimit}
                       <span className="block text-[10px] text-muted-strong">Còn {fs.quotaRemaining}</span>
                     </td>
-                    <td className="px-4 py-3 text-[11px]">
+                    <td data-label="Thời gian" className="px-4 py-3 text-[11px]">
                       {formatDateTime(fs.startAt)}
                       <br />→ {formatDateTime(fs.endAt)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Trạng thái" className="px-4 py-3">
                       <StatusBadge status={fs.status} />
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Thao tác" className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
                         <Button size="xs" variant="subtle" onClick={() => openEdit(fs)}>
                           Sửa

@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { randomUUID } from 'node:crypto';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
@@ -168,12 +169,12 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
         .set('Idempotency-Key', `tc05-c1-${Date.now()}`)
-        .send({ addressId: addrCust1 }),
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
         .set('Idempotency-Key', `tc05-c2-${Date.now()}`)
-        .send({ addressId: addrCust2 }),
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2 }),
     ]);
 
     const statuses = [res1.status, res2.status].sort();
@@ -228,11 +229,11 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
-        .send({ addressId: addrCust1, voucherCode: code }),
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1, voucherCode: code }),
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ addressId: addrCust2, voucherCode: code }),
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2, voucherCode: code }),
     ]);
 
     expect([r1.status, r2.status].sort()).toEqual([201, 409]);
@@ -273,12 +274,13 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .send({ variantId, quantity: 3 });
 
+    const selectedCartItemIds = await fixtureSelection(app, tokens.cust1);
     const idemKey = `idem-${Date.now()}`;
     const first = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', idemKey)
-      .send({ addressId: addrCust1, voucherCode: code });
+      .send({ selectedCartItemIds, addressId: addrCust1, voucherCode: code });
     expect(first.status, JSON.stringify(first.body)).toBe(201);
 
     // Gửi lặp cùng Idempotency-Key trả lại đúng đơn cũ, KHÔNG giữ kho lần 2
@@ -286,7 +288,7 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', idemKey)
-      .send({ addressId: addrCust1, voucherCode: code });
+      .send({ selectedCartItemIds, addressId: addrCust1, voucherCode: code });
     expect(replay.status).toBe(200);
     expect(replay.body.order_id).toBe(first.body.order_id);
 
@@ -336,7 +338,7 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     const ordRes = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ addressId: addrCust1 });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
 
@@ -467,7 +469,7 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `conc-cancel-${Date.now()}`)
-      .send({ addressId: addrCust1 });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
 

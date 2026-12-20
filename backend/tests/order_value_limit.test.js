@@ -60,6 +60,7 @@ function expectExceeded(response, total, limit) {
 async function addItem(customer) {
   const response = await call(customer, 'post', '/cart/items', { variantId: variant, quantity: 1 });
   expect(response.status, JSON.stringify(response.body)).toBe(200);
+  customer.selection = response.body.items.map(item => item.cartItemId);
 }
 
 async function promotion(type, discountType, discountAmount, minTotal = 0) {
@@ -120,18 +121,18 @@ it.each([
   if (spending) await paidPurchase(customer.userId, spending);
   await addItem(customer);
   await setPrice(limit - 1);
-  const below = await call(customer, 'post', '/checkout/preview', {});
+  const below = await call(customer, 'post', '/checkout/preview', { selectedCartItemIds: customer.selection,});
   expect(below.body).toMatchObject({ totalAmount: `${limit + 29999}.00`, shippingFee: '30000.00' });
 
   await setPrice(limit + 1);
-  expectExceeded(await call(customer, 'post', '/checkout/preview', { expectedTotal: '1' }), limit + 1, limit);
-  expectExceeded(await call(customer, 'post', '/orders', { addressId: customer.addressId, expectedTotal: '1' }), limit + 1, limit);
+  expectExceeded(await call(customer, 'post', '/checkout/preview', { selectedCartItemIds: customer.selection, expectedTotal: '1' }), limit + 1, limit);
+  expectExceeded(await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId, expectedTotal: '1' }), limit + 1, limit);
   expect((await call(customer, 'get', '/cart')).body.skuCount).toBe(1);
 
   await setPrice(limit);
-  const atLimit = await call(customer, 'post', '/checkout/preview', {});
+  const atLimit = await call(customer, 'post', '/checkout/preview', { selectedCartItemIds: customer.selection,});
   expect(atLimit.body.totalAmount).toBe(`${limit + 30000}.00`);
-  const placed = await call(customer, 'post', '/orders', { addressId: customer.addressId, expectedTotal: atLimit.body.totalAmount });
+  const placed = await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId, expectedTotal: atLimit.body.totalAmount });
   expect(placed.status, JSON.stringify(placed.body)).toBe(201);
   expect(placed.body.total_amount).toBe(`${limit + 30000}.00`);
 });
@@ -149,7 +150,7 @@ it('accounts for direct discount, voucher and freeship and keeps quota and inven
     await db.query('INSERT INTO promotion_products (promotion_id, variant_id, quantity_limit) VALUES ($1, $2, 5)', [flash, variant]);
     await db.query("INSERT INTO vouchers (promotion_id, code, status, usage_limit) VALUES ($1, $2, 'ACTIVE', 5)", [voucher, code]);
     const { rows: [before] } = await db.query('SELECT quantity_reserved FROM inventory WHERE variant_id = $1', [variant]);
-    expectExceeded(await call(customer, 'post', '/orders', { addressId: customer.addressId, voucherCode: code }), 30020000, 30000000);
+    expectExceeded(await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId, voucherCode: code }), 30020000, 30000000);
     const { rows: [after] } = await db.query(
       `SELECT i.quantity_reserved, p.quantity_used, v.usage_count, v2.usage_count AS promo_usage
        FROM inventory i JOIN promotion_products p USING (variant_id)
@@ -159,12 +160,12 @@ it('accounts for direct discount, voucher and freeship and keeps quota and inven
     expect(after).toEqual({ ...before, quantity_used: 0, usage_count: 0, promo_usage: 0 });
 
     ids.push(await promotion('FREE_SHIPPING', 'FREE_SHIP', 30000, 30000000));
-    expectExceeded(await call(customer, 'post', '/checkout/preview', { voucherCode: code }), 30020000, 30000000);
+    expectExceeded(await call(customer, 'post', '/checkout/preview', { selectedCartItemIds: customer.selection, voucherCode: code }), 30020000, 30000000);
     await setPrice(30000000);
-    const preview = await call(customer, 'post', '/checkout/preview', { voucherCode: code });
+    const preview = await call(customer, 'post', '/checkout/preview', { selectedCartItemIds: customer.selection, voucherCode: code });
     expect(preview.body).toMatchObject({ subtotal: '30000000.00', directDiscountAmount: '10000.00',
       voucherDiscountAmount: '10000.00', shippingFee: '30000.00' });
-    const placed = await call(customer, 'post', '/orders', { addressId: customer.addressId, voucherCode: code });
+    const placed = await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId, voucherCode: code });
     expect(placed.status, JSON.stringify(placed.body)).toBe(201);
   } finally {
     await db.query("UPDATE promotions SET status = 'ENDED' WHERE promotion_id = ANY($1::bigint[])", [ids]);
@@ -177,7 +178,7 @@ it('keeps and replays a booked order after downgrade and blocks a new order at t
   await setPrice(34970000);
   await addItem(customer);
   const key = uid();
-  const original = await call(customer, 'post', '/orders', { addressId: customer.addressId }).set('Idempotency-Key', key);
+  const original = await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId }).set('Idempotency-Key', key);
   expect(original.status, JSON.stringify(original.body)).toBe(201);
 
   const { rows: [returned] } = await db.query(
@@ -186,7 +187,7 @@ it('keeps and replays a booked order after downgrade and blocks a new order at t
   );
   await db.query(`INSERT INTO refunds (return_id, payment_id, merchandise_amount, shipping_amount, status, processed_by)
                   VALUES ($1, $2, 1, 0, 'COMPLETED', $3)`, [returned.return_id, paid.payment_id, admin.userId]);
-  const replay = await call(customer, 'post', '/orders', { addressId: customer.addressId }).set('Idempotency-Key', key);
+  const replay = await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId }).set('Idempotency-Key', key);
   expect(replay.status).toBe(200);
   expect(replay.body.order_id).toBe(original.body.order_id);
   const confirmed = await call(admin, 'patch', `/admin/orders/${original.body.order_id}/status`, { status: 'CONFIRMED' });
@@ -196,7 +197,8 @@ it('keeps and replays a booked order after downgrade and blocks a new order at t
   // The downgrade affects checkout, never cart growth.
   const added = await call(customer, 'post', '/cart/items', { variantId: variant, quantity: 1 });
   expect(added.status).toBe(200);
-  expectExceeded(await call(customer, 'post', '/orders', { addressId: customer.addressId }), 34970000, 30000000);
+  customer.selection = added.body.items.map(item => item.cartItemId);
+  expectExceeded(await call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId }), 34970000, 30000000);
 });
 
 it('validates replacement COD after exchange credit and shipping, with rollback above the cap', async () => {

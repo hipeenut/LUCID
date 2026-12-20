@@ -47,6 +47,10 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
   const [itemsRes, historyRes, issuesRes, returnsRes] = await Promise.all([
     client.query(
       `SELECT oi.order_item_id, oi.variant_id, pv.product_id,
+              oi.brand_name_snapshot, oi.image_url_snapshot,
+              CASE WHEN oi.brand_name_snapshot IS NULL THEN b.name END AS current_brand_name,
+              (pv.status='ACTIVE' AND p.status='ACTIVE' AND b.status='ACTIVE' AND c.status='ACTIVE'
+                AND co.status='ACTIVE' AND sz.status='ACTIVE') AS is_available,
               oi.product_name_snapshot, oi.sku_snapshot, oi.color_name_snapshot, oi.size_code_snapshot,
               oi.quantity, oi.unit_price${unitCostCol},
               oi.direct_discount_amount, oi.voucher_discount_amount, oi.discount_amount,
@@ -60,6 +64,9 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
               ), 0) AS requested_return_qty
        FROM order_items oi
        JOIN product_variants pv ON pv.variant_id = oi.variant_id
+       JOIN products p ON p.product_id=pv.product_id JOIN brands b ON b.brand_id=p.brand_id
+       JOIN categories c ON c.category_id=p.category_id
+       JOIN colors co ON co.color_id=pv.color_id JOIN sizes sz ON sz.size_id=pv.size_id
        WHERE oi.order_id = $1
        ORDER BY oi.is_gift ASC, oi.order_item_id ASC`,
       [orderId]
@@ -80,7 +87,9 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
       [orderId]
     ),
     client.query(
-      `SELECT return_id, return_code, type, status, reason, requested_at, resolved_at
+      `SELECT return_id, return_code, type, status, reason, requested_at, resolved_at,
+              (SELECT json_agg(json_build_object('amount',f.amount,'status',f.status,'refunded_at',f.refunded_at)
+                 ORDER BY f.refund_id) FROM refunds f WHERE f.return_id=returns.return_id) AS refunds
        FROM returns
        WHERE order_id = $1
        ORDER BY return_id DESC`,
@@ -100,8 +109,11 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
 
 export async function createOrder(
   userId,
-  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null, selectedCartItemIds = null, expectedPreviewToken = null }
+  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null, selectedCartItemIds, expectedPreviewToken = null }
 ) {
+  if (!Array.isArray(selectedCartItemIds) || !selectedCartItemIds.length || new Set(selectedCartItemIds).size !== selectedCartItemIds.length) {
+    throw AppError.badRequest('INVALID_SELECTION', 'Hãy chọn các dòng giỏ hàng hợp lệ.');
+  }
   const cleanIdem = idempotencyKey && String(idempotencyKey).trim() ? String(idempotencyKey).trim() : null;
 
   if (cleanIdem) {
@@ -175,13 +187,13 @@ export async function createOrder(
           `SELECT DISTINCT v_id FROM (
              SELECT ci.variant_id AS v_id
              FROM cart_items ci
-             WHERE ci.cart_id = $1 AND ($2::bigint[] IS NULL OR ci.cart_item_id = ANY($2::bigint[]))
+             WHERE ci.cart_id = $1 AND ci.cart_item_id = ANY($2::bigint[])
              UNION
              SELECT pg.gift_variant_id AS v_id
              FROM cart_items ci
              JOIN promotion_gifts pg ON pg.buy_variant_id = ci.variant_id
              JOIN promotions pr ON pr.promotion_id = pg.promotion_id
-             WHERE ci.cart_id = $1 AND ($2::bigint[] IS NULL OR ci.cart_item_id = ANY($2::bigint[]))
+             WHERE ci.cart_id = $1 AND ci.cart_item_id = ANY($2::bigint[])
                AND pr.status = 'ACTIVE'
                AND pr.type = 'BUY_X_GET_Y'
                AND NOW() BETWEEN pr.start_at AND pr.end_at

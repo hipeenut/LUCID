@@ -127,8 +127,11 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 # Quy trình v1.2.0 (release candidate)
 
 1. Sao lưu Git và cơ sở dữ liệu; diễn tập restore trên PostgreSQL cô lập. Dùng PostgreSQL 17 tương thích để đọc archive Supabase PostgreSQL 17.
-2. Thử migration `036–038` trên database sạch và bản nâng cấp, kiểm tra checksum, role grants và dữ liệu lịch sử. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost.
+2. Thử migration `036–039` trên database sạch và bản nâng cấp, kiểm tra checksum, role grants và dữ liệu lịch sử. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost.
 3. `STORAGE_DRIVER=local` cho E2E; R2 sử dụng bucket staging riêng và prefix thử nghiệm duy nhất. Preview Vercel chỉ được bật sau khi database và R2 của Preview được cô lập.
    Nhánh `feature/v1.2.0` có `git.deploymentEnabled: false` riêng trong `vercel.json` để có thể push source mà không tạo Preview tự động sử dụng tài nguyên production.
 4. Sau khi được phép phát hành, tạm dừng luồng ghi nếu cần, chạy migration bằng vai trò quản trị, xác minh schema và triển khai đồng bộ backend/frontend. Phiên bản cũ không tương thích chính sách hạn mức mới; điều phối cutover có kiểm soát.
 5. Khi lỗi trước commit, migration runner rollback transaction. Sau commit, cần migration sửa tiến và phiên bản ứng dụng tương thích. Chỉ sử dụng restore snapshot sau khi đối soát toàn bộ giao dịch phát sinh trong thời gian chuyển đổi.
+
+6. Từ 035 chạy lần lượt 036, 037, 038, 039 bằng migration runner. Từ 038 chỉ thêm 039. Kiểm tra checksum, 51 bảng có RLS, quyền SELECT trên recycle_bin và quyền EXECUTE của runtime. Không cấp quyền DELETE trực tiếp. Không chạy seed hoặc provision lại mật khẩu trên production. Sau commit xử lý outbox bằng `npm --prefix backend run db:storage-cleanup -- 25` với biến R2 đúng môi trường.
+7. Phát hành đồng bộ SPA và API, làm mới trang đang dùng cache cũ. URL checkout thiếu lựa chọn chuyển về giỏ. API cũ thiếu danh sách nhận 400. Nếu có sự cố, đóng ghi và tạm dừng worker, dùng bản tương thích 039 hoặc sửa tiến. Không đưa API tự chọn cả giỏ hay worker không kiểm tra ảnh lịch sử trở lại phục vụ. Khi phải khôi phục, restore bản sao trước cutover vào DB riêng, đối soát ghi phát sinh, tồn, quota, thanh toán, ảnh và quyền trước khi chuyển kết nối. Không sửa checksum hay xóa migration.

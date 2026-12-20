@@ -10,7 +10,7 @@ function genDocCode(prefix) {
 
 // ==================== SUPPLIERS ====================
 export async function listSuppliers() {
-  const res = await pool.query('SELECT * FROM suppliers ORDER BY supplier_id DESC');
+  const res = await pool.query("SELECT * FROM suppliers WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='suppliers' AND z.id=suppliers.supplier_id) ORDER BY supplier_id DESC");
   return res.rows.map((r) => ({
     supplierId: r.supplier_id,
     name: r.name,

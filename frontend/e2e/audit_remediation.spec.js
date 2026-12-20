@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, api } from './helpers.js';
+import { login, api, selectedLines } from './helpers.js';
 import { createE2ePool } from './db.js';
 
 const pool = createE2ePool();
@@ -232,7 +232,7 @@ test('H-05 UI: Warehouse Staff reconciles failed delivery with damagedQty split 
     await api(customer, 'delete', '/cart', undefined, 204);
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 2 });
     const addrs = await api(customer, 'get', '/addresses');
-    const order = await api(customer, 'post', '/orders', { addressId: addrs.data[0].addressId }, 201);
+    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer), addressId: addrs.data[0].addressId }, 201);
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
     await api(admin, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});

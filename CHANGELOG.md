@@ -6,6 +6,11 @@ Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận th
 
 ### Added
 
+- Migration `039` bổ sung thùng rác tập trung theo quyền (`recycle_bin` bật RLS), khôi phục theo đợt đúng thứ tự cây danh mục & 11 nhóm dữ liệu, chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận (bảo toàn lịch sử giao dịch và nguồn gốc ảnh).
+- Lưu ảnh và thương hiệu trên dòng đơn mới (`brand_name_snapshot`, `image_url_snapshot`). Bảo vệ ảnh lịch sử khi dọn R2 và tự động kích hoạt dọn R2 sau commit khi xóa vĩnh viễn. Mua lại chỉ khả dụng với mặt hàng đang bán.
+- Hai API checkout (`POST /checkout/preview`, `POST /orders`) bắt buộc gửi `selectedCartItemIds` hợp lệ, không âm thầm thanh toán toàn giỏ. Liên kết thiếu lựa chọn trở về giỏ hàng.
+- Tối ưu giao diện Admin & Nhân viên: thanh bên thu gọn & trả focus mobile drawer, đồng nhất `.admin-toolbar`, bảng thích ứng màn hình nhỏ trên toàn bộ phân hệ kể cả Khuyến mãi, giữ bộ lọc URL khi xem chi tiết (Sản phẩm, Đơn hàng, Chứng từ kho, Thùng rác), debounce tìm kiếm bằng `AbortController` và sửa lỗi hiển thị dấu tiếng Việt trên font serif tiêu đề.
+
 - Migration `036`: thanh toán phần giỏ được chọn, kiểm tra tiền hàng trước khuyến mãi, loại bỏ giới hạn giỏ theo hạng.
 - Migration `037`: xử lý xóa/lưu trữ, xem tác động, nhật ký vòng đời, hủy đơn chưa đóng gói đủ điều kiện và cảnh báo nhân viên.
 - Migration `038`: ảnh chụp giá vốn nhập trước/sau, truy vấn chi tiết phiếu kho và xóa chứng từ nháp có kiểm soát.

@@ -1029,3 +1029,16 @@ erDiagram
 ```
 
 `data_lifecycle_audit.entity_kind/entity_id` lưu định danh lịch sử kể cả khi bản ghi gốc đã được xóa. FK `actor_id` có hành vi RESTRICT. FK `order_items.flash_sale_id` chuyển sang RESTRICT. `membership_tiers.cart_sku_limit` là cột tương thích NULL. Hai snapshot MAC mới nullable cho phiếu cũ.
+
+## 10. Thùng rác và lịch sử mua hàng (039)
+
+```mermaid
+erDiagram
+  users ||--o{ data_lifecycle_audit : actor_id
+  data_lifecycle_audit ||--o| recycle_bin : audit_id
+  data_lifecycle_audit ||--o{ recycle_bin : batch_id
+  orders ||--|{ order_items : order_id
+  product_variants ||--o{ order_items : variant_id
+```
+
+`recycle_bin(kind,id)` định danh đa hình. Hàm `fn_recycle` tra bảng theo danh sách cố định rồi khóa dòng gốc. Trigger bảo vệ bản ghi trong thùng rác. Các FK lịch sử giữ nguyên. Tên thương hiệu và URL ảnh trên order_items là giá trị snapshot độc lập.

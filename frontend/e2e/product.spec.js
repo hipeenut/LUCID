@@ -29,6 +29,11 @@ for(const role of ['customer1','admin','warehouse','orders','promo'])test(`five-
   expect(refreshes).toBe(1);
   const denied=role==='admin'?null:role==='customer1'?'/admin':'/admin/staff';
   if(denied){await page.goto(denied);await expect(page.getByRole('heading',{name:'Bạn không có quyền truy cập'})).toBeVisible();}
+  if(role!=='customer1'){
+    await page.goto('/admin');
+    await expect(page.getByRole('navigation',{name:'Menu quản trị'})).toBeVisible();
+    await expect(page.locator('aside a[href="/admin/recycle-bin"]')).toHaveCount(role==='orders'?0:1);
+  }
   if(role!=='admin')await api(page,'get','/admin/users',undefined,403);
   if(role==='customer1')await api(page,'get','/admin/orders',undefined,403);
   await api(page,'post','/auth/logout',{});await page.goto(role==='customer1'?'/account':'/admin');await expect(page).toHaveURL(/\/login/);
@@ -42,16 +47,23 @@ test('invalid refresh does not loop and returns to login',async({page})=>{
 });
 
 for(const width of [375,768,1024,1440])test(`responsive and accessibility ${width}px`,async({page},info)=>{
+  test.setTimeout(150000);
   await page.setViewportSize({width,height:900});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   for(const path of ['/','/products','/brands','/flash-sale','/login','/register']){
     await page.goto(path);await expect(page.locator('h1').first()).toBeVisible();
     if(path==='/products')await expect(page.locator('article').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path).toBe(true);
   }
   await login(page,'admin');
   for(const path of ['/admin','/admin/products','/admin/variants','/admin/categories','/admin/brands','/admin/suppliers','/admin/promotions','/admin/stock-receipts','/admin/stock-issues','/admin/stock-checks','/admin/orders','/admin/returns','/admin/reports']){
-    await page.goto(path);await expect(page.locator('h1').first()).toBeVisible();
+    await page.goto(path);
+    await expect(page.locator('h1').first()).toBeVisible();
+    // Measure the populated page, not its loading skeleton. Unloading an
+    // outstanding fetch can otherwise surface as a WebKit page error.
+    await expect(page.locator('main [role="status"][aria-label="Đang tải dữ liệu"]')).toHaveCount(0);
+    await expect(page.locator('main [role="alert"]')).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path).toBe(true);
   }
   await page.goto('/admin/categories');await page.getByRole('button',{name:'Thêm mới',exact:true}).click();

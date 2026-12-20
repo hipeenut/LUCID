@@ -38,7 +38,7 @@ function validatePromotionBusinessRules(input) {
 
 export async function listPromotions({ type, status, search, page, limit, offset }) {
   const params = [];
-  const conds = [];
+  const conds = ["NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='promotions' AND z.id=pr.promotion_id)"];
   if (search && search.trim()) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
     conds.push(`LOWER(pr.name) LIKE $${params.length} ESCAPE '\\'`);
@@ -373,7 +373,7 @@ export async function updatePromotionStatus(promotionId, status) {
 
 export async function listVouchers({ page = 1, limit = 20, offset = 0, search, status, promotionId } = {}) {
   const params = [];
-  const conds = [];
+  const conds = ["NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='vouchers' AND z.id=v.voucher_id)"];
   if (search && search.trim()) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
     conds.push(`(LOWER(v.code) LIKE $${params.length} ESCAPE '\\' OR LOWER(p.name) LIKE $${params.length} ESCAPE '\\')`);

@@ -45,6 +45,7 @@ test('warehouse detail pages: document links, filters, history, responsive layou
     await page.getByLabel('Tìm mã phiếu').fill(code);
     await page.getByLabel('Lọc trạng thái phiếu').selectOption(status);
     const row = page.getByRole('row').filter({ hasText: code });
+    await expect(row.getByRole('link', { name: 'Xem chi tiết' })).toHaveAttribute('href', new RegExp('status=' + status));
     await row.getByRole('link', { name: 'Xem chi tiết' }).click();
     await expect(page.getByRole('heading', { name: `Chi tiết ${code}` })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Chi tiết SKU' })).toBeVisible();

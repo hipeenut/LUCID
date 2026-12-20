@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { api, login } from './helpers.js';
+import { api, login, selectedLines } from './helpers.js';
 
 test('checkout shows pending capacity and accepts an order when staff frees a slot', async ({ page, browser }) => {
   const admin = await browser.newPage();
@@ -12,7 +12,7 @@ test('checkout shows pending capacity and accepts an order when staff frees a sl
   const { addressId } = addresses.data[0];
   const add = () => api(page, 'post', '/cart/items', { variantId, quantity: 1 });
   const buy = async () => {
-    const order = await api(page, 'post', '/orders', { addressId }, 201);
+    const order = await api(page, 'post', '/orders', { selectedCartItemIds: await selectedLines(page), addressId }, 201);
     orders.push(order.order_id);
   };
   try {
@@ -23,7 +23,7 @@ test('checkout shows pending capacity and accepts an order when staff frees a sl
       await buy();
     }
     await add();
-    await page.goto('/checkout');
+    await page.goto('/checkout?items=' + (await selectedLines(page)).join(','));
     const submit = page.getByRole('button', { name: 'Xác nhận đặt hàng COD' });
     await expect(page.getByText('4/5', { exact: true })).toBeVisible();
     await expect(submit).toBeEnabled();
@@ -42,7 +42,7 @@ test('checkout shows pending capacity and accepts an order when staff frees a sl
     await expect(page.getByText('4/5', { exact: true })).toBeVisible();
     // Another tab consumed the cart line and inserted a new one. Reconfirm the
     // updated selection before purchasing it after the pending slot is freed.
-    await page.reload();
+    await page.goto('/checkout?items=' + (await selectedLines(page)).join(','));
     await expect(submit).toBeEnabled();
     await submit.click();
     await expect(page).toHaveURL(/\/order-success\/\d+$/);

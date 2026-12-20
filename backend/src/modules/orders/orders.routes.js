@@ -24,7 +24,7 @@ export function createOrdersRouter() {
     validate({
       body: z.object({
         addressId: bigIntIdSchema,
-        selectedCartItemIds: cartSelectionSchema.optional(),
+        selectedCartItemIds: cartSelectionSchema,
         expectedPreviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         voucherCode: z.string().trim().max(50).nullable().optional(),
         expectedTotal: moneyInputSchema.nullable().optional(),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
@@ -110,6 +110,8 @@ export function WishlistPage() {
 }
 
 export function CartPage() {
+  const [params] = useSearchParams();
+  const voucher = params.get('voucher');
   const {
     cart,
     cartCount,
@@ -388,7 +390,7 @@ export function CartPage() {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 ) : (
-                  <ButtonLink to={"/checkout?items=" + encodeURIComponent(selectedKey)} size="lg" className="mt-6 w-full">
+                  <ButtonLink to={'/checkout?items=' + encodeURIComponent(selectedKey) + (voucher ? '&voucher=' + encodeURIComponent(voucher) : '')} size="lg" className="mt-6 w-full">
                     Tiến hành thanh toán COD
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </ButtonLink>

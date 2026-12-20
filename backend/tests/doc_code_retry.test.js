@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import crypto from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -225,7 +226,7 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `l02-ord1-${Date.now()}`)
-      .send({ addressId: cust1AddressId });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: cust1AddressId });
     expect(order1.status).toBe(201);
 
     const existingSuffixHex = order1.body.order_code.split('-').pop();
@@ -258,7 +259,7 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `l02-ord2-${Date.now()}`)
-      .send({ addressId: cust1AddressId });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: cust1AddressId });
 
     expect(forcedUsed).toBe(true);
     expect(order2.status).toBe(201);

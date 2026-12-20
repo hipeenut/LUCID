@@ -31,34 +31,44 @@ export function AdminPromotionsPage() {
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState(null);
   const [editor,setEditor]=useState(null);
-  const load=useCallback(async()=>{
+  const load=useCallback(async({ signal } = {})=>{
     setLoading(true);setError(null);
-    try {const res=await api.get('/admin/promotions',{query:{page,limit:20,type,status:statusFilter,search}});setPromos(res.data);setPagination(res.pagination);}
-    catch(err){setError(err.message);}finally{setLoading(false);}
+    try {
+      const res=await api.get('/admin/promotions',{signal,query:{page,limit:20,type,status:statusFilter,search}});
+      if(signal?.aborted)return;
+      setPromos(res.data);setPagination(res.pagination);
+    }
+    catch(err){if(!signal?.aborted)setError(err.message);}finally{if(!signal?.aborted)setLoading(false);}
   },[page,type,statusFilter,search]);
-  useEffect(()=>{load();},[load]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>load({signal:controller.signal}),search?250:0);
+    return()=>{clearTimeout(timer);controller.abort();};
+  },[load,search]);
   const status=async(p)=>{try{await api.patch(`/admin/promotions/${p.promotionId}/status`,{status:p.status==='ACTIVE'?'PAUSED':'ACTIVE'});await load();toast.success('Đã cập nhật trạng thái.');}catch(err){toast.error(err.message);}};
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4"><h1 className="font-serif text-3xl font-semibold">Quản lý Chương trình Khuyến mãi</h1><Button onClick={()=>setEditor({id:null})}>Tạo chương trình KM</Button></div>
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="admin-toolbar admin-toolbar-4">
       <Input label="Tìm chương trình" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
       <Select label="Loại khuyến mãi" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">Tất cả</option>{Object.entries(PROMO_TYPE_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select>
       <Select label="Trạng thái chương trình" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả trạng thái</option><option value="DRAFT">Nháp</option><option value="ACTIVE">Đang hoạt động</option><option value="PAUSED">Tạm dừng</option><option value="ENDED">Đã kết thúc</option></Select>
+      <LifecycleDelete kind="promotions" records={promos.map(p => ({ id: p.promotionId, name: p.name }))} onDone={load} />
     </div>
     {loading?<LoadingSkeleton rows={5}/>:error?<ErrorState message={error} onRetry={load}/>:!promos.length?<EmptyState title="Không có chương trình phù hợp"/>:<div className="overflow-x-auto border border-border bg-canvas">
       <table className="w-full min-w-[800px] text-left text-xs"><thead className="bg-cream"><tr>{['Chương trình','Loại','Mức giảm','Thời gian','Đã dùng','Trạng thái','Thao tác'].map(v=><th key={v} className="px-4 py-3">{v}</th>)}</tr></thead>
       <tbody className="divide-y divide-border">{promos.map(p=><tr key={p.promotionId}>
-        <td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type]}</td><td className="px-4 py-3">{p.discountType==='PERCENT'?`${p.discountValue}%`:formatVnd(p.discountValue)}</td><td className="px-4 py-3">{formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}</td><td className="px-4 py-3">{p.usageCount} / {p.usageLimit??'∞'}</td><td className="px-4 py-3"><StatusBadge status={p.status}/></td>
-        <td className="px-4 py-3">
-          <LifecycleDelete kind="promotions" id={p.promotionId} name={p.name} onDone={load} />
-          <Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button>
-          {p.status !== 'ENDED' && (
-            <Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button>
-          )}
+        <td data-label="Chương trình" className="px-4 py-3 font-medium">{p.name}</td><td data-label="Loại" className="px-4 py-3">{PROMO_TYPE_LABELS[p.type]}</td><td data-label="Mức giảm" className="px-4 py-3">{p.discountType==='PERCENT'?`${p.discountValue}%`:formatVnd(p.discountValue)}</td><td data-label="Thời gian" className="px-4 py-3">{formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}</td><td data-label="Đã dùng" className="px-4 py-3">{p.usageCount} / {p.usageLimit??'∞'}</td><td data-label="Trạng thái" className="px-4 py-3"><StatusBadge status={p.status}/></td>
+        <td data-label="Thao tác" className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button>
+            {p.status !== 'ENDED' && (
+              <Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button>
+            )}
+            <LifecycleDelete kind="promotions" id={p.promotionId} name={p.name} onDone={load} />
+          </div>
         </td>
       </tr>)}</tbody></table>
     </div>}
-    <LifecycleDelete kind="promotions" records={promos.map(p => ({ id: p.promotionId, name: p.name }))} onDone={load} />
     <Pagination pagination={pagination} onPageChange={setPage}/>
     {editor&&<PromotionEditor promotionId={editor.id} onClose={()=>setEditor(null)} onSaved={load}/>}
   </div>;
@@ -91,23 +101,26 @@ export function AdminVouchersPage() {
       .catch(() => {});
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const vRes = await api.get('/admin/vouchers', { query: { page, limit: 20, search, status: statusFilter } });
+      const vRes = await api.get('/admin/vouchers', { signal, query: { page, limit: 20, search, status: statusFilter } });
+      if (signal?.aborted) return;
       setVouchers(vRes?.data || []);
       setPagination(vRes?.pagination || null);
     } catch (err) {
-      setLoadError(err.message);
+      if (!signal?.aborted) setLoadError(err.message);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [page, search, statusFilter]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [load, search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -174,7 +187,7 @@ export function AdminVouchersPage() {
         </div>
       </form>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="admin-toolbar">
         <Input
           label="Tìm mã voucher"
           placeholder="Nhập mã hoặc tên chương trình..."
@@ -197,6 +210,7 @@ export function AdminVouchersPage() {
           <option value="PAUSED">Tạm dừng</option>
           <option value="EXPIRED">Đã hết hạn</option>
         </Select>
+        <LifecycleDelete kind="vouchers" records={vouchers.map(v => ({ id: v.voucherId, name: v.code }))} onDone={load} />
       </div>
 
       {loadError && <ErrorState message={loadError} onRetry={load} />}
@@ -219,24 +233,26 @@ export function AdminVouchersPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {vouchers.map((v) => (
                 <tr key={v.voucherId}>
-                  <td className="px-4 py-3 font-mono font-semibold text-ink">{v.code}</td>
-                  <td className="px-4 py-3">{v.promotionName}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Mã Voucher" className="px-4 py-3 font-mono font-semibold text-ink">{v.code}</td>
+                  <td data-label="Chương trình" className="px-4 py-3">{v.promotionName}</td>
+                  <td data-label="Đã sử dụng" className="px-4 py-3 text-right">
                     {v.usageCount}
                     {v.usageLimit ? ` / ${v.usageLimit}` : ''}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={v.status} />
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <LifecycleDelete kind="vouchers" id={v.voucherId} name={v.code} onDone={load} />
-                    {v.status !== 'EXPIRED' ? (
-                      <Button variant="subtle" size="xs" onClick={() => toggleStatus(v)}>
-                        {v.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
-                      </Button>
-                    ) : (
-                      <span className="text-[11px] text-muted">Đã hết hạn</span>
-                    )}
+                  <td data-label="Thao tác" className="px-4 py-3 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      {v.status !== 'EXPIRED' ? (
+                        <Button variant="subtle" size="xs" onClick={() => toggleStatus(v)}>
+                          {v.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-muted">Đã hết hạn</span>
+                      )}
+                      <LifecycleDelete kind="vouchers" id={v.voucherId} name={v.code} onDone={load} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -244,7 +260,6 @@ export function AdminVouchersPage() {
           </table>
         </div>
       )}
-      <LifecycleDelete kind="vouchers" records={vouchers.map(v => ({ id: v.voucherId, name: v.code }))} onDone={load} />
       <Pagination pagination={pagination} onPageChange={setPage} />
     </div>
   );
@@ -262,23 +277,26 @@ export function AdminCustomersPage() {
   const [lockTarget, setLockTarget] = useState(null);
   const [locking, setLocking] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await api.get('/admin/customers', { query: { search, page, limit: 15 } });
+      const res = await api.get('/admin/customers', { signal, query: { search, page, limit: 15 } });
+      if (signal?.aborted) return;
       setCustomers(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
-      setLoadError(err.message || 'Không thể tải danh sách khách hàng.');
+      if (!signal?.aborted) setLoadError(err.message || 'Không thể tải danh sách khách hàng.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [search, page]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [load, search]);
 
   const confirmToggleLock = async () => {
     if (!lockTarget) return;
@@ -334,13 +352,13 @@ export function AdminCustomersPage() {
             <tbody className="divide-y divide-border">
               {customers.map((u) => (
                 <tr key={u.userId}>
-                  <td className="px-4 py-3 font-medium">{u.fullName}</td>
-                  <td className="px-4 py-3">{u.email}</td>
-                  <td className="px-4 py-3 text-muted-strong">{u.phone || '—'}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Khách hàng" className="px-4 py-3 font-medium">{u.fullName}</td>
+                  <td data-label="Email" className="px-4 py-3">{u.email}</td>
+                  <td data-label="Điện thoại" className="px-4 py-3 text-muted-strong">{u.phone || '—'}</td>
+                  <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={u.status} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Thao tác" className="px-4 py-3 text-right">
                     {u.status === 'ACTIVE' && <LifecycleDelete kind="users" id={u.userId} label="Vô hiệu hóa" name={u.fullName} onDone={load} />}
                     <Button variant="subtle" size="xs" onClick={() => setLockTarget(u)}>
                       {u.status === 'ACTIVE' ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : <Unlock className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -506,11 +524,11 @@ export function AdminStaffPage() {
             <tbody className="divide-y divide-border">
               {users.map((u) => (
                 <tr key={u.userId}>
-                  <td className="px-4 py-3">
+                  <td data-label="Tài khoản" className="px-4 py-3">
                     <p className="font-medium text-ink">{u.fullName}</p>
                     <p className="text-[11px] text-muted-strong">{u.email}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Vai trò hiện tại" className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
                       {(u.roles || []).map((r) => (
                         <span key={r} className="border border-border bg-cream px-2 py-0.5 text-[10px] font-medium uppercase">
@@ -519,10 +537,10 @@ export function AdminStaffPage() {
                       ))}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={u.status} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Thao tác" className="px-4 py-3 text-right">
                     <div className="inline-flex gap-1.5">
                       <Button
                         variant="subtle"

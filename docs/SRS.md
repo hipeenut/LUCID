@@ -415,3 +415,11 @@ Bản này là tài liệu mô tả/đặc tả thiết kế, không phải mã 
 
 ### F. Báo cáo Mở rộng, Tối ưu Truy vấn & Bảo mật API Roles (`Migration 026`)
 - **BR-61**: Bổ sung 2 view `security_invoker = true` (`vw_membership_tier_summary`, `vw_pending_orders_summary`), đồng bộ `vw_customer_statistics` với `fn_membership_spending` (thêm `tier_code`, `tier_name`, `pending_order_count`), bổ sung 2 chỉ mục `idx_orders_completed_customer` & covering index `idx_product_images_product_primary_order (... INCLUDE (image_url))` đạt `Index Only Scan`, và thu hồi toàn bộ quyền trên `public` khỏi `anon`/`authenticated`.
+
+## Vòng đời dữ liệu v1.2.0
+
+- BR-62. Cả preview và tạo đơn yêu cầu mảng `selectedCartItemIds` không rỗng gồm các chuỗi số dương duy nhất thuộc giỏ hiện hành. Thiếu, rỗng hoặc trùng trả 400. Sai chủ sở hữu trả 409. Hạn mức Member/Silver/Gold/Diamond là 30/40/50/70 triệu đồng trước giảm giá và không gồm phí vận chuyển.
+- BR-63. Xóa thông thường lưu trữ có lý do và ghi audit. Chỉ `recycle_bin` cho biết một đối tượng nằm trong thùng rác. Không phân loại lại các trạng thái cũ. Không tự dọn theo thời gian. Sản phẩm có đúng một FK danh mục. Xử lý mọi cấp con, sản phẩm và SKU thuộc phạm vi đã xem trước. Kiểm tra lại khi ghi dưới khóa 120037.
+- BR-64. Khôi phục giữ trạng thái cũ, tùy chọn các con cùng đợt và đủ điều kiện. Kiểm tra cha, màu, kích thước và thời hạn. Không tự mở đơn hoặc hoàn lại ưu đãi đã hủy. Đề xuất chỉ là liên kết vị trí, phải cấu hình lại. Khóa tài khoản và ẩn đánh giá vẫn theo nghiệp vụ riêng.
+- BR-65. Xóa vĩnh viễn cần xác nhận riêng từ thùng rác. Không xóa đơn, thanh toán, phiếu đã ghi sổ, giao dịch tài chính hay sổ kho. Giữ SKU có lịch sử, tồn, giữ chỗ hoặc tham chiếu. Xử lý sản phẩm trước thương hiệu, danh mục con trước cha. Sản phẩm có thể xóa kèm SKU an toàn cùng đợt. Đánh giá theo từng ID, hiển thị cả thành công và từ chối.
+- BR-66. Lưu thương hiệu và ảnh trên dòng đơn mới. Đơn cũ không suy diễn ảnh hoặc tên lịch sử. Nếu thiếu tên thì ghi rõ tên hiện tại. Chi tiết sử dụng giá, giảm giá và số lượng đã lưu, giữ timeline và hoàn tiền. Ngừng bán vô hiệu hóa mua lại.

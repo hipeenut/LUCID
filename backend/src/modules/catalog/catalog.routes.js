@@ -622,7 +622,7 @@ export function createCatalogRouter() {
     requireRoles('ADMIN'),
     validate({ params: z.object({ bannerId: bigIntIdSchema }) }),
     async (req, res) => {
-      await catalogService.deleteAdminHeroBanner(req.validatedParams.bannerId);
+      await catalogService.deleteAdminHeroBanner(req.validatedParams.bannerId, req.user.userId);
       res.status(204).send();
     }
   );

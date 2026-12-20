@@ -72,18 +72,18 @@ export function ReferenceManager({ title, endpoint, idKey, fields, allowDelete =
       <h1 className="font-serif text-3xl font-semibold text-ink">{title}</h1>
       <Button onClick={(e) => open(null, e)}>Thêm mới</Button>
     </div>
-    <Input label="Tìm kiếm" value={search} onChange={e => setSearch(e.target.value)} />
-    <Select label="Trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Đã lưu trữ</option></Select>
-    {allowDelete && <LifecycleDelete kind={kind} records={filtered.map(item => ({ id: item[idKey], name: item.name || item[idKey] }))} onDone={load} />}
+    <div className="admin-toolbar"><Input label="Tìm kiếm" value={search} onChange={e => setSearch(e.target.value)} />
+    <Select label="Trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></Select>
+    {allowDelete && <LifecycleDelete kind={kind} records={filtered.map(item => ({ id: item[idKey], name: item.name || item[idKey] }))} onDone={load} />}</div>
     {loading ? <LoadingSkeleton rows={4} /> : error ? <ErrorState message={error} onRetry={load} /> : !filtered.length ? <EmptyState title="Không có dữ liệu phù hợp" /> : <>
       <p className="text-xs text-muted-strong">{filtered.length} / {items.length} bản ghi</p>
       <div className="overflow-x-auto border border-border bg-canvas">
         <table className="w-full min-w-[600px] text-left text-xs">
           <thead className="border-b border-border bg-cream"><tr>{fields.map(f => <th key={f.key} className="px-4 py-3">{f.label}</th>)}<th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Thao tác</th></tr></thead>
           <tbody className="divide-y divide-border">{filtered.map(item => <tr key={item[idKey]}>
-            {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{f.renderCell ? f.renderCell(item, items) : (item[f.key] ?? '—')}</td>)}
-            <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={(e) => open(item, e)}>Chỉnh sửa</Button>{allowDelete && <LifecycleDelete kind={kind} supplier={kind === 'suppliers'} id={item[idKey]} name={item.name} onDone={load} />}{allowDelete && kind !== 'suppliers' && item.status === 'INACTIVE' && <LifecycleDelete restore kind={kind} id={item[idKey]} name={item.name} onDone={load} />}</td>
+            {fields.map(f => <td data-label={f.label} key={f.key} className="max-w-xs px-4 py-3 break-words">{f.renderCell ? f.renderCell(item, items) : (item[f.key] ?? '—')}</td>)}
+            <td data-label="Trạng thái" className="px-4 py-3"><StatusBadge status={item.status} /></td>
+            <td data-label="Thao tác" className="px-4 py-3"><Button size="sm" variant="subtle" onClick={(e) => open(item, e)}>Chỉnh sửa</Button>{allowDelete && <LifecycleDelete kind={kind} supplier={kind === 'suppliers'} id={item[idKey]} name={item.name} onDone={load} />}</td>
           </tr>)}</tbody>
         </table>
       </div>

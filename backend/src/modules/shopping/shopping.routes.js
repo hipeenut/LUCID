@@ -99,7 +99,7 @@ export function createShoppingRouter() {
     validate({
       body: z.object({
         addressId: bigIntIdSchema.optional(),
-        selectedCartItemIds: cartSelectionSchema.optional(),
+        selectedCartItemIds: cartSelectionSchema,
         voucherCode: z.string().trim().max(50).nullable().optional(),
       }),
     }),

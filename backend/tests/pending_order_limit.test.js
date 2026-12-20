@@ -34,10 +34,11 @@ async function newCustomer() {
 async function addItem(customer) {
   const response = await call(customer, 'post', '/cart/items', { variantId: variant, quantity: 1 });
   expect(response.status, JSON.stringify(response.body)).toBe(200);
+  customer.selection = response.body.items.map(item => item.cartItemId);
 }
 
 function place(customer, key = uid(), body = {}) {
-  return call(customer, 'post', '/orders', { addressId: customer.addressId, ...body }).set('Idempotency-Key', key);
+  return call(customer, 'post', '/orders', { selectedCartItemIds: customer.selection, addressId: customer.addressId, ...body }).set('Idempotency-Key', key);
 }
 
 async function fillPending(customer, count) {

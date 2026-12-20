@@ -18,3 +18,7 @@ export async function api(page,method,path,data,expected=200) {
 export async function logout(page) {
   await api(page,'post','/auth/logout',{});await page.goto('/login');
 }
+
+export async function selectedLines(page) {
+  return (await api(page, 'get', '/cart')).items.map(item => item.cartItemId);
+}

@@ -311,7 +311,7 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
     const trigger = resolveReturnFocusElement(returnFocusToRef.current, dialog);
     pushOverlay(dialog);
     if (!dialog.open) dialog.showModal();
-    if (!dialog.contains(document.activeElement)) {
+    if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
       const focusables = getVisibleFocusables(dialog);
       if (focusables.length > 0) focusables[0].focus({ preventScroll: true });
       else dialog.focus({ preventScroll: true });
@@ -601,7 +601,7 @@ export function EmptyState({ title = 'Chưa có dữ liệu', description, actio
 
 export function ErrorState({ message = 'Không thể tải dữ liệu.', onRetry }) {
   return (
-    <div className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
+    <div role="alert" className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
       <AlertTriangle className="h-9 w-9 stroke-[1.4] text-red-700" />
       <p className="mt-3 text-sm font-medium text-red-900">{message}</p>
       {onRetry && (

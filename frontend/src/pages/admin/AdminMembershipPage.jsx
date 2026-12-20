@@ -124,9 +124,9 @@ export function AdminMembershipPage() {
               <tbody className="divide-y divide-border tabular-nums">
                 {customers.data.map((customer) => (
                   <tr key={customer.userId}>
-                    <td className="p-3"><p className="font-medium">{customer.fullName}</p><p className="text-xs text-muted-strong">{customer.email}</p></td>
-                    <td className="p-3">{customer.tierName}</td><td className="p-3">{formatVndExact(customer.spending)}</td>
-                    <td className="p-3"><Button size="xs" variant="subtle" onClick={() => setHistory(customer)}>Lịch sử hạng</Button></td>
+                    <td data-label="Khách hàng" className="p-3"><p className="font-medium">{customer.fullName}</p><p className="text-xs text-muted-strong">{customer.email}</p></td>
+                    <td data-label="Hạng" className="p-3">{customer.tierName}</td><td data-label="Chi tiêu hợp lệ" className="p-3">{formatVndExact(customer.spending)}</td>
+                    <td data-label="Thao tác" className="p-3"><Button size="xs" variant="subtle" onClick={() => setHistory(customer)}>Lịch sử hạng</Button></td>
                   </tr>
                 ))}
               </tbody>

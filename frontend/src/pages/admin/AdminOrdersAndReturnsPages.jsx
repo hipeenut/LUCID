@@ -33,13 +33,26 @@ export function AdminOrdersPage() {
 
   const [orders, setOrders] = useState([]);
   const [pagination, setPagination] = useState(null);
-  const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const status = params.get('status') || '';
+  const search = params.get('search') || '';
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const updateFilters = (patch) => {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      Object.entries(patch).forEach(([k, v]) => {
+        if (v && !(k === 'page' && Number(v) <= 1)) next.set(k, String(v));
+        else next.delete(k);
+      });
+      return next;
+    }, { replace: true });
+  };
+  const setStatus = (val) => updateFilters({ status: val, page: 1 });
+  const setSearch = (val) => updateFilters({ search: val, page: 1 });
+  const setPage = (val) => updateFilters({ page: val });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  const [params, setParams] = useSearchParams();
   const orderIdFromLink = params.get("orderId");
   const [detail, setDetail] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -48,23 +61,27 @@ export function AdminOrdersPage() {
   const [reconcileItems, setReconcileItems] = useState({});
   const [reconcileNote, setReconcileNote] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ signal } = {}) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await api.get('/admin/orders', { query: { status, search, page, limit: 15 } });
+      const res = await api.get('/admin/orders', { signal, query: { status, search, page, limit: 15 } });
+      if (signal?.aborted) return;
       setOrders(res?.data || []);
       setPagination(res?.pagination || null);
     } catch (err) {
+      if (signal?.aborted) return;
       setLoadError(err.message || 'Không thể tải danh sách đơn hàng.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [status, search, page]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [load, search]);
 
   const openDetail = async (orderId) => {
     try {
@@ -169,38 +186,28 @@ export function AdminOrdersPage() {
         <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Đơn hàng</h1>
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <div className="w-64">
-          <Input
-            aria-label="Tìm đơn hàng"
-            placeholder="Mã đơn, tên hoặc email khách..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div className="w-48">
-          <Select
-            aria-label="Lọc trạng thái đơn"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="PENDING">Chờ xác nhận</option>
-            <option value="CONFIRMED">Đã xác nhận</option>
-            <option value="PACKING">Đang đóng gói</option>
-            <option value="SHIPPING">Đang giao hàng</option>
-            <option value="DELIVERY_FAILED">Giao thất bại</option>
-            <option value="DELIVERED">Đã giao hàng</option>
-            <option value="COMPLETED">Hoàn thành</option>
-            <option value="CANCELLED">Đã hủy</option>
-          </Select>
-        </div>
+      <div className="admin-toolbar admin-toolbar-2">
+        <Input
+          label="Tìm đơn hàng"
+          placeholder="Mã đơn, tên hoặc email khách..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select
+          label="Lọc trạng thái đơn"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="PENDING">Chờ xác nhận</option>
+          <option value="CONFIRMED">Đã xác nhận</option>
+          <option value="PACKING">Đang đóng gói</option>
+          <option value="SHIPPING">Đang giao hàng</option>
+          <option value="DELIVERY_FAILED">Giao thất bại</option>
+          <option value="DELIVERED">Đã giao hàng</option>
+          <option value="COMPLETED">Hoàn thành</option>
+          <option value="CANCELLED">Đã hủy</option>
+        </Select>
       </div>
 
       {loading ? (
@@ -227,28 +234,28 @@ export function AdminOrdersPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {orders.map((o) => (
                 <tr key={o.order_id}>
-                  <td className="px-4 py-3 font-mono font-semibold text-ink">{o.order_code}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Mã đơn" className="px-4 py-3 font-mono font-semibold text-ink">{o.order_code}</td>
+                  <td data-label="Khách hàng" className="px-4 py-3">
                     <p className="font-medium">{o.customer_name}</p>
                     <p className="text-[11px] text-muted-strong">{o.customer_email}</p>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={o.status} />
                     {o.lifecycleReviewRequired && <p className="mt-1 text-[11px] font-medium text-amber-800">Cần đối soát hàng ngừng bán</p>}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="COD" className="px-4 py-3">
                     <StatusBadge status={o.payment_status} kind="payment" />
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-label="Xuất kho" className="px-4 py-3">
                     {o.is_stock_issued ? (
                       <span className="font-medium text-emerald-800">Đã xuất</span>
                     ) : (
                       <span className="text-muted">Chưa xuất</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold">{formatVnd(o.total_amount)}</td>
-                  <td className="px-4 py-3 text-muted-strong">{formatDateTime(o.created_at)}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Tổng tiền" className="px-4 py-3 text-right font-semibold">{formatVnd(o.total_amount)}</td>
+                  <td data-label="Ngày đặt" className="px-4 py-3 text-muted-strong">{formatDateTime(o.created_at)}</td>
+                  <td data-label="Chi tiết" className="px-4 py-3 text-right">
                     <Button variant="subtle" size="xs" onClick={() => openDetail(o.order_id)}>
                       <Eye className="h-3.5 w-3.5" />
                       Xử lý
@@ -412,23 +419,41 @@ export function AdminOrdersPage() {
                 <tbody className="divide-y divide-border tabular-nums">
                   {(detail.items || []).map((it) => (
                     <tr key={it.order_item_id}>
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium">
-                          {it.is_gift && <Gift className="mr-1 inline h-3.5 w-3.5 text-bronze-text" />}
-                          {it.product_name_snapshot}
-                        </p>
-                        <p className="font-mono text-[11px] text-muted-strong">
-                          {it.sku_snapshot} • {it.color_name_snapshot}/{it.size_code_snapshot}
-                        </p>
+                      <td data-label="Sản phẩm / SKU" className="px-3 py-2.5">
+                        <div className="flex items-start gap-2.5">
+                          {it.image_url_snapshot && (
+                            <img
+                              src={it.image_url_snapshot}
+                              alt={it.product_name_snapshot}
+                              loading="lazy"
+                              className="h-12 w-10 shrink-0 border border-border object-cover"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-medium">
+                              {it.is_gift && <Gift className="mr-1 inline h-3.5 w-3.5 text-bronze-text" />}
+                              {(it.brand_name_snapshot || it.current_brand_name) && (
+                                <span className="block text-xs text-bronze-text">
+                                  {it.brand_name_snapshot || `${it.current_brand_name} (tên hiện tại)`}
+                                </span>
+                              )}
+                              {it.product_name_snapshot}
+                              {it.is_available === false && <span className="ml-2 text-xs text-red-800">Ngừng bán</span>}
+                            </p>
+                            <p className="font-mono text-[11px] text-muted-strong">
+                              {it.sku_snapshot} • {it.color_name_snapshot}/{it.size_code_snapshot}
+                            </p>
+                          </div>
+                        </div>
                       </td>
-                      <td className="px-3 py-2.5 text-right">{it.quantity}</td>
-                      <td className="px-3 py-2.5 text-right">{formatVnd(it.unit_price)}</td>
+                      <td data-label="SL" className="px-3 py-2.5 text-right">{it.quantity}</td>
+                      <td data-label="Đơn giá" className="px-3 py-2.5 text-right">{formatVnd(it.unit_price)}</td>
                       {canWarehouse && (
-                        <td className="px-3 py-2.5 text-right text-muted-strong">
+                        <td data-label="Giá vốn xuất" className="px-3 py-2.5 text-right text-muted-strong">
                           {it.unit_cost != null ? formatVnd(it.unit_cost) : 'Chưa xuất'}
                         </td>
                       )}
-                      <td className="px-3 py-2.5 text-right font-semibold">
+                      <td data-label="Thành tiền" className="px-3 py-2.5 text-right font-semibold">
                         {it.is_gift ? 'Quà tặng' : formatVnd(it.line_total)}
                       </td>
                     </tr>
@@ -728,17 +753,17 @@ export function AdminReturnsPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {returns.map((r) => (
                 <tr key={r.return_id}>
-                  <td className="px-4 py-3 font-mono font-semibold">{r.return_code}</td>
-                  <td className="px-4 py-3 font-mono">{r.order_code}</td>
-                  <td className="px-4 py-3">{r.customer_name}</td>
-                  <td className="px-4 py-3">{r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">{r.return_code}</td>
+                  <td data-label="Đơn gốc" className="px-4 py-3 font-mono">{r.order_code}</td>
+                  <td data-label="Khách hàng" className="px-4 py-3">{r.customer_name}</td>
+                  <td data-label="Loại" className="px-4 py-3">{r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'}</td>
+                  <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={r.status} />
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold">
+                  <td data-label="Đã hoàn" className="px-4 py-3 text-right font-semibold">
                     {r.refunded_amount ? formatVnd(r.refunded_amount) : '—'}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td data-label="Xử lý" className="px-4 py-3 text-right">
                     <Button variant="subtle" size="xs" onClick={() => openDetail(r.return_id)}>
                       Xem &amp; xử lý
                     </Button>
@@ -952,18 +977,18 @@ export function AdminReturnsPage() {
                   <tbody className="divide-y divide-border tabular-nums">
                     {(detail.items || []).map((it) => (
                       <tr key={it.return_item_id}>
-                        <td className="px-3 py-2">
+                        <td data-label="Sản phẩm" className="px-3 py-2">
                           {it.product_name_snapshot} ({it.sku_snapshot})
                           {it.exchange_sku && (
                             <p className="text-[11px] text-bronze-text">Đổi sang: {it.exchange_sku}</p>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-right">{it.quantity}</td>
-                        <td className="px-3 py-2">{RETURN_CONDITION_LABELS[it.condition] || 'Chờ kiểm định'}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td data-label="SL yêu cầu" className="px-3 py-2 text-right">{it.quantity}</td>
+                        <td data-label="Tình trạng" className="px-3 py-2">{RETURN_CONDITION_LABELS[it.condition] || 'Chờ kiểm định'}</td>
+                        <td data-label="Chấp nhận / Nhập kho" className="px-3 py-2 text-right">
                           {it.accepted_qty} / {it.restock_qty}
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold">{formatVnd(it.refund_amount)}</td>
+                        <td data-label="Dự tính hoàn" className="px-3 py-2 text-right font-semibold">{formatVnd(it.refund_amount)}</td>
                       </tr>
                     ))}
                   </tbody>

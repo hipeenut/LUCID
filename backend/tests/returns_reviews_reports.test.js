@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import pg from 'pg';
@@ -74,7 +75,7 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     const ord = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ addressId: addrCust1 });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
     expect(ord.status).toBe(201);
     const orderId = ord.body.order_id;
 
@@ -292,7 +293,7 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     const pendingOrd = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ addressId: addrCust1 });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
 
     const revBlocked = await request(app)
       .post('/api/v1/reviews')

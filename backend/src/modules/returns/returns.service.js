@@ -182,11 +182,14 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
         }
         const evRes = await client.query(
           `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
-                  cat.status AS c_status, b.status AS b_status
+                  cat.status AS c_status, b.status AS b_status,
+                  co.status AS co_status, sz.status AS sz_status
            FROM product_variants pv
            JOIN products p ON p.product_id = pv.product_id
            JOIN categories cat ON cat.category_id = p.category_id
            JOIN brands b ON b.brand_id = p.brand_id
+           JOIN colors co ON co.color_id = pv.color_id
+           JOIN sizes sz ON sz.size_id = pv.size_id
            WHERE pv.variant_id = $1`,
           [item.exchangeVariantId]
         );
@@ -196,7 +199,9 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
           ev.v_status !== 'ACTIVE' ||
           ev.p_status !== 'ACTIVE' ||
           ev.c_status !== 'ACTIVE' ||
-          ev.b_status !== 'ACTIVE'
+          ev.b_status !== 'ACTIVE' ||
+          ev.co_status !== 'ACTIVE' ||
+          ev.sz_status !== 'ACTIVE'
         ) {
           throw AppError.conflict('EXCHANGE_VARIANT_INACTIVE', 'Biến thể muốn đổi sang không tồn tại hoặc đã ngừng bán.');
         }

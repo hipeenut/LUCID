@@ -20,6 +20,8 @@ async function isReferenced(client, url, config) {
   const result = await client.query(
     `SELECT 1 FROM product_images WHERE image_url = $1
      UNION ALL
+     SELECT 1 FROM order_items WHERE image_url_snapshot = $1
+     UNION ALL
      SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
      UNION ALL
      SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1

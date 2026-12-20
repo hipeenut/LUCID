@@ -167,11 +167,12 @@ async function orders(db, catalog, { customers, admin }) {
       await clearCart(customer.user_id);
       const first = items[(n * 17) % items.length];
       const extra = items[(n * 17 + 41) % items.length];
-      await addCartItem(customer.user_id, { variantId: first.variant_id, quantity: 1 });
+      let cart = await addCartItem(customer.user_id, { variantId: first.variant_id, quantity: 1 });
       if (n % 3 === 0 && first.variant_id !== extra.variant_id) {
-        await addCartItem(customer.user_id, { variantId: extra.variant_id, quantity: 1 });
+        cart = await addCartItem(customer.user_id, { variantId: extra.variant_id, quantity: 1 });
       }
       const result = await createOrder(customer.user_id, {
+        selectedCartItemIds: cart.items.map(item => item.cartItemId),
         addressId: customer.address_id, idempotencyKey: key, voucherCode: n % 4 === 0 ? 'LUCIDT10' : null,
       });
       order = result.order;

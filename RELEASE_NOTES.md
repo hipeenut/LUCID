@@ -5,7 +5,12 @@
 - Quản lý xóa và lưu trữ theo trạng thái nghiệp vụ, xem trước tác động, kiểm tra quyền và ghi audit.
 - Xem chi tiết phiếu nhập, xuất và kiểm kê theo thông tin lịch sử có sẵn; hủy/xóa nháp theo điều kiện an toàn.
 - Thanh toán COD theo các dòng khách chọn; giỏ không còn giới hạn theo hạng. Tiền hàng trước khuyến mãi của mỗi đơn chịu giới hạn theo hạng, tối đa 5 đơn PENDING.
-- Migrations tiến `036`, `037`, `038`. Cần hoàn tất kiểm thử và phê duyệt phát hành trước khi áp dụng production.
+- Migrations tiến `036`, `037`, `038`, `039`. Cần hoàn tất kiểm thử và phê duyệt phát hành trước khi áp dụng production.
+
+- Migration `039` bổ sung thùng rác tập trung theo quyền (`recycle_bin` bật RLS), khôi phục theo đợt đúng thứ tự cây danh mục & 11 nhóm dữ liệu, chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận. Giữ trạng thái tạm ngừng độc lập.
+- Lưu ảnh và thương hiệu trên dòng đơn mới (`brand_name_snapshot`, `image_url_snapshot`). Bảo vệ ảnh lịch sử khi dọn R2 và tự động dọn R2 sau commit khi xóa vĩnh viễn. Mua lại chỉ khả dụng với mặt hàng đang bán.
+- Hai API checkout (`POST /checkout/preview`, `POST /orders`) bắt buộc gửi `selectedCartItemIds`. Liên kết thiếu lựa chọn trở về giỏ hàng.
+- Tối ưu giao diện quản trị & nhân viên: thanh bên thu gọn, trả focus drawer/modal, đồng nhất thanh lọc `.admin-toolbar`, bảng thích ứng màn hình nhỏ, giữ bộ lọc URL (Sản phẩm, Đơn hàng, Chứng từ kho, Thùng rác), debounce tìm kiếm và chuẩn hóa hiển thị dấu tiếng Việt trên font serif tiêu đề.
 
 ## Lịch sử v1.1.3 — Stability & Database Integrity Update
 

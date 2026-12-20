@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import request from 'supertest';
@@ -142,7 +143,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${customerToken}`)
       .set('Idempotency-Key', `audit-026-${Date.now()}`)
-      .send({ addressId });
+      .send({ selectedCartItemIds: await fixtureSelection(app, customerToken), addressId });
     expect(ord.status).toBe(201);
     createdOrderIds.push(ord.body.order_id);
 
@@ -471,7 +472,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const preview = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ addressId: addr.body.addressId, voucherCode: vCode });
+      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
     expect(preview.status, JSON.stringify(preview.body)).toBe(200);
     expect(Number(preview.body.directDiscountAmount)).toBeGreaterThan(0);
     expect(Number(preview.body.voucherDiscountAmount)).toBe(50000);
@@ -481,7 +482,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const orderRes = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ addressId: addr.body.addressId, voucherCode: vCode });
+      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
     expect(orderRes.status, JSON.stringify(orderRes.body)).toBe(201);
 
     // Quota incremented to 2

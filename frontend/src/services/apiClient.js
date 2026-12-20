@@ -77,7 +77,7 @@ async function tryRefreshSession() {
 
 export async function apiRequest(
   path,
-  { method = 'GET', body, headers = {}, query, skipAuthRefresh = false } = {}
+  { method = 'GET', body, headers = {}, query, signal, skipAuthRefresh = false } = {}
 ) {
   let url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
   if (query && typeof query === 'object') {
@@ -104,7 +104,7 @@ export async function apiRequest(
   let response;
   try {
     response = await fetch(url, {
-      method,
+      method, signal,
       credentials: 'include',
       headers: finalHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
@@ -123,7 +123,7 @@ export async function apiRequest(
   if (response.status === 401 && !skipAuthRefresh && !isAuthBypassPath) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
-      return apiRequest(path, { method, body, headers, query, skipAuthRefresh: true });
+      return apiRequest(path, { method, body, headers, query, signal, skipAuthRefresh: true });
     }
     setCsrfToken(null);
     sessionExpiredHandler?.('SESSION_EXPIRED');

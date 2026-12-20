@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -307,7 +308,7 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
     const preview = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ voucherCode: codeGood });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), voucherCode: codeGood });
     expect(preview.status).toBe(200);
     expect(preview.body.subtotal).toBe('1000000.00');
     expect(preview.body.directDiscountAmount).toBe('200000.00');
@@ -322,7 +323,7 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
     const previewExp = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ voucherCode: codeExpired });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), voucherCode: codeExpired });
     expect(previewExp.status).toBe(200);
     expect(previewExp.body.voucherStatus.applied).toBe(false);
     expect(previewExp.body.voucherStatus.reason).toBe('VOUCHER_EXPIRED');
@@ -423,8 +424,8 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
     const empty = await createSupplier('empty');
     const supPath = `/api/v1/admin/suppliers/${empty}`;
     expect((await request(app).get(`${supPath}/delete-impact`).set('Authorization', auth)).body)
-      .toMatchObject({ action: 'DELETE', receiptCount: 0 });
-    expect((await request(app).delete(supPath).set('Authorization', auth).send({ reason: 'Unused supplier' })).body.action).toBe('DELETE');
+      .toMatchObject({ action: 'ARCHIVE', receiptCount: 0 });
+    expect((await request(app).delete(supPath).set('Authorization', auth).send({ reason: 'Unused supplier' })).body.action).toBe('ARCHIVE');
 
     const used = await createSupplier('used');
     const receipt = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth)

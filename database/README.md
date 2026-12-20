@@ -76,12 +76,14 @@ Giá tham khảo, giá mô phỏng và nguồn ảnh lưu trong các trường r
 
 | Object | v1.1.3 production | v1.2.0 local sau migration và cấp quyền |
 | --- | ---: | ---: |
-| Migration | 30 | 33 |
-| Table | 49 | 50 |
-| RLS table | 49 | 50 |
+| Migration | 30 | 34 |
+| Table | 49 | 51 |
+| RLS table | 49 | 51 |
 | View | 12 | 12 |
-| Function | 44 | 52 |
+| Function | 44 | 58 |
 | Procedure | 9 | 9 |
-| Trigger | 47 | 60 |
+| Trigger | 47 | 72 |
 
 Migration `036` bỏ hai trigger kiểm soát giỏ, giữ cột tương thích với giá trị NULL. `037` mở rộng vòng đời catalog và audit, `038` bổ sung snapshot MAC nhập kho và routine xóa phiếu nháp. Mọi migration trước `036` được giữ nguyên. Các số liệu production chỉ phản ánh v1.1.3 đang chạy.
+
+Migration `039` tạo thùng rác có RLS và snapshot đơn hàng. Không phân loại ngược trạng thái ngừng hoạt động cũ. Kiểm tra quyền theo [hướng dẫn triển khai](../docs/DEPLOYMENT.md).
