@@ -203,6 +203,11 @@ export async function setupRolesAndGrants({
   const grantsSql = (await fs.readFile(sqlPath, 'utf8')).replace(/\r\n/g, '\n');
 
   const cfg = dbConfig || getMigrationDbConfig(target);
+  if (process.env.NODE_ENV === 'test' && (cfg.connectionString ||
+      !['localhost', '127.0.0.1', '::1'].includes(cfg.host) ||
+      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(cfg.database))) {
+    throw new Error('Test role provisioning requires an explicitly named local test database.');
+  }
   const clusterLockClient = await acquireClusterLock(cfg);
   const targetIsPostgres = !buildClusterLockConfig(cfg);
 

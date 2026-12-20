@@ -232,7 +232,9 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
     for (const p of PRODUCTS) {
       const prodRes = await client.query(
         `INSERT INTO products (category_id, brand_id, name, slug, description, gender, status)
-         VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE')
+         SELECT $1, $2, $3, $4, $5, $6,
+           CASE WHEN c.status = 'ACTIVE' AND b.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INACTIVE' END
+         FROM categories c CROSS JOIN brands b WHERE c.category_id = $1 AND b.brand_id = $2
          ON CONFLICT (slug) DO UPDATE SET category_id = EXCLUDED.category_id, name = EXCLUDED.name, description = EXCLUDED.description
          RETURNING product_id`,
         [
@@ -270,7 +272,12 @@ export async function runSeed({ target = 'dev', skipRoles = process.env.SKIP_DB_
           skuCounter++;
           const varRes = await client.query(
             `INSERT INTO product_variants (product_id, color_id, size_id, sku, selling_price, status)
-             VALUES ($1, $2, $3, $4, $5, 'ACTIVE')
+             SELECT $1, $2, $3, $4, $5,
+               CASE WHEN p.status = 'ACTIVE' AND b.status = 'ACTIVE' AND c.status = 'ACTIVE'
+                     AND color.status = 'ACTIVE' AND size.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INACTIVE' END
+             FROM products p JOIN brands b USING (brand_id) JOIN categories c USING (category_id)
+             CROSS JOIN colors color CROSS JOIN sizes size
+             WHERE p.product_id = $1 AND color.color_id = $2 AND size.size_id = $3
              ON CONFLICT (product_id, color_id, size_id) DO UPDATE SET selling_price = EXCLUDED.selling_price
              RETURNING variant_id`,
             [

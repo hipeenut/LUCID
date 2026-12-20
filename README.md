@@ -1,14 +1,20 @@
 # LUCID — Website Thương Mại Điện Tử Thời Trang Luxury & Minimalism
 
+**v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout** (ứng viên phát hành trên `feature/v1.2.0`). Thay đổi chính gồm quản lý vòng đời dữ liệu, xem chi tiết phiếu kho và thanh toán phần giỏ được chọn. Giới hạn 30/40/50/70 triệu đồng áp dụng cho tiền hàng trước khuyến mãi mỗi đơn. Xem [hướng dẫn nâng cấp](docs/DEPLOYMENT.md) và [ghi chú phiên bản](RELEASE_NOTES.md).
+
 Website thương mại điện tử thời trang nam/nữ đa thương hiệu theo mô hình **một cửa hàng, một kho, thanh toán COD (phí ship 30.000 VND)**, tích hợp quản lý kho, 5 loại khuyến mãi, xử lý đơn hàng, đổi trả 7 ngày, đánh giá và báo cáo kinh doanh — xây dựng theo kiến trúc **Modular Monolith**.
 
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 + React Router 7 (JavaScript)
 - **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM) + `sharp` (decode & tái mã hóa ảnh upload)
-- **Database**: PostgreSQL 16/17 (**49 bảng gốc**: `444` cột, `335` cột `NOT NULL`; 39 bảng nền v1.0.1 + 10 bảng mở rộng `membership_tiers`, `customer_memberships`, `membership_history`, `storage_cleanup_jobs`, `catalog_sources`, `product_provenance`, `image_provenance`, `recommended_products`, `flash_sales`, `hero_banners`; **30 migrations `001–014`, `020–035`**, **12 views** `security_invoker = true`, **44 functions** [`search_path` cố định], **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints**, **38 sequences**, **49/49 bảng bật RLS** [`88` policy local / `91` policy Supabase sau `035`]; `0` Supabase Security Advisor lints)
+- **Database**: PostgreSQL 16/17. Schema v1.2.0 local đã đo trực tiếp có **51 bảng**, 463 cột, 349 cột NOT NULL, **34 migrations `001–014`, `020–039`**, 12 views, 58 functions, 9 procedures, 72 triggers, 149 indexes, 355 constraints, 39 sequences, 51/51 bảng bật RLS và 90 policies local. Production v1.1.3 vẫn ở migration 035.
 - **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs`, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, thay thế Vercel Blob cho v1.1.0 kèm cơ chế bù trừ `storage_cleanup_jobs`) + Supabase PostgreSQL 17 (`lucid-fashion`)
 - **Tài liệu nguồn**: [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md)
 
 ---
+
+## Nghiệm thu v1.2.0
+
+Xóa dữ liệu danh mục sẽ chuyển vào [Thùng rác & Khôi phục](/docs/SRS.md#vòng-đời-dữ-liệu-v120). Mở `/admin/recycle-bin` để xem lý do, khôi phục hoặc xác nhận xóa vĩnh viễn. Khách phải gửi `selectedCartItemIds` ở cả bước xem trước và đặt đơn. Xem [quyền](docs/ACCESS_MATRIX.md), [hợp đồng API](docs/openapi.yaml) và [hướng dẫn nâng cấp](docs/DEPLOYMENT.md).
 
 ## 1. Cấu trúc thư mục dự án
 
@@ -20,8 +26,8 @@ LUCID/
 ├── backend/           # Express 5 Modular Monolith + pg Pool + Sharp upload pipeline
 │   └── src/{config,routes,middlewares,controllers,modules,services,utils,db}
 ├── shared/            # Tiện ích chia sẻ giữa Frontend & Backend (vd dateRange.js)
-├── database/          # SQL thuần: 30 migrations (001-014, 020-035), permissions (3 DB roles), init, README.md
-├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml (116 paths / 148 ops, v1.1.3), GIT_SECURITY, PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
+├── database/          # SQL thuần: 34 migrations (001-014, 020-039), permissions (3 DB roles), init, README.md
+├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml (v1.2.0), GIT_SECURITY, PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
 ├── scripts/           # Script PowerShell kiểm tra môi trường, e2e-server.mjs & secret-scan.mjs
 ├── .githooks/         # Git pre-commit & pre-push secret scanning hooks
 ├── .github/workflows/ # GitHub Actions CI secret scanning (secret-scan.yml)

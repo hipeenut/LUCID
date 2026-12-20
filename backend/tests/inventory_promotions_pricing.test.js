@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
@@ -307,7 +308,7 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
     const preview = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ voucherCode: codeGood });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), voucherCode: codeGood });
     expect(preview.status).toBe(200);
     expect(preview.body.subtotal).toBe('1000000.00');
     expect(preview.body.directDiscountAmount).toBe('200000.00');
@@ -322,7 +323,7 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
     const previewExp = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ voucherCode: codeExpired });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), voucherCode: codeExpired });
     expect(previewExp.status).toBe(200);
     expect(previewExp.body.voucherStatus.applied).toBe(false);
     expect(previewExp.body.voucherStatus.reason).toBe('VOUCHER_EXPIRED');
@@ -342,4 +343,170 @@ describe('T09–T12: Inventory (MAC), Stock Docs, 5-Type Promotions & Server Pri
         .send({ status: 'ENDED' });
     }
   });
+
+  it('v1.2.0 warehouse details retain historical cost, ledger and counts, and enforce role access', async () => {
+    const first = await createFreshVariant('500000.00', 'V120-WH-1');
+    const second = await createFreshVariant('500000.00', 'V120-WH-2');
+    const auth = `Bearer ${tokens.warehouse}`;
+    const create = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth).send({
+      supplierId, note: 'Warehouse detail', items: [
+        { variantId: first.variantId, quantity: 10, unitCost: '120.1234' },
+        { variantId: second.variantId, quantity: 8, unitCost: '200.0000' },
+      ],
+    });
+    expect(create.status).toBe(201);
+    const path = `/api/v1/admin/stock-receipts/${create.body.receiptId}`;
+    expect(create.body).toMatchObject({ status: 'DRAFT', totalQuantity: '18', totalCost: '2801.2340', movements: [] });
+    expect(create.body.items[0].averageCostAfter).toBeNull();
+
+    const posted = await request(app).post(`${path}/post`).set('Authorization', auth);
+    expect(posted.status).toBe(200);
+    expect(posted.body.postedByName).toBeTruthy();
+    expect(posted.body.items[0]).toMatchObject({ averageCostBefore: '0.0000', averageCostAfter: '120.1234', lineTotal: '1201.2340' });
+    expect(posted.body.movements).toHaveLength(2);
+
+    await receiveStock(first.variantId, 10, '200.0000');
+    const old = await request(app).get(path).set('Authorization', `Bearer ${tokens.admin}`);
+    expect(old.status).toBe(200);
+    expect(old.body.items[0].averageCostAfter).toBe('120.1234');
+    const ledger = await pool.query('SELECT SUM(delta_on_hand)::int AS quantity FROM stock_movements WHERE receipt_id = $1', [create.body.receiptId]);
+    expect(ledger.rows[0].quantity).toBe(18);
+
+    const issue = await request(app).post('/api/v1/admin/stock-issues').set('Authorization', auth).send({
+      reason: 'Samples', items: [
+        { variantId: first.variantId, quantity: 2 }, { variantId: second.variantId, quantity: 1 },
+      ],
+    });
+    expect(issue.status).toBe(201);
+    expect(issue.body.totalCost).toBeNull();
+    const ipath = `/api/v1/admin/stock-issues/${issue.body.issueId}`;
+    const issued = await request(app).post(`${ipath}/post`).set('Authorization', auth);
+    expect(issued.status).toBe(200);
+    expect(issued.body.items[0].historicalUnitCost).toBe('160.0617');
+    expect(issued.body.totalQuantity).toBe('3');
+    expect(issued.body.movements).toHaveLength(2);
+
+    const check = await request(app).post('/api/v1/admin/stock-checks').set('Authorization', auth).send({
+      reason: 'Inventory audit', items: [
+        { variantId: first.variantId, countedQty: 19, note: 'One found' },
+        { variantId: second.variantId, countedQty: 5, note: 'Two missing' },
+      ],
+    });
+    expect(check.status).toBe(201);
+    expect(check.body).toMatchObject({ totalSku: 2, totalSurplus: '1', totalShortage: '2', movements: [] });
+    const cpath = `/api/v1/admin/stock-checks/${check.body.checkId}`;
+    const approved = await request(app).post(`${cpath}/approve`).set('Authorization', auth);
+    expect(approved.status).toBe(200);
+    expect(approved.body.movements).toHaveLength(2);
+    expect(approved.body.approvedByName).toBeTruthy();
+
+    for (const url of [path, ipath, cpath]) {
+      for (const role of ['cust1', 'promo', 'order']) {
+        const forbidden = await request(app).get(url).set('Authorization', `Bearer ${tokens[role]}`);
+        expect(forbidden.status).toBe(403);
+      }
+      const detail = await request(app).get(url).set('Authorization', auth);
+      expect(detail.status).toBe(200);
+      const blocked = await request(app).delete(url).set('Authorization', auth).send({ reason: 'Test block' });
+      expect(blocked.status).toBe(409);
+    }
+  });
+
+  it('v1.2.0 supplier archive and draft deletion are transactional, audited and race-safe', async () => {
+    const { variantId } = await createFreshVariant('500000.00', 'V120-DELETE');
+    const auth = `Bearer ${tokens.warehouse}`;
+    const createSupplier = async (suffix) => {
+      const response = await request(app).post('/api/v1/admin/suppliers').set('Authorization', auth)
+        .send({ name: `V120 supplier ${suffix} ${Date.now()}` });
+      expect(response.status).toBe(201);
+      return response.body.supplierId;
+    };
+    const empty = await createSupplier('empty');
+    const supPath = `/api/v1/admin/suppliers/${empty}`;
+    expect((await request(app).get(`${supPath}/delete-impact`).set('Authorization', auth)).body)
+      .toMatchObject({ action: 'ARCHIVE', receiptCount: 0 });
+    expect((await request(app).delete(supPath).set('Authorization', auth).send({ reason: 'Unused supplier' })).body.action).toBe('ARCHIVE');
+
+    const used = await createSupplier('used');
+    const receipt = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth)
+      .send({ supplierId: used, items: [{ variantId, quantity: 2, unitCost: '100.0000' }] });
+    expect(receipt.status).toBe(201);
+    const receiptPath = `/api/v1/admin/stock-receipts/${receipt.body.receiptId}`;
+    const usedPath = `/api/v1/admin/suppliers/${used}`;
+    expect((await request(app).delete(usedPath).set('Authorization', auth).send({ reason: 'Archived supplier' })).body.action).toBe('ARCHIVE');
+    expect((await request(app).get(receiptPath).set('Authorization', auth)).status).toBe(200);
+    const inactive = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth)
+      .send({ supplierId: used, items: [{ variantId, quantity: 2, unitCost: '100.0000' }] });
+    expect(inactive.status).toBe(409);
+
+    const issue = await request(app).post('/api/v1/admin/stock-issues').set('Authorization', auth)
+      .send({ reason: 'Draft issue', items: [{ variantId, quantity: 1 }] });
+    const check = await request(app).post('/api/v1/admin/stock-checks').set('Authorization', auth)
+      .send({ reason: 'Draft check', items: [{ variantId, countedQty: 0 }] });
+    for (const path of [receiptPath, `/api/v1/admin/stock-issues/${issue.body.issueId}`, `/api/v1/admin/stock-checks/${check.body.checkId}`]) {
+      const impact = await request(app).get(`${path}/delete-impact`).set('Authorization', auth);
+      expect(impact.body).toMatchObject({ action: 'DELETE', itemCount: 1, movementCount: 0 });
+      const forbidden = await request(app).delete(path).set('Authorization', `Bearer ${tokens.cust1}`).send({ reason: 'Forbidden' });
+      expect(forbidden.status).toBe(403);
+      const [firstDelete, secondDelete] = await Promise.all([1, 2].map(() =>
+        request(app).delete(path).set('Authorization', auth).send({ reason: 'Removed draft' })
+      ));
+      expect([firstDelete.status, secondDelete.status].sort()).toEqual([200, 404]);
+      expect((await request(app).get(path).set('Authorization', auth)).status).toBe(404);
+    }
+    // Legacy cancelled headers remain readable and retain their original lines.
+    const cancelledReceipt = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth)
+      .send({ supplierId, items: [{ variantId, quantity: 1, unitCost: '10.1234' }] });
+    const cancelledIssue = await request(app).post('/api/v1/admin/stock-issues').set('Authorization', auth)
+      .send({ reason: 'Cancelled draft', items: [{ variantId, quantity: 1 }] });
+    const cancelledCheck = await request(app).post('/api/v1/admin/stock-checks').set('Authorization', auth)
+      .send({ reason: 'Cancelled draft', items: [{ variantId, countedQty: 0 }] });
+    for (const [resource, table, key, id] of [
+      ['stock-receipts', 'stock_receipts', 'receipt_id', cancelledReceipt.body.receiptId],
+      ['stock-issues', 'stock_issues', 'issue_id', cancelledIssue.body.issueId],
+      ['stock-checks', 'stock_checks', 'check_id', cancelledCheck.body.checkId],
+    ]) {
+      await pool.query(`UPDATE ${table} SET status = 'CANCELLED' WHERE ${key} = $1`, [id]);
+      const path = `/api/v1/admin/${resource}/${id}`;
+      const detail = await request(app).get(path).set('Authorization', auth);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({ status: 'CANCELLED', movements: [] });
+      expect(detail.body.items).toHaveLength(1);
+      expect((await request(app).delete(path).set('Authorization', auth).send({ reason: 'Cancel guard' })).status).toBe(409);
+    }
+
+    const batchDraft = await request(app).post('/api/v1/admin/stock-checks').set('Authorization', auth)
+      .send({ reason: 'Batch draft check', items: [{ variantId, countedQty: 0 }] });
+    const batchFinal = await request(app).post('/api/v1/admin/stock-checks').set('Authorization', auth)
+      .send({ reason: 'Batch approved check', items: [{ variantId, countedQty: 0 }] });
+    await request(app).post(`/api/v1/admin/stock-checks/${batchFinal.body.checkId}/approve`).set('Authorization', auth);
+    const batchIds = [batchDraft.body.checkId, batchFinal.body.checkId];
+    const previewBatch = await request(app).post('/api/v1/admin/stock-checks/delete-batch').set('Authorization', auth)
+      .send({ ids: batchIds, preview: true });
+    expect(previewBatch.status).toBe(200);
+    expect(previewBatch.body.results.map((row) => row.action)).toEqual(['DELETE', 'BLOCKED']);
+    const executeBatch = await request(app).post('/api/v1/admin/stock-checks/delete-batch').set('Authorization', auth)
+      .send({ ids: batchIds, preview: false, reason: 'Batch trial' });
+    expect(executeBatch.status).toBe(200);
+    expect(executeBatch.body.results.map((row) => row.action)).toEqual(['DELETE', 'BLOCKED']);
+    expect((await request(app).get(`/api/v1/admin/stock-checks/${batchDraft.body.checkId}`).set('Authorization', auth)).status).toBe(404);
+    expect((await request(app).get(`/api/v1/admin/stock-checks/${batchFinal.body.checkId}`).set('Authorization', auth)).status).toBe(200);
+    const audits = await pool.query(
+      "SELECT action FROM data_lifecycle_audit WHERE reason = 'Removed draft' AND actor_id = (SELECT user_id FROM users WHERE email = 'warehouse@lucid.local')",
+    );
+    expect(audits.rows.filter((row) => row.action === 'deleted').length).toBeGreaterThanOrEqual(3);
+
+    const race = await request(app).post('/api/v1/admin/stock-receipts').set('Authorization', auth)
+      .send({ supplierId, items: [{ variantId, quantity: 2, unitCost: '100.0000' }] });
+    expect(race.status).toBe(201);
+    const racePath = `/api/v1/admin/stock-receipts/${race.body.receiptId}`;
+    const [post, remove] = await Promise.all([
+      request(app).post(`${racePath}/post`).set('Authorization', auth),
+      request(app).delete(racePath).set('Authorization', auth).send({ reason: 'Concurrent delete' }),
+    ]);
+    expect([post.status, remove.status].filter((status) => status === 200)).toHaveLength(1);
+    const stock = await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [variantId]);
+    expect(stock.rows[0].quantity_on_hand).toBe(post.status === 200 ? 2 : 0);
+  });
+
 });

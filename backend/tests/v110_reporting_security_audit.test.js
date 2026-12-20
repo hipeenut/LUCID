@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import request from 'supertest';
@@ -142,7 +143,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${customerToken}`)
       .set('Idempotency-Key', `audit-026-${Date.now()}`)
-      .send({ addressId });
+      .send({ selectedCartItemIds: await fixtureSelection(app, customerToken), addressId });
     expect(ord.status).toBe(201);
     createdOrderIds.push(ord.body.order_id);
 
@@ -216,14 +217,14 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     // Also verify lucid_app cannot directly execute internal trigger functions
     const { rows: [privs] } = await pool.query(`
       SELECT
-        has_function_privilege('lucid_app', 'public.fn_enforce_cart_sku_growth()', 'EXECUTE') AS cart_trig,
+        to_regprocedure('public.fn_enforce_cart_sku_growth()') IS NOT NULL AS cart_trig,
         has_function_privilege('lucid_app', 'public.fn_enforce_order_value_limit()', 'EXECUTE') AS ord_trig,
         has_function_privilege('lucid_app', 'public.fn_enforce_pending_order_limit()', 'EXECUTE') AS pend_trig
     `);
     expect(privs).toEqual({ cart_trig: false, ord_trig: false, pend_trig: false });
   });
 
-  it('BUG-M02: trg_order_value_limit blocks direct UPDATE above cap on PENDING orders and NULL p_total', async () => {
+  it('BUG-M02: trg_order_value_limit blocks direct gross merchandise UPDATE above cap on PENDING orders and NULL p_total', async () => {
     const orderId = createdOrderIds[0];
     expect(orderId).toBeTruthy();
     await owner.query('BEGIN');
@@ -236,7 +237,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
 
       await owner.query('SAVEPOINT sp_upd_total');
       await expect(
-        owner.query('UPDATE public.orders SET total_amount = 999999999.00 WHERE order_id = $1', [orderId])
+        owner.query('UPDATE public.orders SET subtotal = 999999999.00 WHERE order_id = $1', [orderId])
       ).rejects.toThrow(/ORDER_VALUE_LIMIT_EXCEEDED/);
       await owner.query('ROLLBACK TO SAVEPOINT sp_upd_total');
     } finally {
@@ -365,7 +366,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     expect(prod).toBeTruthy();
 
     // Clean any existing flash sales on this product
-    await owner.query('DELETE FROM flash_sales WHERE product_id = $1', [prod.product_id]);
+    await owner.query("UPDATE flash_sales SET status = 'ENDED' WHERE product_id = $1", [prod.product_id]);
 
     // RBAC: customer denied
     const denied = await request(app)
@@ -471,7 +472,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const preview = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ addressId: addr.body.addressId, voucherCode: vCode });
+      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
     expect(preview.status, JSON.stringify(preview.body)).toBe(200);
     expect(Number(preview.body.directDiscountAmount)).toBeGreaterThan(0);
     expect(Number(preview.body.voucherDiscountAmount)).toBe(50000);
@@ -481,7 +482,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const orderRes = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ addressId: addr.body.addressId, voucherCode: vCode });
+      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
     expect(orderRes.status, JSON.stringify(orderRes.body)).toBe(201);
 
     // Quota incremented to 2
@@ -498,7 +499,7 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const { rows: [afterCancel] } = await owner.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
     expect(afterCancel.quantity_used).toBe(0);
 
-    await owner.query('DELETE FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
+    await owner.query("UPDATE flash_sales SET status = 'ENDED' WHERE flash_sale_id = $1", [fsId]);
   });
 
   it('Migration 029: Hero cover banners enforce landscape orientation (width > height), max 10 cap, and ADMIN RBAC', async () => {

@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import crypto from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import pg from 'pg';
@@ -100,7 +101,7 @@ async function placeAndDeliverOrder(custToken, addressId, items, { collectCod = 
   const ord = await request(app)
     .post('/api/v1/orders')
     .set('Authorization', `Bearer ${custToken}`)
-    .send({ addressId });
+    .send({ selectedCartItemIds: await fixtureSelection(app, custToken), addressId });
   expect(ord.status).toBe(201);
   const oid = ord.body.order_id;
   await request(app).patch(`/api/v1/admin/orders/${oid}/status`).set('Authorization', `Bearer ${orderToken}`).send({ status: 'CONFIRMED' }).expect(200);
@@ -144,7 +145,7 @@ describe('F18: Redelivery & Max 3 Delivery Attempts', () => {
     const cust = await createCustomerAndAddress('f18-max');
     const sku = await createStockedSku('f18-max', 500000, 200000, 10);
     await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${cust.token}`).send({ variantId: sku.variantId, quantity: 1 }).expect(200);
-    const ord = (await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${cust.token}`).send({ addressId: cust.addressId }).expect(201)).body;
+    const ord = (await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${cust.token}`).send({ selectedCartItemIds: await fixtureSelection(app, cust.token), addressId: cust.addressId }).expect(201)).body;
     const oid = ord.order_id;
 
     await request(app).patch(`/api/v1/admin/orders/${oid}/status`).set('Authorization', `Bearer ${orderToken}`).send({ status: 'CONFIRMED' }).expect(200);
@@ -179,7 +180,7 @@ describe('F18: Redelivery & Max 3 Delivery Attempts', () => {
     const cust = await createCustomerAndAddress('f18-ok');
     const sku = await createStockedSku('f18-ok', 400000, 150000, 10);
     await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${cust.token}`).send({ variantId: sku.variantId, quantity: 2 }).expect(200);
-    const oid = (await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${cust.token}`).send({ addressId: cust.addressId }).expect(201)).body.order_id;
+    const oid = (await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${cust.token}`).send({ selectedCartItemIds: await fixtureSelection(app, cust.token), addressId: cust.addressId }).expect(201)).body.order_id;
 
     await request(app).patch(`/api/v1/admin/orders/${oid}/status`).set('Authorization', `Bearer ${orderToken}`).send({ status: 'CONFIRMED' }).expect(200);
     await request(app).patch(`/api/v1/admin/orders/${oid}/status`).set('Authorization', `Bearer ${orderToken}`).send({ status: 'PACKING' }).expect(200);
@@ -320,6 +321,7 @@ describe('Phase 4: R2 Cleanup Queue, Retry Backoff, Rollback, Referenced Protect
   const setTestR2Env = (prefix = 'staging/v113-test') => {
     const next = {
       R2_ACCOUNT_ID: 'b'.repeat(32),
+      R2_ENDPOINT: `https://${'b'.repeat(32)}.r2.cloudflarestorage.com`,
       R2_BUCKET_NAME: 'lucid-staging-sim',
       R2_ACCESS_KEY_ID: 'sim-access-key',
       R2_SECRET_ACCESS_KEY: 'replace_with_sim_secret_key',

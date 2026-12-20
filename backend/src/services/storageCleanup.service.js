@@ -16,21 +16,28 @@ export async function reserveR2Upload(url) {
   await queueR2Cleanup(pool, url, 3600);
 }
 
+async function isReferenced(client, url, config) {
+  const result = await client.query(
+    `SELECT 1 FROM product_images WHERE image_url = $1
+     UNION ALL
+     SELECT 1 FROM order_items WHERE image_url_snapshot = $1
+     UNION ALL
+     SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
+     UNION ALL
+     SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
+     UNION ALL
+     SELECT 1 FROM image_provenance WHERE original_image_url = $1 OR r2_object_key = $2
+     LIMIT 1`, [url, ownedR2Key(url, config)]
+  );
+  return result.rowCount > 0;
+}
+
 export async function lockR2Upload(client, url) {
   const { rows: [job] } = await client.query(
     'SELECT completed_at FROM storage_cleanup_jobs WHERE image_url = $1 FOR UPDATE', [url]
   );
   if (job && job.completed_at === null) return;
-  const referenced = await client.query(
-    `SELECT 1 FROM product_images WHERE image_url = $1
-     UNION ALL
-     SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
-     UNION ALL
-     SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
-     LIMIT 1`,
-    [url]
-  );
-  if (!referenced.rowCount) {
+  if (!(await isReferenced(client, url, getR2Config()))) {
     throw AppError.conflict('IMAGE_UPLOAD_RETRY', 'Phiên tải ảnh đã hết hiệu lực. Vui lòng tải lại ảnh.');
   }
 }
@@ -63,16 +70,8 @@ export async function runR2Cleanup({ limit = 25, imageUrl = null } = {}) {
          ORDER BY next_attempt_at, cleanup_id LIMIT 1 FOR UPDATE SKIP LOCKED`, [r2PrefixBase(config), imageUrl]
       );
       if (!job) return null;
-      const used = await client.query(
-        `SELECT 1 FROM product_images WHERE image_url = $1
-         UNION ALL
-         SELECT 1 FROM hero_banners WHERE image_url = $1 OR original_image_url = $1
-         UNION ALL
-         SELECT 1 FROM brands WHERE banner_image_url = $1 OR banner_original_image_url = $1
-         LIMIT 1`,
-        [job.image_url]
-      );
-      if (!used.rowCount) {
+      const used = await isReferenced(client, job.image_url, config);
+      if (!used) {
         try {
           const key = ownedR2Key(job.image_url, config);
           if (!key) throw new Error('Invalid cleanup key');
@@ -87,7 +86,7 @@ export async function runR2Cleanup({ limit = 25, imageUrl = null } = {}) {
         }
       }
       await client.query('UPDATE storage_cleanup_jobs SET completed_at = now() WHERE cleanup_id = $1', [job.cleanup_id]);
-      return used.rowCount ? 'referenced' : 'deleted';
+      return used ? 'referenced' : 'deleted';
     });
     if (!outcome) break;
     totals[outcome] += 1;

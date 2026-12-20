@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { login, api } from './helpers.js';
+import { login, api, selectedLines } from './helpers.js';
 import { createE2ePool } from './db.js';
 
 const pool = createE2ePool();
@@ -70,7 +70,13 @@ test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
-  await login(page, 'customer1');
+  // Keep role queries from the login flow out of the Firefox axe page too.
+  const signInPage = await context.newPage();
+  try {
+    await login(signInPage, 'customer1');
+  } finally {
+    await signInPage.close();
+  }
   await page.goto('/account/membership');
   // In Playwright 1.65.2 + Firefox 159.0, combining getByRole('region') and
   // AxeBuilder.analyze() on the same Page instance (in either order) crashes
@@ -223,7 +229,7 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
       isDefault: true,
     }, 201);
 
-    const order = await api(customer, 'post', '/orders', {
+    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer),
       addressId: addr.addressId ?? addr.address_id,
       voucherCode,
     }, 201);
@@ -255,7 +261,7 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
     expect(memUp).toEqual({ tier_code: 'SILVER', total_spending: '10800000.00' });
 
     await customer.goto('/account/membership');
-    await expect(customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText('40 SKU')).toBeVisible();
+    await expect(customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText(/40\.000\.000/)).toBeVisible();
     await expect(customer.getByText(/để lên hạng Vàng/)).toBeVisible();
 
     // Customer submits full return -> Order Staff approves -> Warehouse receives & inspects -> Order Staff resolves refund -> auto-downgrade SILVER -> MEMBER!

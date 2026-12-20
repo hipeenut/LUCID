@@ -48,20 +48,14 @@ export function AdminMembershipPage() {
     event.preventDefault();
     const minimumSpend = normalizeMoneyInput(edit.minimumSpend);
     const orderValueLimit = normalizeMoneyInput(edit.orderValueLimit);
-    const cartSkuLimit = Number(String(edit.cartSkuLimit).trim());
     if (!MONEY_PATTERN.test(minimumSpend) || !MONEY_PATTERN.test(orderValueLimit)) {
       toast.error('Số tiền phải là số không âm viết liền (không dùng dấu phân tách hàng nghìn), tối đa 2 chữ số thập phân.');
-      return;
-    }
-    if (!Number.isInteger(cartSkuLimit) || cartSkuLimit < 1) {
-      toast.error('SKU tối đa phải là số nguyên dương.');
       return;
     }
     setSaving(true);
     try {
       await api.patch(`/admin/membership/tiers/${edit.code}`, {
         minimumSpend,
-        cartSkuLimit,
         orderValueLimit,
       });
       toast.success('Đã lưu chính sách hạng.');
@@ -87,7 +81,7 @@ export function AdminMembershipPage() {
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead className="bg-cream/60 text-xs">
                 <tr>
-                  <th className="p-3">Hạng</th><th className="p-3">Chi tiêu tối thiểu</th><th className="p-3">SKU tối đa</th>
+                  <th className="p-3">Hạng</th><th className="p-3">Chi tiêu tối thiểu</th>
                   <th className="p-3">Giá trị đơn tối đa</th><th className="p-3">Số khách</th><th className="p-3">Thao tác</th>
                 </tr>
               </thead>
@@ -95,7 +89,7 @@ export function AdminMembershipPage() {
                 {tiers.data.map((tier) => (
                   <tr key={tier.code}>
                     <th scope="row" className="p-3 font-medium">{tier.name}</th>
-                    <td className="p-3">{formatVndExact(tier.minimumSpend)}</td><td className="p-3">{tier.cartSkuLimit}</td>
+                    <td className="p-3">{formatVndExact(tier.minimumSpend)}</td>
                     <td className="p-3">{formatVndExact(tier.orderValueLimit)}</td><td className="p-3">{tier.customerCount}</td>
                     <td className="p-3"><Button size="xs" variant="subtle" onClick={() => setEdit({ ...tier })}>Chỉnh sửa</Button></td>
                   </tr>
@@ -130,9 +124,9 @@ export function AdminMembershipPage() {
               <tbody className="divide-y divide-border tabular-nums">
                 {customers.data.map((customer) => (
                   <tr key={customer.userId}>
-                    <td className="p-3"><p className="font-medium">{customer.fullName}</p><p className="text-xs text-muted-strong">{customer.email}</p></td>
-                    <td className="p-3">{customer.tierName}</td><td className="p-3">{formatVndExact(customer.spending)}</td>
-                    <td className="p-3"><Button size="xs" variant="subtle" onClick={() => setHistory(customer)}>Lịch sử hạng</Button></td>
+                    <td data-label="Khách hàng" className="p-3"><p className="font-medium">{customer.fullName}</p><p className="text-xs text-muted-strong">{customer.email}</p></td>
+                    <td data-label="Hạng" className="p-3">{customer.tierName}</td><td data-label="Chi tiêu hợp lệ" className="p-3">{formatVndExact(customer.spending)}</td>
+                    <td data-label="Thao tác" className="p-3"><Button size="xs" variant="subtle" onClick={() => setHistory(customer)}>Lịch sử hạng</Button></td>
                   </tr>
                 ))}
               </tbody>
@@ -154,15 +148,6 @@ export function AdminMembershipPage() {
               hint={edit.code === 'MEMBER' ? 'Hạng mặc định cố định ở 0 ₫.' : 'Nhập số liền không dấu phẩy/chấm hàng nghìn, ví dụ 10000000.'}
               className={edit.code === 'MEMBER' ? 'bg-cream/60 text-muted-strong' : ''}
               onChange={(event) => setEdit({ ...edit, minimumSpend: event.target.value })}
-            />
-            <Input
-              label="SKU tối đa"
-              type="number"
-              min="1"
-              step="1"
-              required
-              value={edit.cartSkuLimit}
-              onChange={(event) => setEdit({ ...edit, cartSkuLimit: event.target.value })}
             />
             <Input
               label="Giá trị tối đa mỗi đơn (₫)"

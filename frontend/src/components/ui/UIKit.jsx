@@ -16,7 +16,7 @@ const BUTTON_VARIANTS = {
   subtle: 'bg-cream text-ink border border-border hover:border-ink',
 };
 const BUTTON_SIZES = {
-  xs: 'min-h-[32px] px-2.5 py-1 text-[11px]',
+  xs: 'min-h-[32px] px-2.5 py-1 text-[11px] whitespace-nowrap',
   sm: 'min-h-[38px] px-3.5 py-2 text-xs',
   md: 'min-h-[42px] px-5 py-2.5 text-xs',
   lg: 'min-h-[48px] px-7 py-3 text-xs',
@@ -264,6 +264,12 @@ function restoreTriggerFocus(trigger) {
       attempt();
     }
   });
+  const restoreWhenUnfocused = () => {
+    const active = document.activeElement;
+    if (active === document.body || active === document.documentElement || active === null) attempt();
+  };
+  requestAnimationFrame(restoreWhenUnfocused);
+  setTimeout(restoreWhenUnfocused, 50);
 }
 
 function pushOverlay(el) {
@@ -305,7 +311,7 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
     const trigger = resolveReturnFocusElement(returnFocusToRef.current, dialog);
     pushOverlay(dialog);
     if (!dialog.open) dialog.showModal();
-    if (!dialog.contains(document.activeElement)) {
+    if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
       const focusables = getVisibleFocusables(dialog);
       if (focusables.length > 0) focusables[0].focus({ preventScroll: true });
       else dialog.focus({ preventScroll: true });
@@ -595,7 +601,7 @@ export function EmptyState({ title = 'Chưa có dữ liệu', description, actio
 
 export function ErrorState({ message = 'Không thể tải dữ liệu.', onRetry }) {
   return (
-    <div className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
+    <div role="alert" className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
       <AlertTriangle className="h-9 w-9 stroke-[1.4] text-red-700" />
       <p className="mt-3 text-sm font-medium text-red-900">{message}</p>
       {onRetry && (

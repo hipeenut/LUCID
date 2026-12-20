@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
-import { login, api } from './helpers.js';
+import { login, api, selectedLines } from './helpers.js';
 import { createE2ePool } from './db.js';
 
 const pool = createE2ePool();
@@ -89,7 +89,7 @@ test('real customer checkout → admin delivery/COD → review → return/refund
     await expect(customer.getByRole('heading', { name: 'Giỏ hàng đang trống' })).toBeVisible();
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 1 });
 
-    await customer.goto('/checkout');
+    await customer.goto('/checkout?items=' + (await selectedLines(customer)).join(','));
     await customer.getByLabel('Họ tên người nhận').fill('E2E Receiver');
     await customer.getByLabel('Số điện thoại').fill('0901234567');
     await customer.getByLabel('Tỉnh / Thành phố').fill('Hà Nội');
@@ -177,7 +177,7 @@ test('Customer self-cancels PENDING order via UI and releases reserved inventory
   }
   await api(page, 'post', '/cart/items', { variantId: activeVariant.variantId, quantity: 1 });
 
-  await page.goto('/checkout');
+  await page.goto('/checkout?items=' + (await selectedLines(page)).join(','));
   const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/orders') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Xác nhận đặt hàng COD', exact: true }).click();
   const order = await (await created).json();
@@ -341,7 +341,7 @@ test('EXCHANGE full UI workflow creates replacement order and reconciles stock i
     await api(customer, 'post', '/cart/items', { variantId: varA.variantId, quantity: 1 });
     const addrs = await api(customer, 'get', '/addresses');
     const addressId = addrs.data[0].addressId;
-    const order = await api(customer, 'post', '/orders', { addressId }, 201);
+    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer), addressId }, 201);
 
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
@@ -435,7 +435,7 @@ test('DELIVERY_FAILED -> Warehouse reconciliation -> Cancel UI workflow enforces
     for (const it of cart.items || []) await api(customer, 'delete', `/cart/items/${it.cartItemId}`);
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 1 });
     const addrs = await api(customer, 'get', '/addresses');
-    const order = await api(customer, 'post', '/orders', { addressId: addrs.data[0].addressId }, 201);
+    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer), addressId: addrs.data[0].addressId }, 201);
     await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
     await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
     await api(warehouse, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});
@@ -617,7 +617,7 @@ test('BUY_X_GET_Y gift promotion renders free gift on checkout UI and reserves b
     for (const it of cart.items || []) await api(customer, 'delete', `/cart/items/${it.cartItemId}`);
     await api(customer, 'post', '/cart/items', { variantId: buySku.variantId, quantity: 1 });
 
-    await customer.goto('/checkout');
+    await customer.goto('/checkout?items=' + (await selectedLines(customer)).join(','));
     await expect(customer.getByText(`E2E GiftItem ${stamp}`)).toBeVisible();
     await expect(customer.getByText(/Quà tặng kèm/i)).toBeVisible();
 

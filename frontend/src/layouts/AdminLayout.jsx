@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
+  ArchiveRestore, PanelLeft, LayoutDashboard,
   Package,
   FolderTree,
   Award,
@@ -99,6 +99,10 @@ const ADMIN_NAV_GROUPS = [
     ],
   },
   {
+    title: 'Quản lý dữ liệu',
+    items: [{ to: '/admin/recycle-bin', label: 'Thùng rác & Khôi phục', icon: ArchiveRestore, roles: ['ADMIN', 'WAREHOUSE_STAFF', 'PROMOTION_STAFF'] }],
+  },
+  {
     title: 'Người dùng & Phân quyền',
     items: [
       { to: '/admin/customers', label: 'Khách hàng', icon: Users, roles: ['ADMIN'] },
@@ -108,19 +112,19 @@ const ADMIN_NAV_GROUPS = [
   },
 ];
 
-function SidebarContent({ groups, onNavigate }) {
+function SidebarContent({ groups, onNavigate, compact = false }) {
   return (
     <div className="flex h-full flex-col bg-ink text-cream">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
         <Link to="/admin" onClick={onNavigate} className="font-serif text-xl font-semibold tracking-[0.28em]">
-          LUCID <span className="font-sans text-[10px] font-normal tracking-widest text-bronze uppercase">QUẢN TRỊ</span>
+          {compact ? 'L' : 'LUCID'} <span className={compact ? 'sr-only' : "font-sans text-[10px] font-normal tracking-widest text-bronze uppercase"}>QUẢN TRỊ</span>
         </Link>
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Menu quản trị">
         {groups.map((group) => (
           <div key={group.title}>
-            <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-neutral-400 uppercase">
+            <p className={compact ? 'sr-only' : "px-3 text-[10px] font-semibold tracking-[0.18em] text-neutral-400 uppercase"}>
               {group.title}
             </p>
             <ul className="mt-2 space-y-0.5">
@@ -129,19 +133,20 @@ function SidebarContent({ groups, onNavigate }) {
                 return (
                   <li key={item.to}>
                     <NavLink
+                      title={compact ? item.label : undefined}
                       to={item.to}
                       end={item.end}
                       onClick={onNavigate}
                       className={({ isActive }) =>
                         `flex items-center gap-3 px-3 py-2.5 text-xs font-medium transition-colors ${
                           isActive
-                            ? 'bg-bronze/20 text-bronze border-l-2 border-bronze'
+                            ? 'bg-bronze/20 text-cream border-l-2 border-bronze'
                             : 'text-neutral-300 hover:bg-white/5 hover:text-canvas'
                         }`
                       }
                     >
                       <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className={compact ? 'sr-only' : ''}>{item.label}</span>
                     </NavLink>
                   </li>
                 );
@@ -151,21 +156,23 @@ function SidebarContent({ groups, onNavigate }) {
         ))}
       </nav>
 
-      <div className="space-y-1 border-t border-white/10 p-4">
+      <div className={compact ? 'border-t border-white/10 p-2' : 'space-y-1 border-t border-white/10 p-4'}>
         <Link
+          title="Hồ sơ và đổi mật khẩu"
           to="/admin/profile"
           onClick={onNavigate}
           className="flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-300 transition-colors hover:text-canvas"
         >
           <UserCog className="h-4 w-4" />
-          Hồ sơ &amp; Đổi mật khẩu
+          <span className={compact ? 'sr-only' : ''}>Hồ sơ &amp; Đổi mật khẩu</span>
         </Link>
         <Link
+          title="Về cửa hàng"
           to="/"
           className="flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-300 transition-colors hover:text-canvas"
         >
           <Store className="h-4 w-4" />
-          Về cửa hàng
+          <span className={compact ? 'sr-only' : ''}>Về cửa hàng</span>
         </Link>
       </div>
     </div>
@@ -175,7 +182,9 @@ function SidebarContent({ groups, onNavigate }) {
 export function AdminLayout() {
   const { user, roles, hasRole, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const menuButtonRef = useRef(null);
   const navigate = useNavigate();
+  const [compact, setCompact] = useState(() => localStorage.getItem('lucid.sidebar.compact') === 'true');
 
   const visibleGroups = ADMIN_NAV_GROUPS.map((g) => ({
     ...g,
@@ -188,11 +197,12 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-cream/50 text-ink">
+    <div className="admin-shell flex min-h-screen bg-cream/50 text-ink">
+      <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-canvas focus:p-4">Đến nội dung chính</a>
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">
+      <aside id="desktop-menu" className={`hidden shrink-0 lg:block ${compact ? 'w-[72px]' : 'w-64'}`}>
         <div className="sticky top-0 h-screen">
-          <SidebarContent groups={visibleGroups} onNavigate={() => {}} />
+          <SidebarContent groups={visibleGroups} compact={compact} />
         </div>
       </aside>
 
@@ -200,6 +210,7 @@ export function AdminLayout() {
       <Drawer
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        returnFocusTo={menuButtonRef}
         className="w-64 max-w-[85vw] bg-ink text-cream lg:hidden"
       >
         <div className="relative h-full">
@@ -221,6 +232,15 @@ export function AdminLayout() {
           <div className="flex items-center gap-3">
             <button
               type="button"
+              aria-expanded={!compact} aria-controls="desktop-menu"
+              aria-label={compact ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              className="hidden h-10 w-10 items-center justify-center border border-border hover:bg-cream lg:flex"
+              onClick={() => { localStorage.setItem('lucid.sidebar.compact', String(!compact)); setCompact(!compact); }}
+            ><PanelLeft size={18} aria-hidden="true" /></button>
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(true)}
               aria-label="Mở menu quản trị"
               className="flex h-10 w-10 items-center justify-center text-ink lg:hidden"
@@ -256,7 +276,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="admin-main" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

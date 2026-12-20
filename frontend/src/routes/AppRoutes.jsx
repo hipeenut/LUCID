@@ -33,8 +33,10 @@ const AdminReportsPage = lazyNamed(() => import('../pages/admin/AdminDashboardAn
 const AdminProductsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminProductsPage');
 const AdminVariantsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminVariantsPage');
 const AdminCategoriesPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminCategoriesPage');
+const AdminRecycleBinPage = lazyNamed(() => import('../pages/admin/AdminRecycleBinPage.jsx'), 'AdminRecycleBinPage');
 const AdminBrandsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminBrandsPage');
 const AdminReviewsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminReviewsPage');
+const AdminStockDocumentDetailPage = lazyNamed(() => import('../pages/admin/AdminStockDocumentDetailPage.jsx'), 'AdminStockDocumentDetailPage');
 const AdminInventoryPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminInventoryPage');
 const AdminStockReceiptsPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockReceiptsPage');
 const AdminStockIssuesPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockIssuesPage');
@@ -171,10 +173,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="stock-receipts/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="receipts" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="stock-receipts"
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
               <AdminStockReceiptsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="stock-issues/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="issues" />
             </ProtectedRoute>
           }
         />
@@ -187,10 +205,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="stock-checks/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="checks" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="stock-checks"
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
               <AdminStockChecksPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="recycle-bin"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF', 'PROMOTION_STAFF']}>
+              <AdminRecycleBinPage />
             </ProtectedRoute>
           }
         />

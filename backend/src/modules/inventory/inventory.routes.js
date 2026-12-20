@@ -387,5 +387,56 @@ export function createInventoryRouter() {
     }
   );
 
+  // Warehouse lifecycle controls share database-backed impact and execution rules.
+  const entities = {
+    suppliers: 'supplier',
+    'stock-receipts': 'stock-receipt',
+    'stock-issues': 'stock-issue',
+    'stock-checks': 'stock-check',
+  };
+  for (const [path, kind] of Object.entries(entities)) {
+    const warehouseId = bigIntIdSchema.refine((id) => BigInt(id) <= 9223372036854775807n, 'ID vượt phạm vi bigint.');
+    const params = z.object({ id: warehouseId });
+    router.post(
+      `/admin/${path}/delete-batch`,
+      authenticate,
+      requireRoles(...WH_ROLES),
+      validate({ body: z.object({
+        ids: z.array(warehouseId).min(1).max(100),
+        preview: z.boolean(),
+        reason: z.string().trim().min(3).max(1000).optional(),
+      }).refine((body) => body.preview || Boolean(body.reason), { message: 'Cần nhập lý do xóa.' }) }),
+      async (req, res) => {
+        res.status(200).json(await inventoryService.warehouseDeleteBatch(
+          kind, req.validatedBody.ids, req.user.userId, req.validatedBody,
+        ));
+      },
+    );
+    router.get(
+      `/admin/${path}/:id/delete-impact`,
+      authenticate,
+      requireRoles(...WH_ROLES),
+      validate({ params }),
+      async (req, res) => {
+        const impact = await inventoryService.warehouseDeleteImpact(kind, req.validatedParams.id, req.user.userId);
+        if (!impact) return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
+        res.status(200).json(impact);
+      },
+    );
+    router.delete(
+      `/admin/${path}/:id`,
+      authenticate,
+      requireRoles(...WH_ROLES),
+      validate({ params, body: z.object({ reason: z.string().trim().min(3).max(1000) }) }),
+      async (req, res) => {
+        const impact = await inventoryService.deleteWarehouseEntity(
+          kind, req.validatedParams.id, req.user.userId, req.validatedBody.reason,
+        );
+        if (!impact) return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
+        res.status(200).json(impact);
+      },
+    );
+  }
+
   return router;
 }

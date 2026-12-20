@@ -1,3 +1,4 @@
+import { fixtureSelection } from './support/cartSelection.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import pg from 'pg';
@@ -114,7 +115,7 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     const res = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${token}`)
-      .send({ addressId, ...extra });
+      .send({ selectedCartItemIds: await fixtureSelection(app, token), addressId, ...extra });
     return res;
   }
 
@@ -448,7 +449,7 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ addressId: addrCust2, voucherCode: vCode }),
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2, voucherCode: vCode }),
     ]);
 
     expect(cancelRes.status).toBe(200);
@@ -466,13 +467,13 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', 'x'.repeat(120))
-      .send({ addressId: addrCust1 });
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
     expect(tooLong.status).toBe(400);
 
     const idemKey = crypto.randomUUID();
     const [r1, r2] = await Promise.all([
-      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ addressId: addrCust1 }),
-      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ addressId: addrCust1 }),
+      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
+      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
     ]);
     const statuses = [r1.status, r2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 201]);
@@ -581,13 +582,13 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     // Cart subtotal 400k < minOrderValue 600k -> 0 direct discount
     await clearCart(tokens.cust1);
     await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: sku1.variantId, quantity: 1 });
-    const prev1 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({});
+    const prev1 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1),});
     expect(prev1.status).toBe(200);
     expect(Number(prev1.body.directDiscountAmount)).toBe(0);
 
     // Cart subtotal 800k >= 600k -> 25% of 800k = 200k, capped at per-order maxDiscount 120k!
     await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: sku2.variantId, quantity: 1 });
-    const prev2 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({});
+    const prev2 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1),});
     expect(prev2.status).toBe(200);
     expect(Number(prev2.body.directDiscountAmount)).toBe(120000);
   });
@@ -670,7 +671,7 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       const ordBlocked = await request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
-        .send({ addressId: addrCust1 });
+        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
       expect([404, 409]).toContain(ordBlocked.status);
 
       const addBlocked = await request(app)
@@ -701,7 +702,7 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     await clearCart(tokens.cust1);
     await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: skuBr.variantId, quantity: 1 });
     await request(app).patch(`/api/v1/admin/brands/${br.body.brandId}`).set('Authorization', `Bearer ${tokens.admin}`).send({ status: 'INACTIVE' });
-    const ordBrBlocked = await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).send({ addressId: addrCust1 });
+    const ordBrBlocked = await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
     expect([404, 409]).toContain(ordBrBlocked.status);
   });
 

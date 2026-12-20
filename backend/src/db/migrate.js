@@ -60,7 +60,13 @@ export function getMigrationDbConfig(target = 'dev') {
 
 export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
   const dir = migrationsDir || path.join(projectRoot, 'database', 'migrations');
-  const client = new pg.Client(getMigrationDbConfig(target));
+  const config = getMigrationDbConfig(target);
+  if (process.env.NODE_ENV === 'test' && (config.connectionString ||
+      !['localhost', '127.0.0.1', '::1'].includes(config.host) ||
+      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(config.database))) {
+    throw new Error('Test migrations require an explicitly named local test database.');
+  }
+  const client = new pg.Client(config);
   await client.connect();
 
   try {

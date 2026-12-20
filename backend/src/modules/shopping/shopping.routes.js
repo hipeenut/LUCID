@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, validate } from '../../middlewares/validate.middleware.js';
+import { bigIntIdSchema, cartSelectionSchema, validate } from '../../middlewares/validate.middleware.js';
 import * as shoppingService from './shopping.service.js';
 
 export function createShoppingRouter() {
@@ -50,7 +50,7 @@ export function createShoppingRouter() {
     validate({
       body: z.object({
         variantId: bigIntIdSchema,
-        quantity: z.number().int().min(1).max(100),
+        quantity: z.number().int().min(1).max(2147483647),
       }),
     }),
     async (req, res) => {
@@ -64,7 +64,7 @@ export function createShoppingRouter() {
     requireRoles('CUSTOMER'),
     validate({
       params: z.object({ cartItemId: bigIntIdSchema }),
-      body: z.object({ quantity: z.number().int().min(1).max(100) }),
+      body: z.object({ quantity: z.number().int().min(1).max(2147483647) }),
     }),
     async (req, res) => {
       res.status(200).json(
@@ -84,6 +84,13 @@ export function createShoppingRouter() {
     }
   );
 
+  router.post('/cart/items/remove-selected', authenticate, requireRoles('CUSTOMER'),
+    validate({ body: z.object({ selectedCartItemIds: cartSelectionSchema }) }),
+    async (req, res) => {
+      res.json(await shoppingService.deleteSelectedCartItems(req.user.userId, req.validatedBody.selectedCartItemIds));
+    }
+  );
+
   // Checkout Preview (read-only, never reserves stock/quota)
   router.post(
     '/checkout/preview',
@@ -92,6 +99,7 @@ export function createShoppingRouter() {
     validate({
       body: z.object({
         addressId: bigIntIdSchema.optional(),
+        selectedCartItemIds: cartSelectionSchema,
         voucherCode: z.string().trim().max(50).nullable().optional(),
       }),
     }),

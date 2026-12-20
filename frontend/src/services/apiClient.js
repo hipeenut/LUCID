@@ -8,6 +8,7 @@ export function getApiBaseUrl(customEnv = import.meta.env) {
 
 let inMemoryCsrfToken = null;
 let refreshPromise = null;
+let refreshRejected = false;
 let sessionExpiredHandler = null;
 
 export function setSessionExpiredHandler(handler) {
@@ -16,6 +17,7 @@ export function setSessionExpiredHandler(handler) {
 
 export function setCsrfToken(token) {
   inMemoryCsrfToken = token || null;
+  if (token) refreshRejected = false;
 }
 
 export function readCsrfCookie() {
@@ -46,6 +48,7 @@ export class ApiError extends Error {
 
 async function tryRefreshSession() {
   if (refreshPromise) return refreshPromise;
+  if (refreshRejected) return false;
   refreshPromise = (async () => {
     try {
       const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
@@ -56,7 +59,10 @@ async function tryRefreshSession() {
           ...(readCsrfCookie() ? { 'X-CSRF-Token': readCsrfCookie() } : {}),
         },
       });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) refreshRejected = true;
+        return false;
+      }
       const body = await res.json().catch(() => null);
       if (body?.csrfToken) setCsrfToken(body.csrfToken);
       return true;
@@ -71,7 +77,7 @@ async function tryRefreshSession() {
 
 export async function apiRequest(
   path,
-  { method = 'GET', body, headers = {}, query, skipAuthRefresh = false } = {}
+  { method = 'GET', body, headers = {}, query, signal, skipAuthRefresh = false } = {}
 ) {
   let url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
   if (query && typeof query === 'object') {
@@ -98,7 +104,7 @@ export async function apiRequest(
   let response;
   try {
     response = await fetch(url, {
-      method,
+      method, signal,
       credentials: 'include',
       headers: finalHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
@@ -117,7 +123,7 @@ export async function apiRequest(
   if (response.status === 401 && !skipAuthRefresh && !isAuthBypassPath) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
-      return apiRequest(path, { method, body, headers, query, skipAuthRefresh: true });
+      return apiRequest(path, { method, body, headers, query, signal, skipAuthRefresh: true });
     }
     setCsrfToken(null);
     sessionExpiredHandler?.('SESSION_EXPIRED');

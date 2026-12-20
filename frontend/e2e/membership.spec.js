@@ -6,7 +6,7 @@ test('customer sees membership, spending progress and tier history', async ({ pa
   await page.goto('/account');
   await page.getByRole('link', { name: 'Hạng thành viên' }).click();
   await expect(page.getByRole('heading', { name: 'Hạng thành viên' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText('30 SKU')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText(/30[.,]000[.,]000/)).toBeVisible();
   await expect(page.getByText(/để lên hạng Bạc/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Lịch sử thay đổi hạng' }).getByText('Kích hoạt thành viên')).toBeVisible();
 });
@@ -19,10 +19,10 @@ test('admin edits tier policy, filters customers and opens their membership hist
   await silver.getByRole('button', { name: 'Chỉnh sửa' }).click();
   const editor = page.getByRole('dialog', { name: 'Chính sách hạng Bạc' });
   try {
-    await editor.getByLabel('SKU tối đa').fill('41');
+    await editor.getByLabel('Giá trị tối đa mỗi đơn (₫)').fill('41000000');
     await editor.getByRole('button', { name: 'Lưu chính sách' }).click();
     await expect(editor).not.toBeVisible();
-    await expect(silver.getByRole('cell', { name: '41', exact: true })).toBeVisible();
+    await expect(silver.getByRole('cell', { name: /41[.,]000[.,]000/ })).toBeVisible();
 
     await page.getByLabel('Tên hoặc email').fill('customer1@lucid.local');
     await page.getByLabel('Hạng', { exact: true }).selectOption('MEMBER');
@@ -32,7 +32,7 @@ test('admin edits tier policy, filters customers and opens their membership hist
     await expect(page.getByRole('dialog', { name: /Lịch sử hạng của/ }).getByText('Kích hoạt thành viên')).toBeVisible();
   } finally {
     await api(page, 'patch', '/admin/membership/tiers/SILVER', {
-      minimumSpend: '10000000', cartSkuLimit: 40, orderValueLimit: '40000000',
+      minimumSpend: '10000000', orderValueLimit: '40000000',
     }, 204);
   }
 });

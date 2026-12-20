@@ -28,6 +28,20 @@ describe('T32 session restoration & H-14/M-13 hardening', () => {
     setCsrfToken('csrf'); const f=vi.fn().mockResolvedValueOnce(json({authenticated:false})).mockResolvedValueOnce(json({},401));vi.stubGlobal('fetch',f);
     expect(await restoreSession()).toBe(null);expect(f).toHaveBeenCalledTimes(2);
   });
+  it('does not repeat a rejected refresh for a late protected request and permits a fresh login', async () => {
+    setCsrfToken('old-session');
+    let refreshCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async url => {
+      if (url.endsWith('/auth/refresh')) refreshCount++;
+      return json({ code: 'INVALID_TOKEN' }, 401);
+    }));
+    await expect(api.get('/cart')).rejects.toMatchObject({ status: 401 });
+    await expect(api.get('/orders')).rejects.toMatchObject({ status: 401 });
+    expect(refreshCount).toBe(1);
+    setCsrfToken('new-session');
+    await expect(api.get('/orders')).rejects.toMatchObject({ status: 401 });
+    expect(refreshCount).toBe(2);
+  });
   it('H-14: invokes sessionExpiredHandler on mid-session 401 refresh failure and 403 ACCOUNT_LOCKED', async () => {
     const onExpired = vi.fn();
     setSessionExpiredHandler(onExpired);

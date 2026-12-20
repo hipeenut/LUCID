@@ -390,21 +390,21 @@ Bản này là tài liệu mô tả/đặc tả thiết kế, không phải mã 
 
 ### A. Hệ thống 4 Hạng Khách hàng (`Membership System` — Migration `020`)
 
-| Hạng (`code`) | Tên hiển thị (`name`) | Chi tiêu tích lũy tối thiểu (`minimum_spend`) | Giới hạn giỏ (`cart_sku_limit`) | Giá trị tối đa mỗi đơn (`order_value_limit`) | Đơn `PENDING` tối đa (`pending_order_limit`) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| `MEMBER` | Thành viên | `0 ₫` | `30 SKU` | `30.000.000 ₫` | `5` |
-| `SILVER` | Bạc | `10.000.000 ₫` | `40 SKU` | `40.000.000 ₫` | `5` |
-| `GOLD` | Vàng | `30.000.000 ₫` | `50 SKU` | `50.000.000 ₫` | `5` |
-| `DIAMOND` | Kim cương | `70.000.000 ₫` | `60 SKU` | `70.000.000 ₫` | `5` |
+| Hạng (`code`) | Tên hiển thị (`name`) | Chi tiêu tích lũy tối thiểu (`minimum_spend`) | Giá trị tối đa mỗi đơn (`order_value_limit`) | Đơn `PENDING` tối đa (`pending_order_limit`) |
+| --- | --- | ---: | ---: | ---: |
+| `MEMBER` | Thành viên | `0 ₫` | `30.000.000 ₫` | `5` |
+| `SILVER` | Bạc | `10.000.000 ₫` | `40.000.000 ₫` | `5` |
+| `GOLD` | Vàng | `30.000.000 ₫` | `50.000.000 ₫` | `5` |
+| `DIAMOND` | Kim cương | `70.000.000 ₫` | `70.000.000 ₫` | `5` |
 
 - **BR-54 (Chi tiêu hợp lệ COD ròng)**: Chỉ cộng giá trị hàng hóa thuần (`GREATEST(0, (subtotal - discount_amount) - exchange_credit_amount)`) của đơn hàng `status = 'COMPLETED'` có thanh toán `method = 'COD'`, `collected_at IS NOT NULL`, `status IN ('COLLECTED','PARTIALLY_REFUNDED','REFUNDED')`, sau đó trừ tổng `refunds.merchandise_amount` (`status = 'COMPLETED'`), chặn dưới `0.00`. Không tính phí giao hàng, đơn hủy, đơn chưa thu COD hoặc doanh thu trùng từ đổi hàng. Tính tập trung qua `fn_membership_spending(user_id)`.
 - **BR-55 (Thăng hạng / Giảm hạng tự động & Bất biến chính sách)**: PostgreSQL tự động đồng bộ `customer_memberships` và ghi audit `membership_history` qua trigger `trg_membership_from_orders`, `trg_membership_from_payments`, `trg_membership_from_refunds`, và `fn_update_membership_policy` khi Admin chỉnh ngưỡng. Chính sách được quản lý tập trung tại `membership_tiers` (ngưỡng tăng dần nghiêm ngặt `tier_id 1 < 2 < 3 < 4`, bậc 1 cố định `minimum_spend = 0`).
 
-### B. Giới hạn Giỏ hàng Nghiêm ngặt (`Strict Cart SKU Limit` — Migration `021`)
-- **BR-56**: Đếm số biến thể SKU phân biệt (`COUNT(DISTINCT variant_id)`) trong giỏ `ACTIVE`. Khi số SKU đạt hoặc vượt trần của hạng (`>= cart_sku_limit`), PostgreSQL (`trg_cart_items_sku_limit`, `trg_carts_reactivate_sku_limit`) và Backend chặn **mọi** thao tác thêm SKU mới, thêm cùng SKU hoặc tăng `quantity` (kể cả concurrent requests và đa tab); vẫn cho phép giảm số lượng, xóa SKU, xóa giỏ. Nếu khách bị giảm hạng khiến giỏ vượt trần, hệ thống **không tự xóa hàng** mà yêu cầu khách tự điều chỉnh trước khi checkout. Quà tặng tự động `BUY_X_GET_Y` không làm vỡ giới hạn giỏ.
+### B. Giỏ hàng và thanh toán theo lựa chọn (v1.2.0, migration `036`)
+- **BR-56**: Giỏ hàng không có trần số lượng, số SKU hoặc tổng giá trị theo hạng. Khách chọn từng dòng, chọn hoặc bỏ chọn tất cả, xóa các dòng được chọn. Mỗi yêu cầu checkout xác minh quyền sở hữu, tồn khả dụng, trạng thái kinh doanh, ID trùng và giá hiện hành. Khi thành công, chỉ dọn các dòng đã mua trong cùng transaction.
 
 ### C. Hạn mức Giá trị Đơn hàng (`Order Value Limit` — Migrations `022`, `026`)
-- **BR-57**: Kiểm tra tổng số tiền COD cuối cùng khách phải trả sau toàn bộ khuyến mãi/voucher/tín dụng đổi hàng và bao gồm phí vận chuyển (`orders.total_amount`) ở cả `POST /checkout/preview`, `POST /orders`, đơn thay thế đổi hàng và tầng DB trigger `trg_order_value_limit` (`BEFORE INSERT OR UPDATE OF user_id, total_amount, status`). Cho phép `<= limit`, từ chối `> limit` (`409 ORDER_VALUE_LIMIT_EXCEEDED`) và rollback toàn bộ tác động tồn kho/quota.
+- **BR-57**: Đơn COD thông thường áp dụng hạn mức trên tổng giá bán SKU hiện hành nhân số lượng được chọn trước khuyến mãi, không tính phí vận chuyển hoặc quà tặng tự sinh. `POST /checkout/preview`, `POST /orders` và trigger `trg_order_value_limit` kiểm tra `subtotal` trước chiết khấu. Cho phép bằng hạn mức, từ chối vượt hạn mức (`409 ORDER_VALUE_LIMIT_EXCEEDED`). Đơn thay thế vẫn áp dụng nghiệp vụ tài chính đổi hàng hiện hành. Token preview cho phép phát hiện thay đổi giá, lựa chọn, ưu đãi và hạn mức giữa hai bước.
 
 ### D. Giới hạn Tối đa 5 Đơn Chờ Xác Nhận (`Max 5 PENDING Orders` — Migration `023`)
 - **BR-58**: Mỗi khách hàng tối đa `5` đơn `status = 'PENDING'` (gồm cả đơn thay thế đổi hàng). Cưỡng chế bằng khóa mức dòng khách hàng (`SELECT ... FROM users WHERE user_id = $1 FOR UPDATE`) + partial index `idx_orders_user_pending` + trigger `trg_order_pending_limit`. Idempotency replay trên đơn đã tạo không tính thêm slot; đơn bị từ chối rollback sạch tồn kho, quota, voucher và lịch sử.
@@ -415,3 +415,11 @@ Bản này là tài liệu mô tả/đặc tả thiết kế, không phải mã 
 
 ### F. Báo cáo Mở rộng, Tối ưu Truy vấn & Bảo mật API Roles (`Migration 026`)
 - **BR-61**: Bổ sung 2 view `security_invoker = true` (`vw_membership_tier_summary`, `vw_pending_orders_summary`), đồng bộ `vw_customer_statistics` với `fn_membership_spending` (thêm `tier_code`, `tier_name`, `pending_order_count`), bổ sung 2 chỉ mục `idx_orders_completed_customer` & covering index `idx_product_images_product_primary_order (... INCLUDE (image_url))` đạt `Index Only Scan`, và thu hồi toàn bộ quyền trên `public` khỏi `anon`/`authenticated`.
+
+## Vòng đời dữ liệu v1.2.0
+
+- BR-62. Cả preview và tạo đơn yêu cầu mảng `selectedCartItemIds` không rỗng gồm các chuỗi số dương duy nhất thuộc giỏ hiện hành. Thiếu, rỗng hoặc trùng trả 400. Sai chủ sở hữu trả 409. Hạn mức Member/Silver/Gold/Diamond là 30/40/50/70 triệu đồng trước giảm giá và không gồm phí vận chuyển.
+- BR-63. Xóa thông thường lưu trữ có lý do và ghi audit. Chỉ `recycle_bin` cho biết một đối tượng nằm trong thùng rác. Không phân loại lại các trạng thái cũ. Không tự dọn theo thời gian. Sản phẩm có đúng một FK danh mục. Xử lý mọi cấp con, sản phẩm và SKU thuộc phạm vi đã xem trước. Kiểm tra lại khi ghi dưới khóa 120037.
+- BR-64. Khôi phục giữ trạng thái cũ, tùy chọn các con cùng đợt và đủ điều kiện. Kiểm tra cha, màu, kích thước và thời hạn. Không tự mở đơn hoặc hoàn lại ưu đãi đã hủy. Đề xuất chỉ là liên kết vị trí, phải cấu hình lại. Khóa tài khoản và ẩn đánh giá vẫn theo nghiệp vụ riêng.
+- BR-65. Xóa vĩnh viễn cần xác nhận riêng từ thùng rác. Không xóa đơn, thanh toán, phiếu đã ghi sổ, giao dịch tài chính hay sổ kho. Giữ SKU có lịch sử, tồn, giữ chỗ hoặc tham chiếu. Xử lý sản phẩm trước thương hiệu, danh mục con trước cha. Sản phẩm có thể xóa kèm SKU an toàn cùng đợt. Đánh giá theo từng ID, hiển thị cả thành công và từ chối.
+- BR-66. Lưu thương hiệu và ảnh trên dòng đơn mới. Đơn cũ không suy diễn ảnh hoặc tên lịch sử. Nếu thiếu tên thì ghi rõ tên hiện tại. Chi tiết sử dụng giá, giảm giá và số lượng đã lưu, giữ timeline và hoàn tiền. Ngừng bán vô hiệu hóa mua lại.

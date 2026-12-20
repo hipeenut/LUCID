@@ -15,6 +15,7 @@ import {
   BookmarkCheck,
 } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
+import { useCart } from '../../contexts/CartContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
@@ -559,6 +560,17 @@ export function AccountOrdersPage() {
 
 // ==================== SF-15: ORDER DETAIL + TIMELINE + SELF CANCEL ====================
 export function AccountOrderDetailPage() {
+  const { addToCart } = useCart();
+  const [buying, setBuying] = useState(false);
+  async function buyAgain(variantId) {
+    if (buying) return;
+    setBuying(true);
+    try {
+      await addToCart(variantId, 1);
+      toast.success('Đã thêm một sản phẩm vào giỏ theo giá hiện tại.');
+    } catch (err) { toast.error(err.message); }
+    finally { setBuying(false); }
+  }
   const { orderId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
@@ -690,7 +702,9 @@ export function AccountOrderDetailPage() {
         <div className="mt-4 divide-y divide-border">
           {(order.items || []).map((it) => (
             <div key={it.order_item_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-              <div>
+              {it.image_url_snapshot && <img width="64" height="80" loading="lazy" className="h-20 w-16 object-cover" src={it.image_url_snapshot} alt={it.product_name_snapshot} />}
+              <div className="min-w-0 flex-1 basis-44 break-words">
+                <p className="text-xs text-bronze-text">{it.brand_name_snapshot || (it.current_brand_name && it.current_brand_name + ' (tên hiện tại)')}</p>
                 <p className="font-medium text-ink">
                   {it.is_gift && <Gift className="mr-1.5 inline h-4 w-4 text-bronze-text" />}
                   {it.product_name_snapshot}
@@ -698,6 +712,9 @@ export function AccountOrderDetailPage() {
                 <p className="text-xs text-muted-strong">
                   SKU: {it.sku_snapshot} • {it.color_name_snapshot} / {it.size_code_snapshot} × {it.quantity}
                 </p>
+                <p className="text-xs text-muted-strong">Đơn giá {formatVnd(it.unit_price)} · Giảm {formatVnd(it.discount_amount)}</p>
+                {!it.is_available && <p className="mt-1 font-medium text-red-800">Ngừng bán</p>}
+                {!it.is_gift && <Button variant="secondary" size="xs" className="mt-2" disabled={!it.is_available || buying} onClick={() => buyAgain(it.variant_id)}>Mua lại</Button>}
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-medium tabular-nums">
@@ -728,6 +745,7 @@ export function AccountOrderDetailPage() {
                 <div>
                   <span className="font-mono font-medium">{ret.return_code}</span>
                   <span className="ml-2 text-xs text-muted-strong">{ret.reason}</span>
+                  {ret.refunds?.map((refund,i)=><p className="mt-1 text-xs" key={i}>Hoàn tiền {formatVnd(refund.amount)} · <StatusBadge status={refund.status} /> {refund.refunded_at && formatDateTime(refund.refunded_at)}</p>)}
                 </div>
                 <StatusBadge status={ret.status} />
               </div>

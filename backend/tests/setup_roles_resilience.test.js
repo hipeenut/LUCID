@@ -124,20 +124,29 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
   });
 
   it('LUCID-11: supports concurrent provisioning across two distinct databases in the same PostgreSQL cluster', async () => {
-    const devExists = await adminClient.query("SELECT 1 FROM pg_database WHERE datname = 'lucid_dev'");
-    if (devExists.rowCount === 0) return;
-
-    const runs = await Promise.all([
-      setupRolesAndGrants({ target: 'test' }),
-      setupRolesAndGrants({ target: 'dev' }),
-      setupRolesAndGrants({ target: 'test' }),
-      setupRolesAndGrants({ target: 'dev' }),
-    ]);
-    expect(runs).toHaveLength(4);
-    expect(runs.every((r) => r.clusterLocked === true)).toBe(true);
+    const secondDb = `lucid_test_roles_${crypto.randomBytes(6).toString('hex')}`;
+    const previousName = process.env.TEST_DB_NAME;
+    await adminClient.query(`CREATE DATABASE ${pg.escapeIdentifier(secondDb)}`);
+    try {
+      process.env.TEST_DB_NAME = secondDb;
+      await runMigrations({ target: 'test' });
+      const secondConfig = getMigrationDbConfig('test');
+      const runs = await Promise.all([
+        setupRolesAndGrants({ target: 'test', dbConfig: baseCfg }),
+        setupRolesAndGrants({ target: 'test', dbConfig: secondConfig }),
+        setupRolesAndGrants({ target: 'test', dbConfig: baseCfg }),
+        setupRolesAndGrants({ target: 'test', dbConfig: secondConfig }),
+      ]);
+      expect(runs).toHaveLength(4);
+      expect(runs.every((r) => r.clusterLocked === true)).toBe(true);
+    } finally {
+      if (previousName === undefined) delete process.env.TEST_DB_NAME;
+      else process.env.TEST_DB_NAME = previousName;
+      await adminClient.query(`DROP DATABASE ${pg.escapeIdentifier(secondDb)} WITH (FORCE)`);
+    }
   });
 
-  it('LUCID-07: enables RLS on all 49 tables with zero duplicate policies and enforces least privilege', async () => {
+  it('LUCID-07: enables RLS on all 51 tables with zero duplicate policies and enforces least privilege', async () => {
     const summary = (await adminClient.query(`
       SELECT
         (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') AS total_tables,
@@ -147,11 +156,11 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
         (SELECT count(*)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers
     `)).rows[0];
 
-    expect(summary.total_tables).toBe(49);
-    expect(summary.rls_tables).toBe(49);
-    expect(summary.total_policies).toBe(88);
-    expect(summary.functions).toBe(44);
-    expect(summary.triggers).toBe(47);
+    expect(summary.total_tables).toBe(51);
+    expect(summary.rls_tables).toBe(51);
+    expect(summary.total_policies).toBe(90);
+    expect(summary.functions).toBe(58);
+    expect(summary.triggers).toBe(72);
 
     // Zero duplicate permissive policies on the same (tablename, roles, cmd) and no redundant lucid_app_catalog_read
     const dups = await adminClient.query(`

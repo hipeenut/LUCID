@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: LUCID E-Commerce & Warehouse API
-  version: 1.1.3
+  version: 1.2.0
   description: >-
     Hợp đồng REST API v1 cho website thương mại điện tử thời trang LUCID (1 cửa hàng,
     1 kho, COD, phí ship mặc định 30.000 VND, 5 vai trò RBAC, PostgreSQL + Express).
@@ -103,7 +103,7 @@ components:
       enum: [MEMBER, SILVER, GOLD, DIAMOND]
     MembershipPolicy:
       type: object
-      required: [minimumSpend, cartSkuLimit, orderValueLimit]
+      required: [minimumSpend, orderValueLimit]
       additionalProperties: false
       properties:
         minimumSpend:
@@ -111,19 +111,18 @@ components:
           pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$'
         cartSkuLimit:
           type: integer
-          minimum: 1
-          maximum: 2147483647
+          deprecated: true
+          description: Tham số tương thích, đã bỏ giới hạn giỏ hàng theo hạng.
         orderValueLimit:
           type: string
           pattern: '^(0|[1-9][0-9]{0,12})(\.[0-9]{1,2})?$'
     MembershipTier:
       type: object
-      required: [code, name, minimumSpend, cartSkuLimit, orderValueLimit, pendingOrderLimit]
+      required: [code, name, minimumSpend, orderValueLimit, pendingOrderLimit]
       properties:
         code: { $ref: '#/components/schemas/MembershipTierCode' }
         name: { type: string }
         minimumSpend: { $ref: '#/components/schemas/MoneyVnd' }
-        cartSkuLimit: { type: integer }
         orderValueLimit: { $ref: '#/components/schemas/MoneyVnd' }
         pendingOrderLimit: { type: integer, enum: [5] }
         customerCount:
@@ -341,7 +340,7 @@ components:
           enum: [5]
     CartResponse:
       type: object
-      required: [items, skuCount, skuLimit]
+      required: [items, skuCount, totalItems, cartValue, orderValueLimit]
       properties:
         items:
           type: array
@@ -366,14 +365,6 @@ components:
           type: integer
           minimum: 0
           description: Tổng số lượng sản phẩm trong giỏ.
-        skuLimit:
-          type: integer
-          minimum: 1
-          description: Giới hạn số lượng sản phẩm/SKU theo hạng hiện tại.
-        remainingCapacity:
-          type: integer
-          nullable: true
-          description: Số lượng sản phẩm còn có thể thêm trước khi đạt giới hạn số lượng.
         cartValue:
           type: string
           example: '29000000.00'
@@ -382,23 +373,19 @@ components:
           type: string
           nullable: true
           example: '30000000.00'
-          description: Hạn mức giá trị giỏ/đơn hàng tối đa theo hạng thành viên hiện tại (VND).
-        remainingValue:
-          type: string
-          nullable: true
-          example: '1000000.00'
-          description: Hạn mức giá trị còn lại có thể thêm vào giỏ (VND).
-        atSkuLimit:
-          type: boolean
-        overSkuLimit:
-          type: boolean
-        atValueLimit:
-          type: boolean
-        overValueLimit:
-          type: boolean
+          description: Hạn mức tiền hàng được chọn trước khuyến mãi của mỗi đơn.
+    CartSelection:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/BigIntId'
     CheckoutPreviewRequest:
       type: object
+      required: [selectedCartItemIds]
       properties:
+        selectedCartItemIds:
+          $ref: '#/components/schemas/CartSelection'
         addressId:
           $ref: '#/components/schemas/BigIntId'
         voucherCode:
@@ -408,6 +395,13 @@ components:
       type: object
       required: [items, gifts, subtotal, directDiscountAmount, voucherDiscountAmount, shippingFee, shippingDiscount, totalAmount, warnings]
       properties:
+        selectedCartItemIds:
+          $ref: '#/components/schemas/CartSelection'
+        previewToken:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        orderValueLimit:
+          $ref: '#/components/schemas/MoneyVnd'
         items:
           type: array
           items:
@@ -484,8 +478,13 @@ components:
                 type: string
     CreateOrderRequest:
       type: object
-      required: [addressId]
+      required: [addressId, selectedCartItemIds]
       properties:
+        selectedCartItemIds:
+          $ref: '#/components/schemas/CartSelection'
+        expectedPreviewToken:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
         addressId:
           $ref: '#/components/schemas/BigIntId'
         voucherCode:
@@ -553,6 +552,10 @@ components:
                 $ref: '#/components/schemas/BigIntId'
               variant_id:
                 $ref: '#/components/schemas/BigIntId'
+              brand_name_snapshot: { type: string, nullable: true }
+              current_brand_name: { type: string, nullable: true, description: Tên hiện tại nếu thiếu snapshot cũ }
+              image_url_snapshot: { type: string, nullable: true }
+              is_available: { type: boolean, description: Trạng thái kinh doanh hiện tại }
               product_name_snapshot:
                 type: string
               sku_snapshot:
@@ -1869,7 +1872,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       tags: [Catalog]
-      summary: Xóa ảnh bìa trang chủ và đưa tệp R2 vào hàng đợi dọn dẹp (chỉ ADMIN)
+      summary: Lưu trữ ảnh bìa trang chủ (chỉ ADMIN)
       x-roles: [ADMIN]
       security:
         - cookieAuth: []
@@ -1883,7 +1886,7 @@ paths:
             $ref: '#/components/schemas/BigIntId'
       responses:
         '204':
-          description: Đã xóa ảnh bìa
+          description: Đã lưu trữ ảnh bìa
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -1985,7 +1988,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       tags: [Promotions]
-      summary: Xóa Flash Sale chưa phát sinh lượt mua
+      summary: Đưa Flash Sale vào thùng rác
       x-roles: [ADMIN, PROMOTION_STAFF]
       security:
         - cookieAuth: []
@@ -1999,7 +2002,7 @@ paths:
             $ref: '#/components/schemas/BigIntId'
       responses:
         '204':
-          description: Đã xóa Flash Sale
+          description: Đã lưu trữ Flash Sale
         '409':
           $ref: '#/components/responses/Conflict'
 
@@ -2377,6 +2380,29 @@ paths:
       responses:
         '200':
           description: Cập nhật thành công
+    delete:
+      tags: [Inventory]
+      summary: Lưu trữ nhà cung cấp và giữ nguyên phiếu nhập
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: supplierId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200': { description: Lifecycle outcome }
+        '409': { description: Document already posted or otherwise blocked }
+        '404': { description: Not found }
 
   /admin/inventory:
     get:
@@ -2600,6 +2626,29 @@ paths:
           description: Đã cập nhật phiếu DRAFT
         '409':
           $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Inventory]
+      summary: Delete or archive using the warehouse lifecycle rules
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: receiptId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200': { description: Lifecycle outcome }
+        '409': { description: Document already posted or otherwise blocked }
+        '404': { description: Not found }
 
   /admin/stock-receipts/{receiptId}/post:
     post:
@@ -2700,6 +2749,29 @@ paths:
           description: Chi tiết phiếu xuất kho
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Inventory]
+      summary: Delete or archive using the warehouse lifecycle rules
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: issueId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200': { description: Lifecycle outcome }
+        '409': { description: Document already posted or otherwise blocked }
+        '404': { description: Not found }
 
   /admin/stock-issues/{issueId}/post:
     post:
@@ -2802,6 +2874,29 @@ paths:
           description: Chi tiết phiếu kiểm kê
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Inventory]
+      summary: Delete or archive using the warehouse lifecycle rules
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: checkId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        '200': { description: Lifecycle outcome }
+        '409': { description: Document already posted or otherwise blocked }
+        '404': { description: Not found }
 
   /admin/stock-checks/{checkId}/approve:
     post:
@@ -2913,7 +3008,7 @@ paths:
     post:
       tags: [Shopping]
       summary: Thêm sản phẩm vào giỏ hàng
-      description: Mọi thao tác thêm hàng khi đã đạt/sẽ vượt giới hạn số lượng trả CART_SKU_LIMIT_REACHED (409), hoặc khi đã đạt/sẽ vượt giới hạn giá trị giỏ hàng trả CART_VALUE_LIMIT_REACHED (409).
+      description: Thêm hàng theo tồn khả dụng và trạng thái kinh doanh hiện hành.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -2947,7 +3042,7 @@ paths:
     patch:
       tags: [Shopping]
       summary: Cập nhật số lượng dòng giỏ hàng
-      description: Khi đã đạt giới hạn số lượng hoặc giá trị giỏ hàng, khách hàng vẫn được giảm số lượng. Yêu cầu tăng số lượng vượt ngưỡng trả CART_SKU_LIMIT_REACHED hoặc CART_VALUE_LIMIT_REACHED (409).
+      description: Thay đổi số lượng trong phạm vi tồn khả dụng.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -3003,7 +3098,7 @@ paths:
     post:
       tags: [Shopping]
       summary: Xem trước giá, 5 loại KM, quà tặng, phân bổ voucher, phí ship 30k và freeship (Read-only, không giữ tồn)
-      description: Giỏ vượt số SKU trả CART_SKU_LIMIT_EXCEEDED (409). Tổng COD được kiểm tra sau giảm giá, voucher và phí giao hàng. Cho phép bằng đúng hạn mức của hạng hiện tại. Quà tặng tự động được tính khi định giá.
+      description: Kiểm tra subtotal trước khuyến mãi và vận chuyển của các dòng được chọn, cho phép bằng đúng hạn mức. Thiếu danh sách, danh sách rỗng hoặc trùng ID trả 400. Dòng đã thay đổi hoặc sai chủ sở hữu trả 409.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -3382,7 +3477,7 @@ paths:
     post:
       tags: [Orders]
       summary: Tạo đơn COD nguyên tử (khóa SKU+quà+quota ASC, giữ reserved, idempotent)
-      description: Giao dịch tính lại tổng COD, kiểm tra giới hạn SKU, hạn mức giá trị theo hạng và tối đa 5 đơn PENDING. Replay Idempotency-Key trả đơn đã có.
+      description: Bắt buộc chọn dòng giỏ. Kiểm tra tiền hàng trước khuyến mãi theo hạng, không gồm phí vận chuyển, tối đa 5 đơn PENDING. Replay Idempotency-Key trả đơn đã có.
       x-roles: [CUSTOMER]
       x-ownership: OWN
       security:
@@ -4332,3 +4427,168 @@ paths:
           description: Thống kê đơn hàng theo trạng thái
         '400':
           $ref: '#/components/responses/BadRequest'
+
+  /cart/items/remove-selected:
+    post:
+      tags: [Shopping]
+      summary: Xóa các dòng giỏ được chọn trong cùng transaction
+      x-roles: [CUSTOMER]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selectedCartItemIds]
+              properties:
+                selectedCartItemIds: { $ref: '#/components/schemas/CartSelection' }
+      responses:
+        '200': { description: Giỏ hàng đã cập nhật }
+        '409': { description: Lựa chọn đã thay đổi hoặc không thuộc khách hàng }
+
+  /admin/lifecycle/{kind}/preview:
+    post:
+      summary: Xem tác động trước khi xóa
+      x-roles: [ADMIN, PROMOTION_STAFF, WAREHOUSE_STAFF]
+      description: Warehouse Staff chỉ xử lý suppliers. Promotion Staff chỉ được xử lý promotions, vouchers, flash-sales, recommendations.
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [brands, categories, products, variants, colors, sizes, suppliers, banners, promotions, vouchers, flash-sales, recommendations, users, reviews] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/BigIntId' } }
+      responses:
+        '200': { description: Thống kê products, variants, onHand, reserved, autoCancelOrders, staffOrders, cartItems, promotions }
+        '403': { description: Thiếu quyền }
+
+  /admin/lifecycle/{kind}/{action}:
+    post:
+      summary: Lưu trữ hoặc khôi phục theo quyền. Users, reviews, recommendations chỉ hỗ trợ delete theo nghiệp vụ riêng.
+      x-roles: [ADMIN, PROMOTION_STAFF, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string, enum: [brands, categories, products, variants, colors, sizes, suppliers, banners, promotions, vouchers, flash-sales, recommendations, users, reviews] }
+        - name: action
+          in: path
+          required: true
+          schema: { type: string, enum: [delete, restore] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, reason]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/BigIntId' } }
+                includeChildren: { type: boolean, default: false, description: Chỉ áp dụng khi khôi phục }
+                reason: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        '200': { description: Kết quả từng bản ghi gồm id, action và reason nếu có }
+        '403': { description: Thiếu quyền }
+        '400': { description: Loại hoặc danh sách không hợp lệ }
+
+  /admin/{warehouseEntity}/{id}/delete-impact:
+    get:
+      tags: [Inventory]
+      summary: Xem khả năng xóa nhà cung cấp hoặc chứng từ kho
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: warehouseEntity
+          in: path
+          required: true
+          schema: { type: string, enum: [suppliers, stock-receipts, stock-issues, stock-checks] }
+        - name: id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/BigIntId' }
+      responses:
+        '200': { description: action DELETE/ARCHIVE/BLOCKED, reason và số tham chiếu }
+        '404': { description: Không tìm thấy }
+
+  /admin/{warehouseEntity}/delete-batch:
+    post:
+      tags: [Inventory]
+      summary: Xem trước hoặc thực hiện xóa theo lô nhà cung cấp và chứng từ kho
+      x-roles: [ADMIN, WAREHOUSE_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - name: warehouseEntity
+          in: path
+          required: true
+          schema: { type: string, enum: [suppliers, stock-receipts, stock-issues, stock-checks] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, preview]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/BigIntId' } }
+                preview: { type: boolean }
+                reason: { type: string, minLength: 3, maxLength: 1000, description: Bắt buộc khi preview=false }
+      responses:
+        '200': { description: Kết quả từng bản ghi, action DELETE/ARCHIVE/BLOCKED }
+
+  /admin/recycle-bin:
+    get:
+      summary: Liệt kê dữ liệu đã lưu trữ trong phạm vi vai trò
+      x-roles: [ADMIN, WAREHOUSE_STAFF, PROMOTION_STAFF]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: query, name: kind, schema: { type: string, enum: [brands, categories, products, variants, colors, sizes, suppliers, banners, promotions, vouchers, flash-sales] } }
+        - { in: query, name: search, schema: { type: string, maxLength: 150 } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+      responses:
+        '200': { description: 'data, total, page, limit, kinds. Mỗi dòng có loại, ID, tên, người thực hiện, thời gian và lý do.' }
+        '403': { description: Thiếu quyền }
+  /admin/recycle-bin/{kind}/{id}:
+    get:
+      summary: Chi tiết lưu trữ và lý do chặn khôi phục hoặc xóa
+      x-roles: [ADMIN, WAREHOUSE_STAFF, PROMOTION_STAFF]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: kind, required: true, schema: { type: string } }
+        - { in: path, name: id, required: true, schema: { $ref: '#/components/schemas/BigIntId' } }
+      responses:
+        '200': { description: 'Bao gồm previousStatus, batchId, relatedCount, restoreReason và purgeReason.' }
+        '403': { description: Thiếu quyền }
+        '404': { description: Không còn trong thùng rác }
+  /admin/recycle-bin/{kind}/purge:
+    post:
+      summary: Xóa vĩnh viễn từng bản ghi đủ điều kiện trong thùng rác
+      x-roles: [ADMIN, WAREHOUSE_STAFF, PROMOTION_STAFF]
+      security: [{ cookieAuth: [], csrfHeader: [] }, { bearerAuth: [] }]
+      parameters:
+        - { in: path, name: kind, required: true, schema: { type: string, enum: [brands, categories, products, variants, colors, sizes, suppliers, banners, promotions, vouchers, flash-sales] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids, reason, confirmPermanent]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/BigIntId' } }
+                reason: { type: string, minLength: 1, maxLength: 300 }
+                confirmPermanent: { type: boolean, enum: [true] }
+      responses:
+        '200': { description: 'results theo từng ID kèm action deleted hoặc blocked, reason và children nếu có.' }
+        '400': { description: Thiếu xác nhận hoặc dữ liệu không hợp lệ }
+        '403': { description: Thiếu quyền }

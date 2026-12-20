@@ -213,3 +213,23 @@ stateDiagram-v2
   PENDING_CLEANUP --> COMPLETED : R2 DeleteObject thành công hoặc object còn tham chiếu trong product_images
   PENDING_CLEANUP --> PENDING_CLEANUP : Lỗi mạng R2 -> tăng attempts & lùi next_attempt_at
 ```
+# Bổ sung v1.2.0
+
+- Khi catalog chuyển sang `INACTIVE`, các đơn `PENDING` hoặc `CONFIRMED` đủ điều kiện hủy thông qua `sp_cancel_order`, giải phóng giữ chỗ, quota và slot pending. `PACKING` và đơn có nghĩa vụ tài chính đặc biệt được ghi `staff_review`. Đơn `SHIPPING`, `DELIVERED`, `COMPLETED` giữ lịch sử.
+- Khôi phục catalog kiểm tra trạng thái cha và các tham chiếu SKU. Không chuyển đơn `CANCELLED` về `PENDING`.
+- Chứng từ kho `DRAFT` chưa ghi sổ có thể xóa theo quy tắc kho; chứng từ đã ghi sổ được bảo toàn và tiếp tục điều chỉnh qua quy trình hiện hành.
+
+### Thùng rác (039)
+
+```mermaid
+stateDiagram-v2
+  Active --> Paused: Tạm ngừng
+  Paused --> Active: Kích hoạt hợp lệ
+  Active --> Archived: Lưu trữ có lý do
+  Paused --> Archived: Lưu trữ có lý do
+  Archived --> Paused: Trước đó đã tạm ngừng
+  Archived --> Active: Đủ điều kiện và trước đó hoạt động
+  Archived --> Deleted: Xác nhận riêng và không còn ràng buộc
+```
+
+Archived được nhận biết bằng bản ghi thùng rác. Chương trình nháp quay về DRAFT, chương trình hết hạn bị chặn. R2 kiểm tra thêm snapshot dòng đơn kể cả khi ảnh đã rời thư viện.

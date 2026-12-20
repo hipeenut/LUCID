@@ -355,3 +355,39 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- v1.2.0: lifecycle audit is append-only through audited routines and triggers.
+DO $$
+DECLARE r text;
+BEGIN
+  IF to_regclass('public.data_lifecycle_audit') IS NULL THEN RETURN; END IF;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('lucid_app','lucid_vercel') LOOP
+    EXECUTE format('REVOKE ALL ON public.data_lifecycle_audit FROM %I',r);
+    EXECUTE format('GRANT SELECT ON public.data_lifecycle_audit TO %I',r);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.data_lifecycle_audit',r||'_lifecycle_audit_read');
+    EXECUTE format('CREATE POLICY %I ON public.data_lifecycle_audit FOR SELECT TO %I USING(true)',r||'_lifecycle_audit_read',r);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION public.fn_retire_variants(bigint[],bigint,text) FROM %I',r);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public.fn_delete_lifecycle(text,bigint,bigint,text),public.fn_lifecycle_preview(text,bigint[]),public.fn_lifecycle_products(text,bigint[]),public.fn_lifecycle_variants(text,bigint[]) TO %I',r);
+  END LOOP;
+END $$;
+
+DO $$
+DECLARE r text;
+BEGIN
+  IF to_regclass('public.recycle_bin') IS NULL THEN RETURN; END IF;
+  REVOKE ALL ON recycle_bin FROM PUBLIC;
+  REVOKE EXECUTE ON FUNCTION fn_recycle(text,bigint,bigint,text,text,boolean),fn_recycle_reason(text,bigint,text),
+    fn_guard_archive(),fn_snapshot_order_catalog(),fn_archive_scope(text,bigint),fn_archive_target(text) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('lucid_app','lucid_vercel','anon','authenticated','service_role','lucid_report_reader') LOOP
+    EXECUTE format('REVOKE ALL ON recycle_bin FROM %I',r);
+    EXECUTE format('REVOKE EXECUTE ON FUNCTION fn_recycle(text,bigint,bigint,text,text,boolean),fn_recycle_reason(text,bigint,text),
+      fn_guard_archive(),fn_snapshot_order_catalog(),fn_archive_scope(text,bigint),fn_archive_target(text) FROM %I',r);
+    IF r IN ('lucid_app','lucid_vercel') THEN
+      EXECUTE format('GRANT SELECT ON recycle_bin TO %I',r);
+      EXECUTE format('DROP POLICY IF EXISTS %I ON recycle_bin',r||'_recycle_read');
+      EXECUTE format('CREATE POLICY %I ON recycle_bin FOR SELECT TO %I USING(true)',r||'_recycle_read',r);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION fn_recycle(text,bigint,bigint,text,text,boolean),fn_recycle_reason(text,bigint,text) TO %I',r);
+      EXECUTE format('REVOKE DELETE ON products,brands,categories,product_variants,colors,sizes,suppliers,promotions,vouchers,flash_sales,hero_banners FROM %I',r);
+    END IF;
+  END LOOP;
+END $$;

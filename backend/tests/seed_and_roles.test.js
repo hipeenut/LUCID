@@ -32,7 +32,12 @@ describe('T05 Seed Idempotency & Least-Privilege DB Roles (lucid_test)', () => {
       expect(c).toEqual(before);
 
       expect(c.roles_cnt).toBe(5);
-      expect(c.categories_cnt).toBe(9);
+      const seededCategories = await client.query(
+        `SELECT count(*)::int AS count FROM categories WHERE slug = ANY($1::text[])`,
+        [['ao-thun', 'ao-so-mi', 'ao-khoac', 'quan-dai', 'quan-short', 'phu-kien', 'vay-va-dam', 'giay-dep', 'tui-xach']]
+      );
+      expect(seededCategories.rows[0].count).toBe(9);
+      expect(c.categories_cnt).toBeGreaterThanOrEqual(9);
       expect(c.brands_cnt).toBeGreaterThanOrEqual(6);
       expect(c.products_cnt).toBeGreaterThanOrEqual(24);
       expect(c.variants_cnt).toBeGreaterThanOrEqual(50);
