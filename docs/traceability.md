@@ -186,3 +186,12 @@
 | PostgreSQL Integrity, Optimization & Reports | `V110-23`..`V110-25` | **PASS** | Chờ Cutover | `18/18` bất biến = `0` vi phạm; `Index Only Scan` (`0.004–0.005 ms`); API P50 `0.67–35.04 ms`, `0%` lỗi; `vw_membership_tier_summary` & `vw_pending_orders_summary`. |
 | Bảo mật, UAT 6 tác nhân, Backup/Restore & Docs | `V110-26`..`V110-29` | **PASS** *(GitHub Native toggle chờ Owner)* | Chờ Cutover | `0` secrets, `0` npm vulns, `0` grants `anon`/`authenticated`, `152` Backend + `22` Frontend + Chromium/Firefox/WebKit E2E + 6-Actor UAT PASS. |
 | Nghiệm thu triển khai thực tế | `V110-30` | **PASS (Staging)** | **BLOCKED (Chờ xác nhận Cutover)** | Production read-only smoke `6/6` `200 OK` (vẫn là `v1.0.1`); chưa triển khai `v1.1.0` & chưa tạo tag `v1.1.0` cho đến khi chủ dự án duyệt cutover. |
+## Traceability v1.2.0
+
+| Yêu cầu | Thiết kế / triển khai | Kiểm thử |
+| --- | --- | --- |
+| V120-02..06 xóa, lưu trữ, phân quyền | `037`, lifecycle router, LifecycleDelete, existing cancellation routine | `data_lifecycle.test.js`, `setup_roles_resilience.test.js` |
+| V120-07 chi tiết kho, phiếu nháp | `038`, inventory service/router, AdminStockDocumentDetailPage | `inventory_promotions_pricing.test.js`, `v120-warehouse.spec.js` |
+| V120-08..09 giới hạn đơn và selected checkout | `036`, shopping/order/pricing service, CartPage/CheckoutPage | `cart_sku_limit.test.js`, `order_value_limit.test.js`, `pending_order_limit.test.js` và E2E tương ứng |
+| V120-10..11 toàn vẹn dữ liệu, ảnh R2 | Migration runner, role grants, storage cleanup | `schema.test.js`, `v113_financial_redelivery_and_r2.test.js`, diễn tập restore/R2 stage |
+| V120-12..16 kiểm thử, Git, tài liệu, phát hành và bàn giao | Nhánh `feature/v1.2.0`, báo cáo nghiệm thu ngoài repository | Báo cáo nghiệm thu chứa kết quả thực tế và mục còn chờ |

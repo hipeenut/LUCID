@@ -31,6 +31,7 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { refreshCart } = useCart();
+  const selectedKey = searchParams.get("items");
   const toast = useToast();
 
   const [addresses, setAddresses] = useState([]);
@@ -79,6 +80,7 @@ export function CheckoutPage() {
     try {
       const data = await api.post('/checkout/preview', {
         voucherCode: vCode.trim() || null,
+        ...(selectedKey !== null && { selectedCartItemIds: selectedKey ? selectedKey.split(",") : [] }),
       });
       setPreview(data);
       idempotencyKeyRef.current = createIdempotencyKey();
@@ -90,7 +92,7 @@ export function CheckoutPage() {
     } finally {
       setPreviewing(false);
     }
-  }, []);
+  }, [selectedKey]);
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
@@ -182,7 +184,7 @@ function formatSavedVoucherOption(v) {
       }
     } else if (code) {
       setAppliedVoucherCode('');
-      toast.error(`Mã ${code} chưa đưa đơn về trong hạn mức cho phép hoặc không áp dụng được.`);
+      toast.error(`Mã ${code} không áp dụng được.`);
     } else {
       setAppliedVoucherCode('');
     }
@@ -242,6 +244,8 @@ function formatSavedVoucherOption(v) {
           addressId: selectedAddressId,
           voucherCode: preview.voucherStatus?.applied ? preview.voucherStatus.code : null,
           expectedTotal: preview.totalAmount,
+          selectedCartItemIds: preview.selectedCartItemIds,
+          expectedPreviewToken: preview.previewToken,
           expectedGiftCount,
         },
         {
@@ -262,7 +266,7 @@ function formatSavedVoucherOption(v) {
         setError(err);
         return;
       }
-      if (err.code === 'CART_SKU_LIMIT_EXCEEDED') {
+      if (err.code === 'CART_SELECTION_CHANGED') {
         await refreshCart();
         setPreview(null);
         setError(err);
@@ -523,7 +527,7 @@ function formatSavedVoucherOption(v) {
                 {error.details && (
                   <dl className="space-y-1 tabular-nums">
                     <div className="flex justify-between gap-3">
-                      <dt>Tổng thanh toán COD</dt>
+                      <dt>Tiền hàng trước khuyến mãi</dt>
                       <dd>{orderLimitCurrency.format(error.details.totalAmount)}</dd>
                     </div>
                     <div className="flex justify-between gap-3">
@@ -653,7 +657,7 @@ function formatSavedVoucherOption(v) {
               size="lg"
               className="mt-6 w-full"
               loading={submitting}
-              disabled={!selectedAddressId || !preview || previewing || pendingFull}
+              disabled={!selectedAddressId || !preview || previewing || pendingFull || preview.voucherStatus?.applied === false}
               onClick={handlePlaceOrder}
             >
               Xác nhận đặt hàng COD

@@ -8,7 +8,6 @@ function serializeTier(row) {
     code: row.code,
     name: row.name,
     minimumSpend: row.minimum_spend,
-    cartSkuLimit: row.cart_sku_limit,
     orderValueLimit: row.order_value_limit,
     pendingOrderLimit: row.pending_order_limit,
   };
@@ -76,10 +75,10 @@ export async function listTiers() {
   return rows.map((row) => ({ ...serializeTier(row), customerCount: row.customer_count }));
 }
 
-export async function updateTier(actorId, code, { minimumSpend, cartSkuLimit, orderValueLimit }) {
+export async function updateTier(actorId, code, { minimumSpend, orderValueLimit }) {
   await pool.query(
     'SELECT public.fn_update_membership_policy($1, $2, $3, $4, $5)',
-    [actorId, code, minimumSpend, cartSkuLimit, orderValueLimit]
+    [actorId, code, minimumSpend, null, orderValueLimit]
   );
 }
 

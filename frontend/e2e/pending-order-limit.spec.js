@@ -40,6 +40,10 @@ test('checkout shows pending capacity and accepts an order when staff frees a sl
     await warning.getByRole('button', { name: 'Kiểm tra lại' }).click();
     await expect(warning).toHaveCount(0);
     await expect(page.getByText('4/5', { exact: true })).toBeVisible();
+    // Another tab consumed the cart line and inserted a new one. Reconfirm the
+    // updated selection before purchasing it after the pending slot is freed.
+    await page.reload();
+    await expect(submit).toBeEnabled();
     await submit.click();
     await expect(page).toHaveURL(/\/order-success\/\d+$/);
     orders.push(new URL(page.url()).pathname.split('/').at(-1));

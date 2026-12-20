@@ -320,6 +320,7 @@ describe('Phase 4: R2 Cleanup Queue, Retry Backoff, Rollback, Referenced Protect
   const setTestR2Env = (prefix = 'staging/v113-test') => {
     const next = {
       R2_ACCOUNT_ID: 'b'.repeat(32),
+      R2_ENDPOINT: `https://${'b'.repeat(32)}.r2.cloudflarestorage.com`,
       R2_BUCKET_NAME: 'lucid-staging-sim',
       R2_ACCESS_KEY_ID: 'sim-access-key',
       R2_SECRET_ACCESS_KEY: 'replace_with_sim_secret_key',

@@ -1,4 +1,5 @@
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
+import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import { BrandBannerCropper } from '../../components/admin/BrandBannerCropper.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -375,6 +376,8 @@ export function AdminProductsPage() {
                         <Layers className="h-3.5 w-3.5" aria-hidden="true" />
                         SKU &amp; Ảnh
                       </ButtonLink>
+                      {isAdmin && <LifecycleDelete kind="products" id={p.productId} name={p.name} onDone={load} />}
+                      {isAdmin && p.status === 'INACTIVE' && <LifecycleDelete restore kind="products" id={p.productId} name={p.name} onDone={load} />}
                       <Button variant="secondary" size="xs" onClick={() => openEdit(p)}>
                         <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         Sửa
@@ -388,6 +391,7 @@ export function AdminProductsPage() {
           </table>
         </div>
       )}
+      {isAdmin && <LifecycleDelete kind="products" records={products.map(p => ({ id: p.productId, name: p.name }))} onDone={load} />}
       <Pagination pagination={pagination} onPageChange={setPage} />
 
       <Modal
@@ -891,6 +895,22 @@ export function AdminVariantsPage() {
         </Select>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <details className="w-full border border-border p-3 sm:flex-1">
+          <summary className="cursor-pointer text-sm font-medium">Quản lý màu sắc</summary>
+          <div className="mt-2 space-y-2">
+            <LifecycleDelete kind="colors" records={colors.map(c => ({ id: c.colorId, name: c.name }))} onDone={async () => setColors((await api.get('/admin/colors')).data || [])} />
+            <ul className="max-h-64 overflow-auto divide-y divide-border">{colors.map(c => <li key={c.colorId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><span>{c.name} <StatusBadge status={c.status} /></span><LifecycleDelete kind="colors" id={c.colorId} name={c.name} restore={c.status === 'INACTIVE'} onDone={async () => setColors((await api.get('/admin/colors')).data || [])} /></li>)}</ul>
+          </div>
+        </details>
+        <details className="w-full border border-border p-3 sm:flex-1">
+          <summary className="cursor-pointer text-sm font-medium">Quản lý kích cỡ</summary>
+          <div className="mt-2 space-y-2">
+            <LifecycleDelete kind="sizes" records={sizes.map(s => ({ id: s.sizeId, name: s.sizeCode }))} onDone={async () => setSizes((await api.get('/admin/sizes')).data || [])} />
+            <ul className="max-h-64 overflow-auto divide-y divide-border">{sizes.map(s => <li key={s.sizeId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><span>{s.sizeCode} <StatusBadge status={s.status} /></span><LifecycleDelete kind="sizes" id={s.sizeId} name={s.sizeCode} restore={s.status === 'INACTIVE'} onDone={async () => setSizes((await api.get('/admin/sizes')).data || [])} /></li>)}</ul>
+          </div>
+        </details>
+      </div>
       {loading ? (
         <LoadingSkeleton rows={5} />
       ) : detail ? (
@@ -898,14 +918,14 @@ export function AdminVariantsPage() {
           {/* Add Variant Form */}
           <form onSubmit={handleAddVariant} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-6">
             <Select label="Màu sắc" value={newVar.colorId} onChange={(e) => setNewVar({ ...newVar, colorId: e.target.value })}>
-              {colors.map((c) => (
+              {colors.filter(c => c.status !== 'INACTIVE').map((c) => (
                 <option key={c.colorId} value={c.colorId}>
                   {c.name}
                 </option>
               ))}
             </Select>
             <Select label="Kích cỡ" value={newVar.sizeId} onChange={(e) => setNewVar({ ...newVar, sizeId: e.target.value })}>
-              {sizes.map((s) => (
+              {sizes.filter(s => s.status !== 'INACTIVE').map((s) => (
                 <option key={s.sizeId} value={s.sizeId}>
                   {s.sizeCode}
                 </option>
@@ -966,6 +986,8 @@ export function AdminVariantsPage() {
                       <StatusBadge status={v.status} />
                     </td>
                     <td className="px-4 py-3 text-right">
+                      <LifecycleDelete kind="variants" id={v.variantId} name={v.sku} onDone={loadDetail} />
+                      {v.status === 'INACTIVE' && <LifecycleDelete restore kind="variants" id={v.variantId} name={v.sku} onDone={loadDetail} />}
                       <Button variant="subtle" size="xs" onClick={() => handleToggleVariant(v)}>
                         {v.status === 'ACTIVE' ? 'Ngừng bán' : 'Kích hoạt'}
                       </Button>
@@ -1123,12 +1145,13 @@ const categoryFields = [
   },
   { key: 'sortOrder', label: 'Thứ tự', type: 'number' },
 ];
-export function AdminCategoriesPage() { return <ReferenceManager title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
+export function AdminCategoriesPage() { return <ReferenceManager allowDelete title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
 
 export function AdminBrandsPage() {
   const toast = useToast();
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
+  const [brandStatusFilter, setBrandStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -1261,9 +1284,9 @@ export function AdminBrandsPage() {
   const q = search.toLocaleLowerCase('vi');
   const filtered = items.filter(
     (b) =>
-      String(b.name || '').toLocaleLowerCase('vi').includes(q) ||
+      (!brandStatusFilter || b.status === brandStatusFilter) && (String(b.name || '').toLocaleLowerCase('vi').includes(q) ||
       String(b.slug || '').toLocaleLowerCase('vi').includes(q) ||
-      String(b.description || '').toLocaleLowerCase('vi').includes(q)
+      String(b.description || '').toLocaleLowerCase('vi').includes(q))
   );
 
   return (
@@ -1283,6 +1306,8 @@ export function AdminBrandsPage() {
       </div>
 
       <Input label="Tìm kiếm thương hiệu" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <Select label="Trạng thái thương hiệu" value={brandStatusFilter} onChange={e => setBrandStatusFilter(e.target.value)}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Đã lưu trữ</option></Select>
+      <LifecycleDelete kind="brands" records={filtered.map(item => ({ id: item.brandId, name: item.name }))} onDone={load} />
 
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -1333,6 +1358,8 @@ export function AdminBrandsPage() {
                       <StatusBadge status={item.status} />
                     </td>
                     <td className="px-4 py-3 text-right">
+                      <LifecycleDelete kind="brands" id={item.brandId} name={item.name} onDone={load} />
+                      {item.status === 'INACTIVE' && <LifecycleDelete restore kind="brands" id={item.brandId} name={item.name} onDone={load} />}
                       <Button size="sm" variant="subtle" onClick={() => openModal(item)}>
                         Chỉnh sửa
                       </Button>

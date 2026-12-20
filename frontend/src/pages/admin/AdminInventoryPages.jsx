@@ -1,10 +1,13 @@
+import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, CheckCircle2, Trash2 } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
   Button,
+  ButtonLink,
   ConfirmDialog,
   EmptyState,
   ErrorState,
@@ -239,13 +242,79 @@ export function AdminInventoryPage() {
   );
 }
 
+function useStockDocumentFilters() {
+  const [params, setParams] = useSearchParams();
+  const latest = useRef(params);
+  useLayoutEffect(() => { latest.current = params; }, [params]);
+  const update = (change) => {
+    const next = new URLSearchParams(latest.current);
+    Object.entries(change).forEach(([key, value]) => {
+      if (value) next.set(key, String(value));
+      else next.delete(key);
+    });
+    latest.current = next;
+    setParams(next, { replace: true });
+  };
+  return {
+    page: Math.max(1, Number(params.get('page')) || 1),
+    search: params.get('search') || '',
+    statusFilter: params.get('status') || '',
+    setPage: (page) => update({ page }),
+    setSearch: (search) => update({ search, page: 1 }),
+    setStatusFilter: (status) => update({ status, page: 1 }),
+    detailUrl: (id) => `${id}?${params.toString()}`,
+  };
+}
+
+function DeleteStockDocumentButton({ endpoint, id, code, onDeleted }) {
+  const toast = useToast();
+  const [impact, setImpact] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const path = `${endpoint}/${id}`;
+  async function preview() {
+    setBusy(true);
+    try {
+      setImpact(await api.get(`${path}/delete-impact`));
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirm(reason) {
+    setBusy(true);
+    try {
+      await api.delete(path, { body: { reason } });
+      toast.success('Đã xóa phiếu nháp.');
+      setImpact(null);
+      await onDeleted();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <>
+    <Button size="xs" variant="danger" disabled={busy} onClick={preview}>Xóa</Button>
+    {impact?.action === 'BLOCKED' ? (
+      <Modal open onClose={() => setImpact(null)} title={`Không thể xóa ${code}`}>
+        <p>{impact.reason}</p>
+        <Button className="mt-4" onClick={() => setImpact(null)}>Đóng</Button>
+      </Modal>
+    ) : (
+      <ConfirmDialog open={Boolean(impact)} onClose={() => setImpact(null)}
+        onConfirm={confirm} title={`Xóa phiếu ${code}`} danger requireReason loading={busy}
+        confirmLabel="Xóa phiếu"
+        description={impact && `${impact.reason} Số dòng chi tiết: ${impact.itemCount}. Biến động kho: ${impact.movementCount}.`} />
+    )}
+  </>;
+}
+
 // ==================== AD-07: STOCK RECEIPTS ====================
 export function AdminStockReceiptsPage() {
   const toast = useToast();
-  const [page,setPage]=useState(1);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
   const [pagination,setPagination]=useState(null);
-  const [statusFilter,setStatusFilter]=useState('');
-  const [search,setSearch]=useState('');
   const [loadError,setLoadError]=useState(null);
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -386,9 +455,10 @@ export function AdminStockReceiptsPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
+      <LifecycleDelete kind="stock-receipts" records={receipts.map((row) => ({ id: row.receiptId, name: row.receiptCode }))} onDone={load} />
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -410,7 +480,7 @@ export function AdminStockReceiptsPage() {
             <tbody className="divide-y divide-border">
               {receipts.map((r) => (
                 <tr key={r.receiptId}>
-                  <td className="px-4 py-3 font-mono font-semibold">{r.receiptCode}</td>
+                  <td className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(r.receiptId)}>{r.receiptCode}</Link></td>
                   <td className="px-4 py-3">{r.supplierName}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status} />
@@ -418,6 +488,9 @@ export function AdminStockReceiptsPage() {
                   <td className="px-4 py-3 text-muted-strong">{r.note || '—'}</td>
                   <td className="px-4 py-3 text-muted-strong">{formatDateTime(r.postedAt || r.createdAt)}</td>
                   <td className="px-4 py-3 text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(r.receiptId)}>Xem chi tiết</ButtonLink>
+                      <DeleteStockDocumentButton endpoint="/admin/stock-receipts" id={r.receiptId} code={r.receiptCode} onDeleted={load} />
                     {r.status === 'DRAFT' ? (
                       <Button size="xs" onClick={() => setConfirmPostId(r.receiptId)}>
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -428,6 +501,7 @@ export function AdminStockReceiptsPage() {
                         {r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}
                       </span>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -570,10 +644,8 @@ export function AdminStockReceiptsPage() {
 // ==================== AD-08: STOCK ISSUES (MANUAL_OUT + ORDER_FULFILLMENT LIST) ====================
 export function AdminStockIssuesPage() {
   const toast = useToast();
-  const [page,setPage]=useState(1);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
   const [pagination,setPagination]=useState(null);
-  const [statusFilter,setStatusFilter]=useState('');
-  const [search,setSearch]=useState('');
   const [loadError,setLoadError]=useState(null);
   const [issues, setIssues] = useState([]);
   const [skus, setSkus] = useState([]);
@@ -686,9 +758,10 @@ export function AdminStockIssuesPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
+      <LifecycleDelete kind="stock-issues" records={issues.map((row) => ({ id: row.issueId, name: row.issueCode }))} onDone={load} />
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -710,7 +783,7 @@ export function AdminStockIssuesPage() {
             <tbody className="divide-y divide-border">
               {issues.map((iss) => (
                 <tr key={iss.issueId}>
-                  <td className="px-4 py-3 font-mono font-semibold">{iss.issueCode}</td>
+                  <td className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(iss.issueId)}>{iss.issueCode}</Link></td>
                   <td className="px-4 py-3">{ISSUE_TYPE_LABELS[iss.issueType] || iss.issueType}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={iss.status} />
@@ -718,11 +791,15 @@ export function AdminStockIssuesPage() {
                   <td className="px-4 py-3 text-muted-strong">{iss.reason || '—'}</td>
                   <td className="px-4 py-3 text-muted-strong">{formatDateTime(iss.postedAt || iss.createdAt)}</td>
                   <td className="px-4 py-3 text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(iss.issueId)}>Xem chi tiết</ButtonLink>
+                      <DeleteStockDocumentButton endpoint="/admin/stock-issues" id={iss.issueId} code={iss.issueCode} onDeleted={load} />
                     {iss.status === 'DRAFT' && (
                       <Button size="xs" onClick={() => setConfirmPostId(iss.issueId)}>
                         Chốt phiếu
                       </Button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -783,10 +860,8 @@ export function AdminStockIssuesPage() {
 // ==================== AD-09: STOCK CHECKS ====================
 export function AdminStockChecksPage() {
   const toast = useToast();
-  const [page,setPage]=useState(1);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
   const [pagination,setPagination]=useState(null);
-  const [statusFilter,setStatusFilter]=useState('');
-  const [search,setSearch]=useState('');
   const [loadError,setLoadError]=useState(null);
   const [checks, setChecks] = useState([]);
   const [skus, setSkus] = useState([]);
@@ -908,9 +983,10 @@ export function AdminStockChecksPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="APPROVED">Đã duyệt</option><option value="CANCELLED">Đã hủy</option></Select>
+        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
+        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="APPROVED">Đã duyệt</option><option value="CANCELLED">Đã hủy</option></Select>
       </div>
+      <LifecycleDelete kind="stock-checks" records={checks.map((row) => ({ id: row.checkId, name: row.checkCode }))} onDone={load} />
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -931,18 +1007,22 @@ export function AdminStockChecksPage() {
             <tbody className="divide-y divide-border">
               {checks.map((c) => (
                 <tr key={c.checkId}>
-                  <td className="px-4 py-3 font-mono font-semibold">{c.checkCode}</td>
+                  <td className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(c.checkId)}>{c.checkCode}</Link></td>
                   <td className="px-4 py-3">{c.reason}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={c.status} />
                   </td>
                   <td className="px-4 py-3 text-muted-strong">{formatDateTime(c.approvedAt || c.checkedAt)}</td>
                   <td className="px-4 py-3 text-right">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(c.checkId)}>Xem chi tiết</ButtonLink>
+                      <DeleteStockDocumentButton endpoint="/admin/stock-checks" id={c.checkId} code={c.checkCode} onDeleted={load} />
                     {c.status === 'DRAFT' && (
                       <Button size="xs" onClick={() => setConfirmApproveId(c.checkId)}>
                         Duyệt kiểm kê
                       </Button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1017,4 +1097,4 @@ export function AdminStockChecksPage() {
 
 // ==================== AD-10: SUPPLIERS ====================
 const supplierFields = [{key:'name',label:'Tên nhà cung cấp',required:true,maxLength:180},{key:'phone',label:'Điện thoại',maxLength:20},{key:'email',label:'Email',type:'email'},{key:'address',label:'Địa chỉ'}];
-export function AdminSuppliersPage() { return <ReferenceManager title="Quản lý Nhà cung cấp" endpoint="/admin/suppliers" idKey="supplierId" fields={supplierFields} />; }
+export function AdminSuppliersPage() { return <ReferenceManager title="Quản lý Nhà cung cấp" endpoint="/admin/suppliers" idKey="supplierId" fields={supplierFields} allowDelete />; }

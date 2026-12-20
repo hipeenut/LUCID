@@ -72,3 +72,16 @@ node backend/src/db/catalogImport.js <verified-feed.json> <catalog-import.ndjson
 Feed phiên bản 1 chứa dữ liệu đã kiểm định, SHA-256 ảnh gốc và WebP, thông tin nguồn cùng đường dẫn ảnh tương đối. Lệnh gắn SHA-256 của feed và prefix vào DB cục bộ. Khi gián đoạn, chạy lại cùng feed, DB và prefix. Khóa định danh của sản phẩm, SKU và ảnh giúp lượt chạy lại dùng đúng bản ghi. Hàng đợi dọn ảnh giữ ý định trước khi upload, sau đó hoàn tất cùng transaction ghi gallery.
 
 Giá tham khảo, giá mô phỏng và nguồn ảnh lưu trong các trường riêng. Tồn kho mở đầu và bổ sung đi qua `sp_receive_stock`. Kịch bản bán thử chỉ dùng tài khoản miền `t10.lucid.test`. Phép đối soát đếm bảng nghiệp vụ, truy lại giá vốn từ phiếu nhập và xác minh tổng tồn, giữ hàng, thanh toán và hồ sơ ảnh.
+## Schema v1.2.0 (PostgreSQL 16 local)
+
+| Object | v1.1.3 production | v1.2.0 local sau migration và cấp quyền |
+| --- | ---: | ---: |
+| Migration | 30 | 33 |
+| Table | 49 | 50 |
+| RLS table | 49 | 50 |
+| View | 12 | 12 |
+| Function | 44 | 52 |
+| Procedure | 9 | 9 |
+| Trigger | 47 | 60 |
+
+Migration `036` bỏ hai trigger kiểm soát giỏ, giữ cột tương thích với giá trị NULL. `037` mở rộng vòng đời catalog và audit, `038` bổ sung snapshot MAC nhập kho và routine xóa phiếu nháp. Mọi migration trước `036` được giữ nguyên. Các số liệu production chỉ phản ánh v1.1.3 đang chạy.

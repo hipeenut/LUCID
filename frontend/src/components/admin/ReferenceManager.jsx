@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../services/apiClient.js';
+import { LifecycleDelete } from './LifecycleDelete.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, EmptyState, ErrorState, Input, LoadingSkeleton, Modal, Select, StatusBadge } from '../ui/UIKit.jsx';
 
-// Small reference lists have no destructive delete. Status changes retain FK history.
-export function ReferenceManager({ title, endpoint, idKey, fields }) {
+export function ReferenceManager({ title, endpoint, idKey, fields, allowDelete = false }) {
   const toast = useToast();
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const kind = endpoint.split('/').pop();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -60,7 +62,7 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
     }
   };
   const filtered = items.filter((item) =>
-    fields.some((f) => {
+    (!statusFilter || item.status === statusFilter) && fields.some((f) => {
       const display = f.renderCell ? f.renderCell(item, items) : item[f.key];
       return String(display ?? '').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi'));
     })
@@ -71,6 +73,8 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
       <Button onClick={(e) => open(null, e)}>Thêm mới</Button>
     </div>
     <Input label="Tìm kiếm" value={search} onChange={e => setSearch(e.target.value)} />
+    <Select label="Trạng thái" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Đã lưu trữ</option></Select>
+    {allowDelete && <LifecycleDelete kind={kind} records={filtered.map(item => ({ id: item[idKey], name: item.name || item[idKey] }))} onDone={load} />}
     {loading ? <LoadingSkeleton rows={4} /> : error ? <ErrorState message={error} onRetry={load} /> : !filtered.length ? <EmptyState title="Không có dữ liệu phù hợp" /> : <>
       <p className="text-xs text-muted-strong">{filtered.length} / {items.length} bản ghi</p>
       <div className="overflow-x-auto border border-border bg-canvas">
@@ -79,7 +83,7 @@ export function ReferenceManager({ title, endpoint, idKey, fields }) {
           <tbody className="divide-y divide-border">{filtered.map(item => <tr key={item[idKey]}>
             {fields.map(f => <td key={f.key} className="max-w-xs px-4 py-3 break-words">{f.renderCell ? f.renderCell(item, items) : (item[f.key] ?? '—')}</td>)}
             <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={(e) => open(item, e)}>Chỉnh sửa</Button></td>
+            <td className="px-4 py-3"><Button size="sm" variant="subtle" onClick={(e) => open(item, e)}>Chỉnh sửa</Button>{allowDelete && <LifecycleDelete kind={kind} supplier={kind === 'suppliers'} id={item[idKey]} name={item.name} onDone={load} />}{allowDelete && kind !== 'suppliers' && item.status === 'INACTIVE' && <LifecycleDelete restore kind={kind} id={item[idKey]} name={item.name} onDone={load} />}</td>
           </tr>)}</tbody>
         </table>
       </div>

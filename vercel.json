@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "feature/v1.2.0": false
+    }
+  },
   "framework": null,
   "installCommand": "npm --prefix backend install --omit=dev && npm --prefix frontend install --include=dev",
   "buildCommand": "npm --prefix frontend run build",

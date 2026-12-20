@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import {
   Image as ImageIcon,
   Upload,
@@ -516,8 +517,6 @@ export function AdminFlashSalesPage() {
     endAt: '',
     status: 'ACTIVE',
   });
-  const [deleteId, setDeleteId] = useState(null);
-  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -622,20 +621,6 @@ export function AdminFlashSalesPage() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteId || deleting) return;
-    setDeleting(true);
-    try {
-      await api.delete(`/admin/flash-sales/${deleteId}`);
-      toast.success('Đã xóa Flash Sale.');
-      setDeleteId(null);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -757,11 +742,7 @@ export function AdminFlashSalesPage() {
                             {fs.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
                           </Button>
                         )}
-                        {fs.quantityUsed === 0 && (
-                          <Button size="xs" variant="danger" onClick={() => setDeleteId(fs.flashSaleId)}>
-                            Xóa
-                          </Button>
-                        )}
+                        <LifecycleDelete kind="flash-sales" id={fs.flashSaleId} name={fs.title || fs.flashSaleId} onDone={load} />
                       </div>
                     </td>
                   </tr>
@@ -869,16 +850,6 @@ export function AdminFlashSalesPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={Boolean(deleteId)}
-        onClose={() => !deleting && setDeleteId(null)}
-        onConfirm={confirmDelete}
-        title="Xóa chương trình Flash Sale?"
-        description="Chương trình Flash Sale chưa phát sinh đơn hàng này sẽ bị xóa vĩnh viễn."
-        confirmLabel="Xóa"
-        danger
-        loading={deleting}
-      />
     </div>
   );
 }

@@ -2,6 +2,21 @@
 
 Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — Release candidate
+
+### Added
+
+- Migration `036`: thanh toán phần giỏ được chọn, kiểm tra tiền hàng trước khuyến mãi, loại bỏ giới hạn giỏ theo hạng.
+- Migration `037`: xử lý xóa/lưu trữ, xem tác động, nhật ký vòng đời, hủy đơn chưa đóng gói đủ điều kiện và cảnh báo nhân viên.
+- Migration `038`: ảnh chụp giá vốn nhập trước/sau, truy vấn chi tiết phiếu kho và xóa chứng từ nháp có kiểm soát.
+- Giao diện lựa chọn nhiều dòng giỏ, quản lý xóa theo từng bản ghi/hàng loạt, trang chi tiết phiếu kho với lịch sử biến động.
+
+### Changed
+
+- Giữ hạn mức đơn 30/40/50/70 triệu và tối đa 5 đơn PENDING; phí ship, voucher, Flash Sale và quà tặng không làm thay đổi điều kiện hạn mức tiền hàng.
+- Xác nhận lại khi preview checkout thay đổi; bảo toàn dòng giỏ chưa mua, đơn cũ và chứng từ đã ghi sổ.
+- Bổ sung bảo vệ database thử nghiệm, tham chiếu ảnh provenance và kiểm tra xóa theo trạng thái.
+
 ## [1.1.3] — 2026-12-18
 
 ### Added

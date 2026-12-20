@@ -57,7 +57,6 @@ export function AccountMembershipPage() {
           </div>
           <dl className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-4">
             <div><dt className="text-xs text-muted-strong">Chi tiêu hợp lệ</dt><dd className="font-medium tabular-nums">{formatVndExact(spending)}</dd></div>
-            <div><dt className="text-xs text-muted-strong">Giới hạn giỏ hàng</dt><dd className="font-medium tabular-nums">{tier.cartSkuLimit} SKU</dd></div>
             <div><dt className="text-xs text-muted-strong">Giá trị tối đa mỗi đơn</dt><dd className="font-medium tabular-nums">{formatVndExact(tier.orderValueLimit)}</dd></div>
             <div><dt className="text-xs text-muted-strong">Đơn chờ xác nhận tối đa</dt><dd className="font-medium tabular-nums">{tier.pendingOrderLimit ?? 5} đơn</dd></div>
           </dl>

@@ -124,3 +124,11 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
    - Diễn tập `rehearseReset.js` (`--dry-run`, `--rollback`, `--simulate-failure`) trên `lucid_restore_t10_provenance` (sau `020–026`) xác nhận bảo toàn 100% `5` bảng (`126` tài khoản, khớp SHA-256), reset sạch `41` bảng nghiệp vụ (`90` FK = `0` lỗi) và rollback nguyên vẹn `46/46` bảng.
 2. **Trình tự Cutover khi chủ dự án duyệt**:
    - Bật chế độ bảo trì / tạm dừng ghi → tạo backup cuối cùng → áp dụng migrations tiến `020–026` lên Supabase → chạy reset có giao dịch bảo toàn `126` tài khoản → import dataset `649` SP / `6.968` bản ghi nghiệp vụ & `695` ảnh WebP R2 → xác minh `18/18` bất biến PostgreSQL → xóa đúng `2.000` object cũ theo deletion manifest → đồng bộ GitHub & deploy Vercel (`STORAGE_DRIVER=r2`) → chạy production read-only smoke test → chỉ tạo Git tag `v1.1.0` sau khi smoke test đạt 100%.
+# Quy trình v1.2.0 (release candidate)
+
+1. Sao lưu Git và cơ sở dữ liệu; diễn tập restore trên PostgreSQL cô lập. Dùng PostgreSQL 17 tương thích để đọc archive Supabase PostgreSQL 17.
+2. Thử migration `036–038` trên database sạch và bản nâng cấp, kiểm tra checksum, role grants và dữ liệu lịch sử. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost.
+3. `STORAGE_DRIVER=local` cho E2E; R2 sử dụng bucket staging riêng và prefix thử nghiệm duy nhất. Preview Vercel chỉ được bật sau khi database và R2 của Preview được cô lập.
+   Nhánh `feature/v1.2.0` có `git.deploymentEnabled: false` riêng trong `vercel.json` để có thể push source mà không tạo Preview tự động sử dụng tài nguyên production.
+4. Sau khi được phép phát hành, tạm dừng luồng ghi nếu cần, chạy migration bằng vai trò quản trị, xác minh schema và triển khai đồng bộ backend/frontend. Phiên bản cũ không tương thích chính sách hạn mức mới; điều phối cutover có kiểm soát.
+5. Khi lỗi trước commit, migration runner rollback transaction. Sau commit, cần migration sửa tiến và phiên bản ứng dụng tương thích. Chỉ sử dụng restore snapshot sau khi đối soát toàn bộ giao dịch phát sinh trong thời gian chuyển đổi.

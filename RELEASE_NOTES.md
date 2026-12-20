@@ -1,4 +1,13 @@
-# LUCID v1.1.3 — Stability & Database Integrity Update
+# LUCID v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout
+
+Ứng viên phát hành từ `main` tại `1cf686d` trên nhánh `feature/v1.2.0`.
+
+- Quản lý xóa và lưu trữ theo trạng thái nghiệp vụ, xem trước tác động, kiểm tra quyền và ghi audit.
+- Xem chi tiết phiếu nhập, xuất và kiểm kê theo thông tin lịch sử có sẵn; hủy/xóa nháp theo điều kiện an toàn.
+- Thanh toán COD theo các dòng khách chọn; giỏ không còn giới hạn theo hạng. Tiền hàng trước khuyến mãi của mỗi đơn chịu giới hạn theo hạng, tối đa 5 đơn PENDING.
+- Migrations tiến `036`, `037`, `038`. Cần hoàn tất kiểm thử và phê duyệt phát hành trước khi áp dụng production.
+
+## Lịch sử v1.1.3 — Stability & Database Integrity Update
 
 - **Ngày chuẩn bị**: 2026-12-18
 - **Nhánh phát triển**: `fix/v1.1.3-stability` *(tách từ `main` @ `0ac09b3eeef5b61b7191368839ba3219d6c856d9`)*

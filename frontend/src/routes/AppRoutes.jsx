@@ -35,6 +35,7 @@ const AdminVariantsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPag
 const AdminCategoriesPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminCategoriesPage');
 const AdminBrandsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminBrandsPage');
 const AdminReviewsPage = lazyNamed(() => import('../pages/admin/AdminCatalogPages.jsx'), 'AdminReviewsPage');
+const AdminStockDocumentDetailPage = lazyNamed(() => import('../pages/admin/AdminStockDocumentDetailPage.jsx'), 'AdminStockDocumentDetailPage');
 const AdminInventoryPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminInventoryPage');
 const AdminStockReceiptsPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockReceiptsPage');
 const AdminStockIssuesPage = lazyNamed(() => import('../pages/admin/AdminInventoryPages.jsx'), 'AdminStockIssuesPage');
@@ -171,6 +172,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="stock-receipts/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="receipts" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="stock-receipts"
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
@@ -179,10 +188,26 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="stock-issues/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="issues" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="stock-issues"
           element={
             <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
               <AdminStockIssuesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="stock-checks/:id"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN', 'WAREHOUSE_STAFF']}>
+              <AdminStockDocumentDetailPage kind="checks" />
             </ProtectedRoute>
           }
         />

@@ -5,6 +5,10 @@ export const bigIntIdSchema = z
   .string()
   .regex(/^[1-9][0-9]*$/, 'ID phải là chuỗi số nguyên dương hợp lệ.');
 
+export const cartSelectionSchema = z.array(bigIntIdSchema.refine(
+  (id) => id.length < 19 || (id.length === 19 && id <= "9223372036854775807"), 'ID exceeds bigint range.'
+)).min(1).refine((ids) => new Set(ids).size === ids.length, 'Duplicate cart item ID.');
+
 export const moneyInputSchema = z.union([
   z.number().nonnegative(),
   z.string().regex(/^[0-9]+(\.[0-9]{1,4})?$/, 'Số tiền không hợp lệ.'),

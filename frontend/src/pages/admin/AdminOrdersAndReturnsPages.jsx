@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Eye, Gift } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -38,6 +39,8 @@ export function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
+  const [params, setParams] = useSearchParams();
+  const orderIdFromLink = params.get("orderId");
   const [detail, setDetail] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
@@ -71,6 +74,18 @@ export function AdminOrdersPage() {
       toast.error(err.message);
     }
   };
+
+  useEffect(() => {
+    if (!orderIdFromLink) return;
+    api.get(`/admin/orders/${orderIdFromLink}`)
+      .then(setDetail)
+      .catch((err) => toast.error(err.message));
+    setParams((previous) => {
+      const updated = new URLSearchParams(previous);
+      updated.delete('orderId');
+      return updated;
+    }, { replace: true });
+  }, [orderIdFromLink, setParams, toast]);
 
   const runAction = async (type, reason = '') => {
     if (!detail) return;
@@ -219,6 +234,7 @@ export function AdminOrdersPage() {
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={o.status} />
+                    {o.lifecycleReviewRequired && <p className="mt-1 text-[11px] font-medium text-amber-800">Cần đối soát hàng ngừng bán</p>}
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={o.payment_status} kind="payment" />
@@ -256,6 +272,11 @@ export function AdminOrdersPage() {
       >
         {detail && (
           <div className="space-y-6">
+            {detail.lifecycleReviewRequired && (
+              <p role="alert" className="border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                Đơn có sản phẩm ngừng bán. Nhân viên cần đối soát kho và xử lý. {detail.lifecycleReviewReason}
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={detail.status} />

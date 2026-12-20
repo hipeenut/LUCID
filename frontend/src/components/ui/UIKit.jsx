@@ -264,6 +264,12 @@ function restoreTriggerFocus(trigger) {
       attempt();
     }
   });
+  const restoreWhenUnfocused = () => {
+    const active = document.activeElement;
+    if (active === document.body || active === document.documentElement || active === null) attempt();
+  };
+  requestAnimationFrame(restoreWhenUnfocused);
+  setTimeout(restoreWhenUnfocused, 50);
 }
 
 function pushOverlay(el) {

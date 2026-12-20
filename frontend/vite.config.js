@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:4000';
 
   return {
+    ...(env.LUCID_E2E_API_PORT && { cacheDir: `node_modules/.vite-e2e-${env.LUCID_E2E_API_PORT}` }),
     test: { include: ['tests/**/*.test.js'] },
     plugins: [react(), tailwindcss()],
     build: {

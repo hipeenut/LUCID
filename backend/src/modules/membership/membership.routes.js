@@ -28,7 +28,7 @@ export function createMembershipRouter() {
     params: z.object({ code: tierCode }),
     body: z.strictObject({
       minimumSpend: money,
-      cartSkuLimit: z.number().int().min(1).max(2147483647),
+      cartSkuLimit: z.number().int().optional(), // Deprecated compatibility input; ignored.
       orderValueLimit: money,
     }),
   }), async (req, res) => {

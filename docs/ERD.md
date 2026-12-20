@@ -995,3 +995,37 @@ erDiagram
 
 ### 8.3. Khóa Provisioning DDL Toàn Cluster (`setupRoles.js` — `LUCID-11`)
 - `backend/src/db/setupRoles.js` mở kết nối tới database bảo trì `postgres` để giữ **PostgreSQL cluster-wide advisory lock `(8411, 1)`** (bảo vệ `pg_authid` dùng chung giữa mọi DB trên cùng cluster), sau đó mở **một transaction `BEGIN ... COMMIT` duy nhất** trên DB đích với `pg_advisory_xact_lock(8411, 2)` và `SET LOCAL lock_timeout = '30s'`, bọc trọn `CREATE ROLE`, `ALTER ROLE`, `GRANT CONNECT ON DATABASE` và `database/permissions/001_db_roles_and_grants.sql`. Mọi thất bại giữa chừng đều rollback nguyên tử, không để lại role hoặc quyền cấp dở dang.
+## 9. ERD bổ sung v1.2.0 (036–038)
+
+```mermaid
+erDiagram
+    users ||--o{ data_lifecycle_audit : actor_id
+    data_lifecycle_audit {
+      BIGINT audit_id PK
+      BIGINT actor_id FK
+      TEXT entity_kind
+      BIGINT entity_id
+      TEXT action
+      TEXT reason
+      TIMESTAMPTZ created_at
+    }
+    stock_receipts ||--o{ stock_receipt_items : receipt_id
+    stock_receipt_items {
+      BIGINT receipt_item_id PK
+      NUMERIC average_cost_before
+      NUMERIC average_cost_after
+    }
+    colors ||--o{ product_variants : color_id
+    colors {
+      BIGINT color_id PK
+      VARCHAR status
+    }
+    sizes ||--o{ product_variants : size_id
+    sizes {
+      BIGINT size_id PK
+      VARCHAR status
+    }
+    flash_sales ||--o{ order_items : flash_sale_id
+```
+
+`data_lifecycle_audit.entity_kind/entity_id` lưu định danh lịch sử kể cả khi bản ghi gốc đã được xóa. FK `actor_id` có hành vi RESTRICT. FK `order_items.flash_sale_id` chuyển sang RESTRICT. `membership_tiers.cart_sku_limit` là cột tương thích NULL. Hai snapshot MAC mới nullable cho phiếu cũ.

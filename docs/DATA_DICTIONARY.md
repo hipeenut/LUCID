@@ -575,7 +575,7 @@
 | `code` | `VARCHAR(20)` | `NOT NULL` | — | `UNIQUE` (`MEMBER`, `SILVER`, `GOLD`, `DIAMOND`) |
 | `name` | `VARCHAR(50)` | `NOT NULL` | — | Tên hiển thị (`Thành viên`, `Bạc`, `Vàng`, `Kim cương`) |
 | `minimum_spend` | `NUMERIC(15,2)` | `NOT NULL` | — | `UNIQUE DEFERRABLE`, `CHECK (>= 0)`, `tier_id = 1` bắt buộc `0` |
-| `cart_sku_limit` | `INTEGER` | `NOT NULL` | — | `CHECK (> 0)` (`30 / 40 / 50 / 60`) |
+| `cart_sku_limit` | `INTEGER` | NULL | — | Cột tương thích đã bỏ hiệu lực từ migration `036`, `CHECK (cart_sku_limit IS NULL)` |
 | `order_value_limit` | `NUMERIC(15,2)` | `NOT NULL` | — | `CHECK (> 0)` (`30M / 40M / 50M / 70M`) |
 | `pending_order_limit` | `INTEGER` | `NOT NULL` | `5` | `CHECK (pending_order_limit = 5)` |
 
@@ -695,3 +695,17 @@
 | `original_image_url` | `TEXT` | `NULL` | — | *(Migration `033`)* URL ảnh gốc bảo toàn để recrop không phá hủy |
 | `crop_config` | `JSONB` | `NULL` | — | *(Migration `033`)* Tọa độ chuẩn hóa `{x, y, width, height}`; `chk_hero_banners_crop_valid` |
 - **Trigger**: `trg_hero_banners_max_10` (chặn vượt quá `10` bản ghi hero banner).
+## Bổ sung v1.2.0 (036–038)
+
+| Bảng / cột | Kiểu | Ràng buộc / ý nghĩa |
+| --- | --- | --- |
+| `colors.status`, `sizes.status` | VARCHAR(20) NOT NULL | DEFAULT ACTIVE; CHECK ACTIVE/INACTIVE |
+| `stock_receipt_items.average_cost_before`, `average_cost_after` | NUMERIC(15,4) NULL | CHECK >= 0; dữ liệu lịch sử trước/sau nhập ghi từ procedure mới |
+| `data_lifecycle_audit.audit_id` | BIGINT IDENTITY | PK |
+| `data_lifecycle_audit.actor_id` | BIGINT NOT NULL | FK users ON DELETE RESTRICT |
+| `data_lifecycle_audit.entity_kind`, `entity_id` | TEXT, BIGINT NOT NULL | Định danh nghiệp vụ lịch sử |
+| `data_lifecycle_audit.action` | TEXT NOT NULL | CHECK deleted/archived/restored/staff_review |
+| `data_lifecycle_audit.reason` | TEXT NOT NULL | CHECK lý do có nội dung |
+| `data_lifecycle_audit.created_at` | TIMESTAMPTZ NOT NULL | DEFAULT now() |
+
+Giỏ hàng dùng `cart_items.cart_item_id` làm định danh lựa chọn; `orders.subtotal` lưu tổng giá bán trước giảm giá. Khuyến mãi và giao dịch cũ tiếp tục giữ các định danh lịch sử hiện hành.

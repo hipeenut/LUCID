@@ -311,3 +311,11 @@ Bảng dưới ghi nhận vòng nghiệm thu ban đầu tại `2f26100` trên nh
 - PostgreSQL 17 trên database sạch và bản phục hồi khớp 88 policy chuẩn cùng ba policy Vercel theo môi trường. Dữ liệu nghiệp vụ của 49 bảng được đối chiếu trước và sau 035. Chỉ ledger migration có thêm một dòng.
 - UAT sáu tác nhân đạt 8/8 hành trình. API loopback đạt 700/700, p99 từ 7,64 đến 38,55 ms. Sau khi đóng các suite không còn kết nối thử nghiệm.
 - F08 đạt trên bucket R2 staging riêng với upload, thay ảnh, bảo vệ tham chiếu, lỗi DNS giả lập, retry và dọn sạch. F40 đã bật GitHub Secret Scanning và Push Protection. F43 đạt kéo và cắt lại ảnh qua PointerEvent cảm ứng giả lập trên ba engine, chưa có kiểm chứng thiết bị vật lý.
+## Nghiệm thu v1.2.0 (release candidate)
+
+- Backend Vitest: 184/184 trong lượt hồi quy đầy đủ trên PostgreSQL local; 23/23 kiểm thử lại hai suite vòng đời/giỏ hàng sau khi thêm 2 ca mới. Tổng số ca riêng biệt hiện tại là 186.
+- Frontend Vitest: 25/25. ESLint backend/frontend và production build đạt.
+- Playwright: 44 ca riêng biệt mỗi engine Chromium, Firefox, WebKit. Các ca bị gián đoạn hoặc thất bại ở lần chạy đồng thời được thực thi lại. Luồng sáu tác nhân và kiểm tra responsive 375/768/1024/1440, WCAG đạt trong bộ kiểm thử.
+- Migration sạch và nâng cấp từ 035 đạt. Phục hồi archive production `public-pre035.dump` trên PostgreSQL 17.12 local, áp dụng 035 rồi 036–038; số dòng các bảng cũ và tổng tài chính/kho trùng khớp. 97 FK được đối soát, không có orphan; 11 kiểm tra bất biến trên bản phục hồi không có vi phạm.
+- Bucket `lucid-v113-staging`: upload, bảo vệ ảnh có tham chiếu, thay ảnh, cleanup ảnh cũ và cleanup ảnh sau hard delete đều được kiểm thử thực tế với prefix riêng. Quét secret và npm audit không phát hiện lỗi trong phạm vi đã kiểm tra.
+- Báo cáo chi tiết và các log đã lọc nằm trong gói nghiệm thu ngoài repository. Production vẫn ở v1.1.3; v1.2.0 chỉ là release candidate cho đến khi được phép phát hành.

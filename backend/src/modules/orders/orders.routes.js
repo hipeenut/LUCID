@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { dateRangeError } from '../../../../shared/dateRange.js';
 import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import { bigIntIdSchema, cartSelectionSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/errors.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as ordersService from './orders.service.js';
@@ -24,6 +24,8 @@ export function createOrdersRouter() {
     validate({
       body: z.object({
         addressId: bigIntIdSchema,
+        selectedCartItemIds: cartSelectionSchema.optional(),
+        expectedPreviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         voucherCode: z.string().trim().max(50).nullable().optional(),
         expectedTotal: moneyInputSchema.nullable().optional(),
         expectedGiftCount: z.number().int().min(0).max(1000).nullable().optional(),

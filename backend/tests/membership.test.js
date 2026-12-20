@@ -82,7 +82,7 @@ describe('T04 membership and net COD', () => {
     const customer = await register();
     const state = await membership(customer);
     expect(state).toMatchObject({
-      tier: { code: 'MEMBER', cartSkuLimit: 30, orderValueLimit: '30000000.00', pendingOrderLimit: 5 },
+      tier: { code: 'MEMBER', orderValueLimit: '30000000.00', pendingOrderLimit: 5 },
       spending: '0.00',
       nextTier: { code: 'SILVER', remaining: '10000000.00' },
     });
@@ -163,7 +163,7 @@ describe('T04 membership and net COD', () => {
     await request(app).patch(silver).set(bearer(admin.accessToken)).send({ ...policy, minimumSpend: '40000000' }).expect(400);
     try {
       await request(app).patch(silver).set(bearer(admin.accessToken)).send(policy).expect(204);
-      expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER', cartSkuLimit: 41 }, spending: '9000000.00' });
+      expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER', orderValueLimit: '41000000.00' }, spending: '9000000.00' });
       const filtered = await request(app).get(path + '/admin/membership/customers')
         .set(bearer(admin.accessToken)).query({ tier: 'SILVER', search: customer.email }).expect(200);
       expect(filtered.body.data.map(({ userId }) => userId)).toEqual([customer.userId]);

@@ -1,4 +1,5 @@
 import { PromotionEditor } from '../../components/admin/PromotionEditor.jsx';
+import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Shield, Lock, Unlock } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
@@ -49,6 +50,7 @@ export function AdminPromotionsPage() {
       <tbody className="divide-y divide-border">{promos.map(p=><tr key={p.promotionId}>
         <td className="px-4 py-3 font-medium">{p.name}</td><td className="px-4 py-3">{PROMO_TYPE_LABELS[p.type]}</td><td className="px-4 py-3">{p.discountType==='PERCENT'?`${p.discountValue}%`:formatVnd(p.discountValue)}</td><td className="px-4 py-3">{formatDateTime(p.startAt)} → {formatDateTime(p.endAt)}</td><td className="px-4 py-3">{p.usageCount} / {p.usageLimit??'∞'}</td><td className="px-4 py-3"><StatusBadge status={p.status}/></td>
         <td className="px-4 py-3">
+          <LifecycleDelete kind="promotions" id={p.promotionId} name={p.name} onDone={load} />
           <Button size="xs" variant="subtle" onClick={()=>setEditor({id:p.promotionId})}>Chỉnh sửa</Button>
           {p.status !== 'ENDED' && (
             <Button size="xs" variant="ghost" onClick={()=>status(p)}>{p.status==='ACTIVE'?'Tạm dừng':'Kích hoạt'}</Button>
@@ -56,6 +58,7 @@ export function AdminPromotionsPage() {
         </td>
       </tr>)}</tbody></table>
     </div>}
+    <LifecycleDelete kind="promotions" records={promos.map(p => ({ id: p.promotionId, name: p.name }))} onDone={load} />
     <Pagination pagination={pagination} onPageChange={setPage}/>
     {editor&&<PromotionEditor promotionId={editor.id} onClose={()=>setEditor(null)} onSaved={load}/>}
   </div>;
@@ -226,6 +229,7 @@ export function AdminVouchersPage() {
                     <StatusBadge status={v.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
+                    <LifecycleDelete kind="vouchers" id={v.voucherId} name={v.code} onDone={load} />
                     {v.status !== 'EXPIRED' ? (
                       <Button variant="subtle" size="xs" onClick={() => toggleStatus(v)}>
                         {v.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
@@ -240,6 +244,7 @@ export function AdminVouchersPage() {
           </table>
         </div>
       )}
+      <LifecycleDelete kind="vouchers" records={vouchers.map(v => ({ id: v.voucherId, name: v.code }))} onDone={load} />
       <Pagination pagination={pagination} onPageChange={setPage} />
     </div>
   );
@@ -336,6 +341,7 @@ export function AdminCustomersPage() {
                     <StatusBadge status={u.status} />
                   </td>
                   <td className="px-4 py-3 text-right">
+                    {u.status === 'ACTIVE' && <LifecycleDelete kind="users" id={u.userId} label="Vô hiệu hóa" name={u.fullName} onDone={load} />}
                     <Button variant="subtle" size="xs" onClick={() => setLockTarget(u)}>
                       {u.status === 'ACTIVE' ? <Lock className="h-3.5 w-3.5" aria-hidden="true" /> : <Unlock className="h-3.5 w-3.5" aria-hidden="true" />}
                       {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
@@ -532,6 +538,7 @@ export function AdminStaffPage() {
                       <Button variant="ghost" size="xs" onClick={() => setLockTarget(u)}>
                         {u.status === 'ACTIVE' ? 'Khóa' : 'Mở'}
                       </Button>
+                      {u.status === 'ACTIVE' && <LifecycleDelete kind="users" id={u.userId} label="Vô hiệu hóa" name={u.fullName} onDone={load} />}
                     </div>
                   </td>
                 </tr>

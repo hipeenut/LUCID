@@ -255,7 +255,7 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
     expect(memUp).toEqual({ tier_code: 'SILVER', total_spending: '10800000.00' });
 
     await customer.goto('/account/membership');
-    await expect(customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText('40 SKU')).toBeVisible();
+    await expect(customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText(/40\.000\.000/)).toBeVisible();
     await expect(customer.getByText(/để lên hạng Vàng/)).toBeVisible();
 
     // Customer submits full return -> Order Staff approves -> Warehouse receives & inspects -> Order Staff resolves refund -> auto-downgrade SILVER -> MEMBER!

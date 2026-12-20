@@ -198,7 +198,7 @@ export function AdminDashboardPage() {
                   <div>
                     <span className="font-medium text-ink">{tier.tier_name}</span>
                     <span className="ml-2 text-xs text-muted-strong">
-                      ({tier.cart_sku_limit} SKU • trần {formatVndExact(tier.order_value_limit)})
+                      (trần {formatVndExact(tier.order_value_limit)})
                     </span>
                   </div>
                   <div className="text-right tabular-nums">
@@ -742,7 +742,6 @@ export function AdminReportsPage() {
                     <tr>
                       <th className="px-4 py-3">Hạng thành viên</th>
                       <th className="px-4 py-3 text-right">Ngưỡng chi tiêu</th>
-                      <th className="px-4 py-3 text-right">Giới hạn giỏ</th>
                       <th className="px-4 py-3 text-right">Hạn mức đơn</th>
                       <th className="px-4 py-3 text-right">Số khách</th>
                       <th className="px-4 py-3 text-right">Tổng chi tiêu ròng</th>
@@ -754,7 +753,6 @@ export function AdminReportsPage() {
                       <tr key={t.tier_code}>
                         <td className="px-4 py-3 font-medium">{t.tier_name} ({t.tier_code})</td>
                         <td className="px-4 py-3 text-right">{formatVndExact(t.minimum_spend)}</td>
-                        <td className="px-4 py-3 text-right">{t.cart_sku_limit} SKU</td>
                         <td className="px-4 py-3 text-right">{formatVndExact(t.order_value_limit)}</td>
                         <td className="px-4 py-3 text-right font-semibold">{t.customer_count}</td>
                         <td className="px-4 py-3 text-right font-semibold">{formatVndExact(t.total_net_spend)}</td>

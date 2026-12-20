@@ -544,47 +544,50 @@ export async function createCategory({ name, slug, parentId = null, sortOrder = 
   return { categoryId: r.category_id, parentId: r.parent_id, name: r.name, slug: r.slug, status: r.status, sortOrder: r.sort_order };
 }
 
-export async function updateCategory(categoryId, input) {
-  if (input.parentId !== undefined && input.parentId !== null) {
-    if (String(input.parentId) === String(categoryId)) {
-      throw AppError.badRequest('CATEGORY_CYCLE', 'Danh mục không thể chọn chính mình làm danh mục cha.');
+export async function updateCategory(categoryId, input, actorId = null) {
+  return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
+    if (input.parentId !== undefined && input.parentId !== null) {
+      if (String(input.parentId) === String(categoryId)) {
+        throw AppError.badRequest('CATEGORY_CYCLE', 'Danh mục không thể chọn chính mình làm danh mục cha.');
+      }
+      const cycleRes = await client.query(
+        `WITH RECURSIVE anc AS (
+           SELECT category_id, parent_id, 1 AS depth FROM categories WHERE category_id = $1
+           UNION ALL
+           SELECT c.category_id, c.parent_id, a.depth + 1
+           FROM categories c JOIN anc a ON c.category_id = a.parent_id
+           WHERE a.depth < 20
+         )
+         SELECT 1 FROM anc WHERE category_id = $2 LIMIT 1`,
+        [input.parentId, categoryId]
+      );
+      if (cycleRes.rowCount > 0) {
+        throw AppError.badRequest('CATEGORY_CYCLE', 'Không thể tạo vòng lặp danh mục cha - con.');
+      }
     }
-    const cycleRes = await pool.query(
-      `WITH RECURSIVE anc AS (
-         SELECT category_id, parent_id, 1 AS depth FROM categories WHERE category_id = $1
-         UNION ALL
-         SELECT c.category_id, c.parent_id, a.depth + 1
-         FROM categories c JOIN anc a ON c.category_id = a.parent_id
-         WHERE a.depth < 20
-       )
-       SELECT 1 FROM anc WHERE category_id = $2 LIMIT 1`,
-      [input.parentId, categoryId]
+    const res = await client.query(
+      `UPDATE categories
+       SET name = COALESCE($1, name),
+           slug = COALESCE($2, slug),
+           parent_id = CASE WHEN $3::boolean THEN $4 ELSE parent_id END,
+           status = COALESCE($5, status),
+           sort_order = COALESCE($6, sort_order)
+       WHERE category_id = $7 RETURNING *`,
+      [
+        input.name?.trim() ?? null,
+        input.slug?.trim().toLowerCase() ?? null,
+        input.parentId !== undefined,
+        input.parentId ?? null,
+        input.status ?? null,
+        input.sortOrder ?? null,
+        categoryId,
+      ]
     );
-    if (cycleRes.rowCount > 0) {
-      throw AppError.badRequest('CATEGORY_CYCLE', 'Không thể tạo vòng lặp danh mục cha - con.');
-    }
-  }
-  const res = await pool.query(
-    `UPDATE categories
-     SET name = COALESCE($1, name),
-         slug = COALESCE($2, slug),
-         parent_id = CASE WHEN $3::boolean THEN $4 ELSE parent_id END,
-         status = COALESCE($5, status),
-         sort_order = COALESCE($6, sort_order)
-     WHERE category_id = $7 RETURNING *`,
-    [
-      input.name?.trim() ?? null,
-      input.slug?.trim().toLowerCase() ?? null,
-      input.parentId !== undefined,
-      input.parentId ?? null,
-      input.status ?? null,
-      input.sortOrder ?? null,
-      categoryId,
-    ]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('CATEGORY_NOT_FOUND', 'Danh mục không tồn tại.');
-  const r = res.rows[0];
-  return { categoryId: r.category_id, parentId: r.parent_id, name: r.name, slug: r.slug, status: r.status, sortOrder: r.sort_order };
+    if (res.rowCount === 0) throw AppError.notFound('CATEGORY_NOT_FOUND', 'Danh mục không tồn tại.');
+    const r = res.rows[0];
+    return { categoryId: r.category_id, parentId: r.parent_id, name: r.name, slug: r.slug, status: r.status, sortOrder: r.sort_order };
+  }, { actorId, reason: "Cập nhật trạng thái danh mục hàng hóa" });
 }
 
 function adminBrandDto(r) {
@@ -613,19 +616,22 @@ export async function createBrand({ name, slug, description = null }) {
   return adminBrandDto(res.rows[0]);
 }
 
-export async function updateBrand(brandId, input) {
-  const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
-  const res = await pool.query(
-    `UPDATE brands
-     SET name = COALESCE($1, name),
-         slug = COALESCE($2, slug),
-         description = CASE WHEN $3::boolean THEN $4 ELSE description END,
-         status = COALESCE($5, status)
-     WHERE brand_id = $6 RETURNING *`,
-    [input.name?.trim() ?? null, input.slug?.trim().toLowerCase() ?? null, hasDesc, input.description ?? null, input.status ?? null, brandId]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
-  return adminBrandDto(res.rows[0]);
+export async function updateBrand(brandId, input, actorId = null) {
+  return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
+    const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
+    const res = await client.query(
+      `UPDATE brands
+       SET name = COALESCE($1, name),
+           slug = COALESCE($2, slug),
+           description = CASE WHEN $3::boolean THEN $4 ELSE description END,
+           status = COALESCE($5, status)
+       WHERE brand_id = $6 RETURNING *`,
+      [input.name?.trim() ?? null, input.slug?.trim().toLowerCase() ?? null, hasDesc, input.description ?? null, input.status ?? null, brandId]
+    );
+    if (res.rowCount === 0) throw AppError.notFound('BRAND_NOT_FOUND', 'Thương hiệu không tồn tại.');
+    return adminBrandDto(res.rows[0]);
+  }, { actorId, reason: "Cập nhật trạng thái danh mục hàng hóa" });
 }
 
 export async function uploadBrandBanner(brandId, file, rawCrop = null) {
@@ -650,6 +656,7 @@ export async function uploadBrandBanner(brandId, file, rawCrop = null) {
         await ensureR2Object(cropObj, config);
       }
       const { row, oldUrls } = await withTransaction(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(120037)');
         const cur = await client.query(
           'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
           [brandId]
@@ -702,6 +709,7 @@ export async function uploadBrandBanner(brandId, file, rawCrop = null) {
 
   try {
     const { row, oldUrls } = await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(120037)');
       const cur = await client.query(
         'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
         [brandId]
@@ -764,6 +772,7 @@ export async function recropBrandBanner(brandId, rawCrop) {
     try {
       await ensureR2Object(cropObj, config);
       const { row, oldUrl } = await withTransaction(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(120037)');
         const cur = await client.query(
           'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
           [brandId]
@@ -802,6 +811,7 @@ export async function recropBrandBanner(brandId, rawCrop) {
   const savedCrop = await savePreparedBuffer(cropped.buffer, cropped.detected);
   try {
     const { row, oldUrl } = await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(120037)');
       const cur = await client.query(
         'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
         [brandId]
@@ -834,6 +844,7 @@ export async function deleteBrandBanner(brandId) {
   const isR2 = env.storage.driver === 'r2';
   const r2Config = isR2 ? getR2Config() : null;
   const { row, oldUrls } = await withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
     const cur = await client.query(
       'SELECT banner_image_url, banner_original_image_url FROM brands WHERE brand_id = $1 FOR UPDATE',
       [brandId]
@@ -871,9 +882,9 @@ export async function deleteBrandBanner(brandId) {
   return adminBrandDto(row);
 }
 
-export async function listColors() {
-  const res = await pool.query('SELECT color_id, name, hex_code FROM colors ORDER BY color_id ASC');
-  return res.rows.map((r) => ({ colorId: r.color_id, name: r.name, hexCode: r.hex_code }));
+export async function listColors(includeInactive = false) {
+  const res = await pool.query(`SELECT color_id, name, hex_code, status FROM colors WHERE ($1 OR status = 'ACTIVE') ORDER BY color_id ASC`, [includeInactive]);
+  return res.rows.map((r) => ({ colorId: r.color_id, name: r.name, hexCode: r.hex_code, status: r.status }));
 }
 
 export async function createColor({ name, hexCode = null }) {
@@ -884,9 +895,9 @@ export async function createColor({ name, hexCode = null }) {
   return { colorId: res.rows[0].color_id, name: res.rows[0].name, hexCode: res.rows[0].hex_code };
 }
 
-export async function listSizes() {
-  const res = await pool.query('SELECT size_id, size_code, size_type, sort_order FROM sizes ORDER BY sort_order ASC, size_id ASC');
-  return res.rows.map((r) => ({ sizeId: r.size_id, sizeCode: r.size_code, sizeType: r.size_type, sortOrder: r.sort_order }));
+export async function listSizes(includeInactive = false) {
+  const res = await pool.query(`SELECT size_id, size_code, size_type, sort_order, status FROM sizes WHERE ($1 OR status = 'ACTIVE') ORDER BY sort_order ASC, size_id ASC`, [includeInactive]);
+  return res.rows.map((r) => ({ sizeId: r.size_id, sizeCode: r.size_code, sizeType: r.size_type, sortOrder: r.sort_order, status: r.status }));
 }
 
 export async function createSize({ sizeCode, sizeType, sortOrder = 0 }) {
@@ -1048,46 +1059,50 @@ export async function createProduct({ categoryId, brandId, name, slug, descripti
   };
 }
 
-export async function updateProduct(productId, input) {
-  const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
-  const res = await pool.query(
-    `UPDATE products
-     SET category_id = COALESCE($1, category_id),
-         brand_id = COALESCE($2, brand_id),
-         name = COALESCE($3, name),
-         slug = COALESCE($4, slug),
-         description = CASE WHEN $5::boolean THEN $6 ELSE description END,
-         gender = COALESCE($7, gender),
-         status = COALESCE($8, status)
-     WHERE product_id = $9 RETURNING *`,
-    [
-      input.categoryId ?? null,
-      input.brandId ?? null,
-      input.name?.trim() ?? null,
-      input.slug?.trim().toLowerCase() ?? null,
-      hasDesc,
-      input.description ?? null,
-      input.gender ?? null,
-      input.status ?? null,
-      productId,
-    ]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
-  const r = res.rows[0];
-  return {
-    productId: r.product_id,
-    categoryId: r.category_id,
-    brandId: r.brand_id,
-    name: r.name,
-    slug: r.slug,
-    description: r.description,
-    gender: r.gender,
-    status: r.status,
-  };
+export async function updateProduct(productId, input, actorId = null) {
+  return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
+    const hasDesc = Object.prototype.hasOwnProperty.call(input, 'description');
+    const res = await client.query(
+      `UPDATE products
+       SET category_id = COALESCE($1, category_id),
+           brand_id = COALESCE($2, brand_id),
+           name = COALESCE($3, name),
+           slug = COALESCE($4, slug),
+           description = CASE WHEN $5::boolean THEN $6 ELSE description END,
+           gender = COALESCE($7, gender),
+           status = COALESCE($8, status)
+       WHERE product_id = $9 RETURNING *`,
+      [
+        input.categoryId ?? null,
+        input.brandId ?? null,
+        input.name?.trim() ?? null,
+        input.slug?.trim().toLowerCase() ?? null,
+        hasDesc,
+        input.description ?? null,
+        input.gender ?? null,
+        input.status ?? null,
+        productId,
+      ]
+    );
+    if (res.rowCount === 0) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
+    const r = res.rows[0];
+    return {
+      productId: r.product_id,
+      categoryId: r.category_id,
+      brandId: r.brand_id,
+      name: r.name,
+      slug: r.slug,
+      description: r.description,
+      gender: r.gender,
+      status: r.status,
+    };
+  }, { actorId, reason: "Cập nhật trạng thái danh mục hàng hóa" });
 }
 
 export async function createVariant(productId, { colorId, sizeId, sku, sellingPrice, lowStockThreshold = 5 }) {
   return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
     const pRes = await client.query('SELECT 1 FROM products WHERE product_id = $1', [productId]);
     if (pRes.rowCount === 0) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
 
@@ -1121,23 +1136,26 @@ export async function createVariant(productId, { colorId, sizeId, sku, sellingPr
   });
 }
 
-export async function updateVariant(variantId, { sellingPrice, status }) {
-  const res = await pool.query(
-    `UPDATE product_variants
-     SET selling_price = COALESCE($1, selling_price),
-         status = COALESCE($2, status)
-     WHERE variant_id = $3 RETURNING *`,
-    [sellingPrice !== undefined ? toVndString(sellingPrice) : null, status ?? null, variantId]
-  );
-  if (res.rowCount === 0) throw AppError.notFound('VARIANT_NOT_FOUND', 'Biến thể SKU không tồn tại.');
-  const v = res.rows[0];
-  return {
-    variantId: v.variant_id,
-    productId: v.product_id,
-    sku: v.sku,
-    sellingPrice: v.selling_price,
-    status: v.status,
-  };
+export async function updateVariant(variantId, { sellingPrice, status }, actorId = null) {
+  return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
+    const res = await client.query(
+      `UPDATE product_variants
+       SET selling_price = COALESCE($1, selling_price),
+           status = COALESCE($2, status)
+       WHERE variant_id = $3 RETURNING *`,
+      [sellingPrice !== undefined ? toVndString(sellingPrice) : null, status ?? null, variantId]
+    );
+    if (res.rowCount === 0) throw AppError.notFound('VARIANT_NOT_FOUND', 'Biến thể SKU không tồn tại.');
+    const v = res.rows[0];
+    return {
+      variantId: v.variant_id,
+      productId: v.product_id,
+      sku: v.sku,
+      sellingPrice: v.selling_price,
+      status: v.status,
+    };
+  }, { actorId, reason: "Cập nhật trạng thái danh mục hàng hóa" });
 }
 
 function imageResource(row) {
@@ -1158,6 +1176,7 @@ async function writeProductImage(productId, file, write) {
   }
   try {
     return await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(120037)');
       const parent = await client.query('SELECT product_id FROM products WHERE product_id = $1 FOR UPDATE', [productId]);
       if (!parent.rowCount) throw AppError.notFound('PRODUCT_NOT_FOUND', 'Sản phẩm không tồn tại.');
       if (config) await lockR2Upload(client, image.url);
@@ -1243,6 +1262,7 @@ export async function replaceProductImage(imageId, file) {
 
 export async function updateProductImages(productId, { imageIds, primaryImageId }) {
   await withTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
     const parent=await client.query('SELECT product_id FROM products WHERE product_id=$1 FOR UPDATE',[productId]);
     if(!parent.rowCount)throw AppError.notFound('PRODUCT_NOT_FOUND','Sản phẩm không tồn tại.');
     const actual=await client.query('SELECT image_id FROM product_images WHERE product_id=$1 ORDER BY image_id',[productId]);
@@ -1257,6 +1277,7 @@ export async function updateProductImages(productId, { imageIds, primaryImageId 
 export async function deleteProductImage(imageId) {
   const config = env.storage.driver === 'r2' ? getR2Config() : null;
   const url=await withTransaction(async client=>{
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
     const found=await client.query('SELECT product_id FROM product_images WHERE image_id=$1',[imageId]);
     if(!found.rowCount)throw AppError.notFound('IMAGE_NOT_FOUND','Hình ảnh không tồn tại.');
     const productId=found.rows[0].product_id;
@@ -1383,6 +1404,7 @@ export async function saveAdminRecommendedProducts(productIds, actorId) {
   }
 
   await withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(120037)');
     // Serialize concurrent Admin curation updates (avoid slot/product unique collisions)
     await client.query('SELECT pg_advisory_xact_lock(2026121327)');
 
@@ -1927,14 +1949,12 @@ export async function updateAdminFlashSale(flashSaleId, input) {
   });
 }
 
-export async function deleteAdminFlashSale(flashSaleId) {
-  const cur = await pool.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [flashSaleId]);
-  if (cur.rowCount === 0) throw AppError.notFound('FLASH_SALE_NOT_FOUND', 'Chương trình Flash Sale không tồn tại.');
-  if (cur.rows[0].quantity_used > 0) {
-    throw AppError.conflict(
-      'FLASH_SALE_IN_USE',
-      'Flash Sale đã có đơn hàng sử dụng. Vui lòng chuyển trạng thái sang Tạm dừng hoặc Kết thúc thay vì xóa.'
-    );
+export async function deleteAdminFlashSale(flashSaleId, actorId) {
+  const result = await pool.query(
+    "SELECT fn_delete_lifecycle('flash-sales',$1,$2,$3) AS result",
+    [flashSaleId, actorId, 'Xóa chương trình Flash Sale']
+  );
+  if (result.rows[0].result.action === 'blocked') {
+    throw AppError.notFound('FLASH_SALE_NOT_FOUND', 'Không tìm thấy chương trình Flash Sale.');
   }
-  await pool.query('DELETE FROM flash_sales WHERE flash_sale_id = $1', [flashSaleId]);
 }

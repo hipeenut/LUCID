@@ -137,3 +137,14 @@ flowchart LR
 | `PATCH /api/v1/admin/images/:imageId` (`writeRateLimiter` + R2 cleanup) | `401` | `403` | `403` | `403` | `403` | **RW** |
 | PostgreSQL `anon` / `authenticated` trên `public.*` (Migration `026`) | **0 grants** | **0 grants** | **0 grants** | **0 grants** | **0 grants** | **0 grants** |
 | PostgreSQL `lucid_report_reader` trên 12 views (`security_invoker`) | — | — | — | — | — | **Read-only 12 views** (`users.password_hash` bị chặn) |
+# Bổ sung v1.2.0
+
+| Nghiệp vụ | Admin | Warehouse Staff | Promotion Staff | Order Staff | Customer |
+| --- | --- | --- | --- | --- | --- | --- |
+| Xem/xử lý vòng đời catalog và tài khoản | Có | — | — | — | — |
+| Xem/xóa/lưu trữ khuyến mãi, voucher, Flash Sale, đề xuất | Có | — | Có | — | — |
+| Xem toàn bộ trạng thái phiếu kho; xóa nháp và nhà cung cấp | Có | Có | — | — | — |
+| Xử lý đơn đã đóng gói cần đối soát | Có | Theo quyền kho | — | Có | — |
+| Preview, đặt hàng từ dòng giỏ của mình | — | — | — | — | Có |
+
+Các endpoint vòng đời xác thực actor và RBAC tại Express; thao tác xóa dựa trên routine PostgreSQL có kiểm tra actor. `data_lifecycle_audit` bật RLS, runtime chỉ đọc audit qua grants/policy hiện hành.

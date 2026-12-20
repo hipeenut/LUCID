@@ -100,7 +100,7 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
 
 export async function createOrder(
   userId,
-  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null }
+  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null, selectedCartItemIds = null, expectedPreviewToken = null }
 ) {
   const cleanIdem = idempotencyKey && String(idempotencyKey).trim() ? String(idempotencyKey).trim() : null;
 
@@ -118,6 +118,7 @@ export async function createOrder(
   try {
     const orderId = await withTransaction(
       async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
         // H-03: Serialize concurrent checkouts for the SAME user so duplicate Idempotency-Key replays cleanly (200)
         await client.query("SELECT pg_advisory_xact_lock(hashtext('lucid_checkout_' || $1::text))", [
           String(userId),
@@ -174,22 +175,26 @@ export async function createOrder(
           `SELECT DISTINCT v_id FROM (
              SELECT ci.variant_id AS v_id
              FROM cart_items ci
-             WHERE ci.cart_id = $1
+             WHERE ci.cart_id = $1 AND ($2::bigint[] IS NULL OR ci.cart_item_id = ANY($2::bigint[]))
              UNION
              SELECT pg.gift_variant_id AS v_id
              FROM cart_items ci
              JOIN promotion_gifts pg ON pg.buy_variant_id = ci.variant_id
              JOIN promotions pr ON pr.promotion_id = pg.promotion_id
-             WHERE ci.cart_id = $1
+             WHERE ci.cart_id = $1 AND ($2::bigint[] IS NULL OR ci.cart_item_id = ANY($2::bigint[]))
                AND pr.status = 'ACTIVE'
                AND pr.type = 'BUY_X_GET_Y'
                AND NOW() BETWEEN pr.start_at AND pr.end_at
            ) all_v
            ORDER BY v_id ASC`,
-          [cartId]
+          [cartId, selectedCartItemIds]
         );
         const lockedVariantIds = candidateVariantsRes.rows.map((r) => r.v_id);
         if (lockedVariantIds.length > 0) {
+          await client.query(
+            'SELECT variant_id FROM product_variants WHERE variant_id = ANY($1::bigint[]) ORDER BY variant_id FOR SHARE',
+            [lockedVariantIds]
+          );
           await client.query(
             `SELECT variant_id FROM inventory WHERE variant_id = ANY($1::bigint[]) ORDER BY variant_id ASC FOR UPDATE`,
             [lockedVariantIds]
@@ -198,7 +203,11 @@ export async function createOrder(
 
         // 4. Tính lại toàn bộ giá & ưu đãi ở server dưới khóa tồn kho mới nhất
         await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR NO KEY UPDATE', [userId]);
-        const pricing = await calculateCartPricing(client, { userId, voucherCode });
+        const pricing = await calculateCartPricing(client, { userId, voucherCode, selectedCartItemIds });
+
+        if (expectedPreviewToken && expectedPreviewToken !== pricing.previewToken) {
+          throw AppError.conflict('PRICE_CHANGED', 'Giỏ hàng, hạng thành viên hoặc ưu đãi đã thay đổi. Vui lòng xác nhận lại.');
+        }
 
         if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
           const reasonCode = pricing.voucherStatus?.reason || 'VOUCHER_INVALID';
@@ -373,6 +382,12 @@ export async function createOrder(
           }
         }
 
+        // Recheck pricing after quota locks so changed promotion terms cannot be silently booked.
+        const lockedPricing = await calculateCartPricing(client, { userId, voucherCode, selectedCartItemIds });
+        if (lockedPricing.previewToken !== pricing.previewToken) {
+          throw AppError.conflict('PRICE_CHANGED', 'Giá hoặc ưu đãi vừa thay đổi. Vui lòng xác nhận lại.');
+        }
+
         // 5. Tạo đơn hàng (trg_order_status_history tự động ghi mốc PENDING; retry bounded nếu trùng order_code)
         const { result: orderInsert } = await insertWithDocCodeRetry(client, {
           constraintName: DOC_CODE_CONSTRAINTS.ORDER,
@@ -497,8 +512,8 @@ export async function createOrder(
         await client.query('CALL sp_create_order($1, $2)', [newOrderId, userId]);
 
         // 10. Chuyển trạng thái giỏ hàng sang CONVERTED và làm sạch cart_items
-        await client.query('DELETE FROM cart_items WHERE cart_id = $1', [cartId]);
-        await client.query("UPDATE carts SET status = 'CONVERTED' WHERE cart_id = $1", [cartId]);
+        await client.query('DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = ANY($2::bigint[])', [cartId, pricing.selectedCartItemIds]);
+        await client.query("UPDATE carts SET status = 'CONVERTED' WHERE cart_id = $1 AND NOT EXISTS (SELECT 1 FROM cart_items WHERE cart_id = $1)", [cartId]);
 
         return { createdId: newOrderId };
       },
@@ -625,7 +640,9 @@ export async function listAdminOrders({ status, search, from, to, page, limit, o
   const [countRes, dataRes] = await Promise.all([
     pool.query(`SELECT COUNT(*)::int AS total FROM vw_order_details ${where}`, params),
     pool.query(
-      `SELECT * FROM vw_order_details ${where} ORDER BY order_id DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      `SELECT v.*, v.status IN ('PENDING','CONFIRMED','PACKING') AND EXISTS (
+         SELECT 1 FROM data_lifecycle_audit a WHERE a.entity_kind='orders' AND a.entity_id=v.order_id AND a.action='staff_review'
+       ) AS "lifecycleReviewRequired" FROM vw_order_details v ${where} ORDER BY order_id DESC LIMIT $${idx} OFFSET $${idx + 1}`,
       [...params, limit, offset]
     ),
   ]);
@@ -635,7 +652,15 @@ export async function listAdminOrders({ status, search, from, to, page, limit, o
 
 export async function getAdminOrderDetail(orderId, actorRoles = []) {
   const includeUnitCost = actorRoles.includes('ADMIN') || actorRoles.includes('WAREHOUSE_STAFF');
-  return fetchHydratedOrder(pool, orderId, { includeUnitCost });
+  const order = await fetchHydratedOrder(pool, orderId, { includeUnitCost });
+  const review = await pool.query(
+    `SELECT reason FROM data_lifecycle_audit WHERE entity_kind='orders' AND entity_id=$1 AND action='staff_review'
+      ORDER BY audit_id DESC LIMIT 1`, [orderId]);
+  return {
+    ...order,
+    lifecycleReviewRequired: ['PENDING','CONFIRMED','PACKING'].includes(order.status) && review.rowCount > 0,
+    lifecycleReviewReason: review.rows[0]?.reason || null,
+  };
 }
 
 export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { status, reason }) {
