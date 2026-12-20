@@ -16,7 +16,7 @@ const BUTTON_VARIANTS = {
   subtle: 'bg-cream text-ink border border-border hover:border-ink',
 };
 const BUTTON_SIZES = {
-  xs: 'min-h-[32px] px-2.5 py-1 text-[11px]',
+  xs: 'min-h-[32px] px-2.5 py-1 text-[11px] whitespace-nowrap',
   sm: 'min-h-[38px] px-3.5 py-2 text-xs',
   md: 'min-h-[42px] px-5 py-2.5 text-xs',
   lg: 'min-h-[48px] px-7 py-3 text-xs',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -81,13 +81,23 @@ const movementColumns = [
 function DetailTable({ title, rows, columns, idKey }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const matching = rows.filter((row) => columns.some(([, render]) =>
-    String(render(row) ?? '').toLocaleLowerCase('vi').includes(search.toLocaleLowerCase('vi')),
-  ));
+  const matching = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('vi');
+    if (!q) return rows;
+    return rows.filter((row) => columns.some(([, render]) =>
+      String(render(row) ?? '').toLocaleLowerCase('vi').includes(q),
+    ));
+  }, [rows, columns, search]);
   const limit = 20;
   const totalPages = Math.max(1, Math.ceil(matching.length / limit));
   const currentPage = Math.min(page, totalPages);
   const shown = matching.slice((currentPage - 1) * limit, currentPage * limit);
+  const noWrapLabels = new Set([
+    'SKU', 'Thời gian', 'Số lượng nhập', 'Đơn giá nhập', 'Thành tiền',
+    'Giá vốn BQ trước', 'Giá vốn BQ sau', 'Số lượng xuất', 'Giá vốn khi xuất',
+    'Tồn hệ thống', 'Thực đếm', 'Chênh lệch', 'Δ Tồn thực', 'Δ Đang giữ',
+    'Tồn thực sau', 'Đang giữ sau', 'Giá vốn',
+  ]);
   return (
     <section className="space-y-3">
       <h2 className="font-serif text-xl font-semibold">{title} <span className="ml-2 font-sans text-xs text-muted-strong">{matching.length} dòng</span></h2>
@@ -95,13 +105,21 @@ function DetailTable({ title, rows, columns, idKey }) {
         onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></div>
       {shown.length === 0 ? <EmptyState title="Không có dữ liệu phù hợp" /> : (
         <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full min-w-[720px] text-left text-xs tabular-nums">
+          <table className="w-full min-w-[980px] text-left text-xs tabular-nums">
             <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>{columns.map(([label]) => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}</tr>
+              <tr>{columns.map(([label]) => <th key={label} scope="col" className="whitespace-nowrap px-4 py-3">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border">
               {shown.map((row) => <tr key={row[idKey]}>
-                {columns.map(([label, render]) => <td data-label={label} key={label} className="px-4 py-3">{render(row) ?? unknown}</td>)}
+                {columns.map(([label, render]) => (
+                  <td
+                    data-label={label}
+                    key={label}
+                    className={`px-4 py-3 ${noWrapLabels.has(label) ? 'whitespace-nowrap' : ''}`}
+                  >
+                    {render(row) ?? unknown}
+                  </td>
+                ))}
               </tr>)}
             </tbody>
           </table>

@@ -26,6 +26,7 @@ const optionalPriceQuery = z
 
 function setPublicCache(res, { browserMaxAge = 15, cdnMaxAge = 30, swr = 120 } = {}) {
   res.set('Cache-Control', `public, max-age=${browserMaxAge}, stale-while-revalidate=${swr}`);
+  res.set('CDN-Cache-Control', `public, s-maxage=${cdnMaxAge}, stale-while-revalidate=${swr * 2}`);
   res.set('Netlify-CDN-Cache-Control', `public, max-age=${cdnMaxAge}, stale-while-revalidate=${swr * 2}`);
 }
 

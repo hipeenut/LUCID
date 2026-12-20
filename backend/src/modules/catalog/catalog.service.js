@@ -147,52 +147,100 @@ export async function listPublicProducts({
     conds.push(`EXISTS (SELECT 1 FROM product_variants pv3 WHERE ${priceConds.join(' AND ')})`);
   }
 
+  const isPriceSort = sort === 'price_asc' || sort === 'price_desc';
   const orderBy = PUBLIC_SORT_WHITELIST[sort] || PUBLIC_SORT_WHITELIST.newest;
-  const baseCte = `
-    WITH variant_summary AS (
-      SELECT pv.product_id,
-             MIN(pv.selling_price) AS min_price,
-             MAX(pv.selling_price) AS max_price,
-             COALESCE(SUM(inv.quantity_available), 0)::int AS total_available
-      FROM product_variants pv
-      JOIN inventory inv ON inv.variant_id = pv.variant_id
-      WHERE pv.status = 'ACTIVE'
-      GROUP BY pv.product_id
-    )
-  `;
-  const where = `WHERE ${conds.join(' AND ')}`;
+  const activeVariantCond = `EXISTS (SELECT 1 FROM product_variants pv0 JOIN inventory inv0 ON inv0.variant_id = pv0.variant_id WHERE pv0.product_id = p.product_id AND pv0.status = 'ACTIVE')`;
+  const where = `WHERE ${[...conds, activeVariantCond].join(' AND ')}`;
 
-  const countRes = await pool.query(
-    `${baseCte}
-     SELECT COUNT(*)::int AS total
-     FROM products p
-     JOIN categories c ON c.category_id = p.category_id
-     JOIN brands b ON b.brand_id = p.brand_id
-     JOIN variant_summary vs ON vs.product_id = p.product_id
-     ${where}`,
-    params
-  );
-  const total = countRes.rows[0].total;
+  const dataParams = [...params, limit, offset];
+  const limitParam = `$${dataParams.length - 1}`;
+  const offsetParam = `$${dataParams.length}`;
 
-  params.push(limit, offset);
-  const dataRes = await pool.query(
-    `${baseCte}
-     SELECT p.product_id, p.name, p.slug, p.gender, p.catalog_price_basis,
-            b.name AS brand_name, b.slug AS brand_slug,
-            c.name AS category_name, c.slug AS category_slug,
-            vs.min_price, vs.max_price, vs.total_available,
-            (SELECT pi.image_url FROM product_images pi
-             WHERE pi.product_id = p.product_id
-             ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
-     FROM products p
-     JOIN categories c ON c.category_id = p.category_id
-     JOIN brands b ON b.brand_id = p.brand_id
-     JOIN variant_summary vs ON vs.product_id = p.product_id
-     ${where}
-     ORDER BY ${orderBy}
-     LIMIT $${params.length - 1} OFFSET $${params.length}`,
-    params
-  );
+  const dataQuery = isPriceSort
+    ? `WITH filtered_products AS (
+         SELECT p.product_id, p.name, p.slug, p.gender, p.catalog_price_basis, p.created_at,
+                b.name AS brand_name, b.slug AS brand_slug,
+                c.name AS category_name, c.slug AS category_slug
+         FROM products p
+         JOIN categories c ON c.category_id = p.category_id
+         JOIN brands b ON b.brand_id = p.brand_id
+         ${where}
+       ),
+       price_summary AS (
+         SELECT pv.product_id,
+                MIN(pv.selling_price) AS min_price,
+                MAX(pv.selling_price) AS max_price
+         FROM product_variants pv
+         WHERE pv.status = 'ACTIVE'
+           AND pv.product_id IN (SELECT product_id FROM filtered_products)
+         GROUP BY pv.product_id
+       ),
+       paged AS (
+         SELECT fp.product_id, fp.name, fp.slug, fp.gender, fp.catalog_price_basis, fp.created_at,
+                fp.brand_name, fp.brand_slug, fp.category_name, fp.category_slug,
+                ps.min_price, ps.max_price,
+                COUNT(*) OVER()::int AS _total_count
+         FROM filtered_products fp
+         JOIN price_summary ps ON ps.product_id = fp.product_id
+         ORDER BY ${orderBy.replace(/\bp\./g, 'fp.').replace(/\bmin_price\b/g, 'ps.min_price')}
+         LIMIT ${limitParam} OFFSET ${offsetParam}
+       )
+       SELECT paged.product_id, paged.name, paged.slug, paged.gender, paged.catalog_price_basis,
+              paged.brand_name, paged.brand_slug, paged.category_name, paged.category_slug,
+              paged.min_price, paged.max_price,
+              COALESCE((
+                SELECT SUM(inv.quantity_available)::int
+                FROM product_variants pv
+                JOIN inventory inv ON inv.variant_id = pv.variant_id
+                WHERE pv.product_id = paged.product_id AND pv.status = 'ACTIVE'
+              ), 0) AS total_available,
+              paged._total_count,
+              (SELECT pi.image_url FROM product_images pi
+               WHERE pi.product_id = paged.product_id
+               ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+       FROM paged`
+    : `WITH paged AS (
+         SELECT p.product_id, p.name, p.slug, p.gender, p.catalog_price_basis, p.created_at,
+                b.name AS brand_name, b.slug AS brand_slug,
+                c.name AS category_name, c.slug AS category_slug,
+                COUNT(*) OVER()::int AS _total_count
+         FROM products p
+         JOIN categories c ON c.category_id = p.category_id
+         JOIN brands b ON b.brand_id = p.brand_id
+         ${where}
+         ORDER BY ${orderBy}
+         LIMIT ${limitParam} OFFSET ${offsetParam}
+       )
+       SELECT paged.product_id, paged.name, paged.slug, paged.gender, paged.catalog_price_basis,
+              paged.brand_name, paged.brand_slug, paged.category_name, paged.category_slug,
+              vs.min_price, vs.max_price, vs.total_available, paged._total_count,
+              (SELECT pi.image_url FROM product_images pi
+               WHERE pi.product_id = paged.product_id
+               ORDER BY pi.is_primary DESC, pi.sort_order ASC, pi.image_id ASC LIMIT 1) AS primary_image_url
+       FROM paged
+       JOIN LATERAL (
+         SELECT MIN(pv.selling_price) AS min_price,
+                MAX(pv.selling_price) AS max_price,
+                COALESCE(SUM(inv.quantity_available), 0)::int AS total_available
+         FROM product_variants pv
+         JOIN inventory inv ON inv.variant_id = pv.variant_id
+         WHERE pv.product_id = paged.product_id AND pv.status = 'ACTIVE'
+       ) vs ON TRUE`;
+
+  const dataRes = await pool.query(dataQuery, dataParams);
+
+  let total = dataRes.rows.length > 0 ? dataRes.rows[0]._total_count : 0;
+  if (dataRes.rows.length === 0 && offset > 0) {
+    const countRes = await pool.query(
+      `SELECT COUNT(*)::int AS total
+       FROM products p
+       JOIN categories c ON c.category_id = p.category_id
+       JOIN brands b ON b.brand_id = p.brand_id
+       ${where}`,
+      params
+    );
+    total = countRes.rows[0].total;
+  }
 
   // Public DTO: TUYỆT ĐỐI không chứa average_cost hay unit_cost
   const rows = dataRes.rows.map((r) => ({

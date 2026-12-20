@@ -329,7 +329,7 @@ export function AdminProductsPage() {
         <EmptyState title="Không tìm thấy sản phẩm phù hợp" />
       ) : (
         <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full min-w-[780px] text-left text-xs">
+          <table className="w-full min-w-[940px] text-left text-xs">
             <thead className="border-b border-border bg-cream/60 uppercase">
               <tr>
                 <th className="px-4 py-3">Sản phẩm</th>
@@ -366,7 +366,7 @@ export function AdminProductsPage() {
                     <StatusBadge status={p.status} />
                   </td>
                   <td data-label="Thao tác" className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       {isAdmin && p.status === 'ACTIVE' && (
                         <Button
                           variant={recSlot ? 'primary' : 'subtle'}
