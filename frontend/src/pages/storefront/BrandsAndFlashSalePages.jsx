@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, Clock, Search, X, Zap } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
+import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -131,12 +132,15 @@ export function BrandsPage() {
             )}
           </div>
 
-          <nav aria-label="Lọc thương hiệu theo bảng chữ cái" className="flex flex-wrap items-center justify-center gap-x-1 gap-y-1.5">
+          <nav
+            aria-label="Lọc thương hiệu theo bảng chữ cái"
+            className="no-scrollbar flex flex-nowrap items-center justify-start gap-x-1 gap-y-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0"
+          >
             <button
               type="button"
               onClick={() => setActiveLetter('ALL')}
               aria-current={activeLetter === 'ALL' ? 'true' : undefined}
-              className={`relative px-2.5 py-1.5 text-[11px] tracking-[0.18em] uppercase transition-colors duration-200 ${
+              className={`relative shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[11px] tracking-[0.18em] uppercase transition-colors duration-200 ${
                 activeLetter === 'ALL'
                   ? 'font-semibold text-ink'
                   : 'font-medium text-muted-strong hover:text-ink'
@@ -214,7 +218,8 @@ export function BrandsPage() {
         ) : (
           <div className="space-y-14">
             {groupedBrands.map(([letter, letterBrands]) => (
-              <section
+              <Reveal
+                as="section"
                 key={letter}
                 aria-labelledby={`brand-group-${letter}`}
                 className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10"
@@ -272,7 +277,7 @@ export function BrandsPage() {
                     </Link>
                   ))}
                 </div>
-              </section>
+              </Reveal>
             ))}
           </div>
         )}
@@ -350,7 +355,7 @@ export function FlashSalePage() {
             description="Hãy khám phá toàn bộ bộ sưu tập hoặc áp dụng mã voucher LUCID10 khi thanh toán."
           />
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="lux-stagger grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {items.map((item) => {
               const orig = Number(item.sellingPrice || item.selling_price || 0);
               const dType = item.discountType || item.discount_type;
@@ -367,7 +372,7 @@ export function FlashSalePage() {
                 <Link
                   key={`${item.flashSaleId || item.promotionId || 'fs'}-${item.productId || item.variantId}`}
                   to={`/products/${item.slug || item.productSlug || item.product_slug}`}
-                  className="group flex flex-col border border-border bg-canvas transition-colors hover:border-ink"
+                  className="lux-card-lift group flex flex-col border border-border bg-canvas transition-colors hover:border-bronze"
                 >
                   <div className="relative aspect-[3/4] overflow-hidden bg-cream">
                     {(item.imageUrl || item.primaryImageUrl) && (

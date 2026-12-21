@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { ButtonLink, EmptyState, ErrorState, ProductCard, ProductGridSkeleton } from '../../components/ui/UIKit.jsx';
+import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatVnd } from '../../utils/format.js';
 import { handleOptimizedImageError, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -90,14 +91,14 @@ function HeroBannerSlider({ banners, loading = false }) {
               loading={idx === 0 ? 'eager' : 'lazy'}
               decoding="async"
               aria-hidden={idx !== safeIndex}
-              className={`absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-700 ${
-                idx === safeIndex ? 'opacity-70' : 'opacity-0'
+              className={`absolute inset-0 h-full w-full object-cover object-top transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                idx === safeIndex ? 'lux-ken-burns scale-100 opacity-72' : 'scale-[1.04] opacity-0'
               }`}
             />
           ))}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10"
+            className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/32 to-black/15"
           />
         </>
       ) : (
@@ -119,7 +120,7 @@ function HeroBannerSlider({ banners, loading = false }) {
             type="button"
             onClick={goPrev}
             aria-label="Ảnh bìa trước"
-            className="absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/40 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:left-6"
+            className="absolute top-1/2 left-2.5 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center border border-canvas/35 bg-black/35 text-canvas backdrop-blur-md transition-all duration-250 hover:scale-105 hover:border-bronze hover:bg-black/70 hover:text-bronze active:scale-95 sm:left-6 sm:h-11 sm:w-11"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -127,7 +128,7 @@ function HeroBannerSlider({ banners, loading = false }) {
             type="button"
             onClick={goNext}
             aria-label="Ảnh bìa tiếp theo"
-            className="absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/40 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:right-6"
+            className="absolute top-1/2 right-2.5 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center border border-canvas/35 bg-black/35 text-canvas backdrop-blur-md transition-all duration-250 hover:scale-105 hover:border-bronze hover:bg-black/70 hover:text-bronze active:scale-95 sm:right-6 sm:h-11 sm:w-11"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -135,14 +136,15 @@ function HeroBannerSlider({ banners, loading = false }) {
       )}
 
       <div
-        className={`relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center px-6 text-center sm:px-8 ${
-          useBottomLayout ? 'justify-end pb-14 lg:pb-16' : 'justify-center py-14'
+        key={current?.bannerId || 'default-hero'}
+        className={`relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center px-12 text-center sm:px-16 ${
+          useBottomLayout ? 'justify-end pb-12 sm:pb-14 lg:pb-16' : 'justify-center py-14'
         }`}
       >
-        <p className="text-[11px] font-medium tracking-[0.34em] text-[#D4B886] uppercase">
+        <p className="lux-hero-copy text-[10px] font-medium tracking-[0.34em] text-[#D4B886] uppercase sm:text-[11px]">
           LUCID Fashion Boutique • Đa thương hiệu
         </p>
-        <h1 className="mt-4 max-w-3xl font-serif text-4xl leading-[1.08] font-semibold tracking-tight text-canvas sm:text-6xl lg:text-7xl">
+        <h1 className="lux-hero-copy-delay-1 mt-3.5 max-w-3xl font-serif text-4xl leading-[1.08] font-semibold tracking-tight text-canvas sm:mt-4 sm:text-6xl lg:text-7xl">
           {current?.title ? (
             current.title
           ) : (
@@ -154,16 +156,16 @@ function HeroBannerSlider({ banners, loading = false }) {
           )}
         </h1>
         {current?.subtitle && (
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-200 sm:text-base">
+          <p className="lux-hero-copy-delay-2 mt-3.5 max-w-xl text-sm leading-relaxed text-neutral-200 sm:mt-4 sm:text-base">
             {current.subtitle}
           </p>
         )}
 
-        <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
+        <div className="lux-hero-copy-delay-2 mt-7 flex w-full max-w-md flex-col items-stretch justify-center gap-3 sm:mt-9 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:gap-3.5">
           {current?.linkUrl ? (
             <Link
               to={current.linkUrl}
-              className="inline-flex min-h-[46px] min-w-[180px] items-center justify-center bg-canvas px-7 text-xs font-semibold tracking-[0.16em] text-ink uppercase transition-colors hover:bg-cream"
+              className="inline-flex min-h-[46px] min-w-[180px] items-center justify-center bg-canvas px-7 text-xs font-semibold tracking-[0.16em] text-ink uppercase transition-all duration-200 hover:bg-cream active:scale-[0.985]"
             >
               Khám phá ngay
             </Link>
@@ -171,7 +173,7 @@ function HeroBannerSlider({ banners, loading = false }) {
             <>
               <Link
                 to="/products?gender=WOMEN"
-                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center px-7 text-xs font-semibold tracking-[0.16em] uppercase transition-colors ${
+                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center px-7 text-xs font-semibold tracking-[0.16em] uppercase transition-all duration-200 active:scale-[0.985] ${
                   useBottomLayout
                     ? 'bg-canvas text-ink hover:bg-cream'
                     : 'bg-[#C4A979] text-[#070708] hover:bg-[#D4B886]'
@@ -181,7 +183,7 @@ function HeroBannerSlider({ banners, loading = false }) {
               </Link>
               <Link
                 to="/products?gender=MEN"
-                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center border px-7 text-xs font-semibold tracking-[0.16em] uppercase backdrop-blur-sm transition-colors ${
+                className={`inline-flex min-h-[46px] min-w-[168px] items-center justify-center border px-7 text-xs font-semibold tracking-[0.16em] uppercase backdrop-blur-sm transition-all duration-200 active:scale-[0.985] ${
                   useBottomLayout
                     ? 'border-canvas/85 bg-black/35 text-canvas hover:bg-canvas hover:text-ink'
                     : 'border-[#C4A979]/75 bg-transparent text-[#F3E7D0] hover:border-[#D4B886] hover:bg-[#C4A979]/15'
@@ -195,14 +197,14 @@ function HeroBannerSlider({ banners, loading = false }) {
 
         <Link
           to="/products"
-          className={`mt-6 inline-flex items-center gap-1.5 border-b pb-0.5 text-[11px] font-medium tracking-[0.22em] uppercase transition-colors ${
+          className={`lux-hero-copy-delay-3 group mt-5 inline-flex items-center gap-1.5 border-b pb-0.5 text-[11px] font-medium tracking-[0.22em] uppercase transition-colors sm:mt-6 ${
             useBottomLayout
               ? 'border-canvas/60 text-cream hover:border-bronze hover:text-bronze'
               : 'border-[#C4A979]/55 text-[#E5D3B3] hover:border-[#D4B886] hover:text-[#D4B886]'
           }`}
         >
           Khám phá toàn bộ bộ sưu tập
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
         </Link>
 
         {useBottomLayout && (
@@ -215,14 +217,21 @@ function HeroBannerSlider({ banners, loading = false }) {
                   aria-label={`Chuyển đến ảnh bìa ${idx + 1}`}
                   aria-current={idx === safeIndex ? 'true' : undefined}
                   onClick={() => setActiveIndex(idx)}
-                  className="inline-flex h-6 min-w-[24px] items-center justify-center px-1"
+                  className="inline-flex h-6 min-w-[24px] cursor-pointer items-center justify-center px-1"
                 >
                   <span
                     aria-hidden="true"
-                    className={`block h-1.5 transition-all ${
-                      idx === safeIndex ? 'w-8 bg-bronze' : 'w-3 bg-canvas/45 hover:bg-canvas/80'
+                    className={`relative block h-1.5 overflow-hidden transition-all duration-300 ${
+                      idx === safeIndex ? 'w-10 bg-canvas/30' : 'w-3 bg-canvas/45 hover:bg-canvas/80'
                     }`}
-                  />
+                  >
+                    {idx === safeIndex && (
+                      <span
+                        key={`${safeIndex}-${paused}`}
+                        className={`block h-full w-full bg-bronze ${paused ? '' : 'lux-hero-progress'}`}
+                      />
+                    )}
+                  </span>
                 </button>
               ))}
           </div>
@@ -275,7 +284,7 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
             type="button"
             onClick={goPrev}
             aria-label="Sản phẩm gợi ý trước"
-            className="absolute top-[40%] -left-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-ink/25 bg-canvas/95 text-ink shadow-md backdrop-blur-sm transition-colors hover:border-ink hover:bg-ink hover:text-canvas sm:-left-5"
+            className="absolute top-[38%] left-1 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center border border-ink/20 bg-canvas/95 text-ink shadow-md backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:border-ink hover:bg-ink hover:text-canvas active:scale-95 sm:-left-5 sm:h-11 sm:w-11"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -283,14 +292,17 @@ function SuggestionsCarousel({ items, wishlistIds, onToggleWishlist }) {
             type="button"
             onClick={goNext}
             aria-label="Sản phẩm gợi ý tiếp theo"
-            className="absolute top-[40%] -right-2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-ink/25 bg-canvas/95 text-ink shadow-md backdrop-blur-sm transition-colors hover:border-ink hover:bg-ink hover:text-canvas sm:-right-5"
+            className="absolute top-[38%] right-1 z-20 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center border border-ink/20 bg-canvas/95 text-ink shadow-md backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:border-ink hover:bg-ink hover:text-canvas active:scale-95 sm:-right-5 sm:h-11 sm:w-11"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </>
       )}
 
-      <div className="grid grid-cols-2 gap-4 transition-all duration-300 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4">
+      <div
+        key={safeStart}
+        className="lux-stagger grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4"
+      >
         {visibleItems.map((product) => (
           <ProductCard
             key={product.productId}
@@ -382,32 +394,34 @@ function BrandBannerSlider({ slides }) {
         </>
       )}
 
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col items-center justify-center px-14 py-12 text-center sm:px-20 lg:py-14">
-        <p className="text-[11px] font-medium tracking-[0.28em] text-bronze uppercase">
-          {current.eyebrow}
-        </p>
-        <h2 className="mt-2.5 flex min-h-[3.25rem] max-w-2xl items-center justify-center font-serif text-4xl font-semibold text-canvas sm:min-h-[3.75rem] sm:text-5xl lg:min-h-[4.25rem] lg:text-6xl">
-          {current.title}
-        </h2>
-        <p className="mt-3 flex min-h-[3.25rem] max-w-xl items-center justify-center text-sm leading-relaxed text-neutral-200 sm:min-h-[3.5rem] sm:text-base">
-          <span className="line-clamp-2">{current.description}</span>
-        </p>
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col items-center justify-center px-12 py-12 text-center sm:px-20 lg:py-14">
+        <div key={current.id} className="lux-hero-copy flex flex-col items-center">
+          <p className="text-[10px] font-medium tracking-[0.28em] text-bronze uppercase sm:text-[11px]">
+            {current.eyebrow}
+          </p>
+          <h2 className="mt-2.5 flex min-h-[3.25rem] max-w-2xl items-center justify-center font-serif text-3xl font-semibold text-canvas sm:min-h-[3.75rem] sm:text-5xl lg:min-h-[4.25rem] lg:text-6xl">
+            {current.title}
+          </h2>
+          <p className="mt-3 flex min-h-[3.25rem] max-w-xl items-center justify-center text-sm leading-relaxed text-neutral-200 sm:min-h-[3.5rem] sm:text-base">
+            <span className="line-clamp-2">{current.description}</span>
+          </p>
 
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink to={current.primaryCta.to} variant="bronze" size="lg">
-            {current.primaryCta.label}
-          </ButtonLink>
-          <ButtonLink
-            to={current.secondaryCta.to}
-            variant="secondary"
-            size="lg"
-            className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
-          >
-            {current.secondaryCta.label}
-          </ButtonLink>
+          <div className="mt-6 flex w-full max-w-sm flex-col justify-center gap-3 sm:w-auto sm:max-w-none sm:flex-row">
+            <ButtonLink to={current.primaryCta.to} variant="bronze" size="lg">
+              {current.primaryCta.label}
+            </ButtonLink>
+            <ButtonLink
+              to={current.secondaryCta.to}
+              variant="secondary"
+              size="lg"
+              className="border-canvas/70 bg-black/30 text-canvas hover:bg-canvas hover:text-ink"
+            >
+              {current.secondaryCta.label}
+            </ButtonLink>
+          </div>
         </div>
 
-        <div className="mt-8 flex w-full max-w-4xl flex-wrap items-center justify-center gap-2">
+        <div className="no-scrollbar mt-8 flex w-full max-w-4xl flex-nowrap items-center justify-start gap-2 overflow-x-auto pb-1 sm:justify-center">
           {slides.map((slide, idx) => {
             const active = idx === safeIndex;
             return (
@@ -417,7 +431,7 @@ function BrandBannerSlider({ slides }) {
                 aria-label={`Xem banner ${slide.label}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
-                className={`shrink-0 border px-2.5 py-1 text-[10px] font-medium tracking-[0.12em] uppercase transition-colors sm:px-3 sm:py-1.5 sm:text-[11px] ${
+                className={`shrink-0 cursor-pointer border px-2.5 py-1.5 text-[10px] font-medium tracking-[0.12em] uppercase transition-all duration-200 sm:px-3 sm:text-[11px] ${
                   active
                     ? 'border-bronze bg-bronze text-ink'
                     : 'border-canvas/30 bg-black/30 text-neutral-200 hover:border-canvas/70 hover:text-canvas'
@@ -559,7 +573,7 @@ export function HomePage() {
       <HeroBannerSlider banners={heroBanners} loading={loading} />
 
       {/* 2. "Gợi ý cho bạn" — 15-Product Carousel (Admin / Promotion Staff Curated) */}
-      <section aria-labelledby="suggestions-heading" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+      <Reveal as="section" aria-labelledby="suggestions-heading" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 sm:pt-16 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
           <div>
             <p className="text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">For You</p>
@@ -593,11 +607,11 @@ export function HomePage() {
             />
           )}
         </div>
-      </section>
+      </Reveal>
 
       {/* 3. All Categories Quick Navigation Strip */}
       {categories.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+        <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
             <div>
               <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
@@ -609,15 +623,19 @@ export function HomePage() {
               Xem tất cả →
             </Link>
           </div>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
             {visibleCategories.map((cat) => (
               <Link
                 key={cat.categoryId}
                 to={`/products?category=${encodeURIComponent(cat.slug)}`}
-                className="group flex items-center justify-between border border-border bg-canvas px-4 py-3.5 transition-colors hover:border-ink hover:bg-cream/60"
+                className="lux-card-lift group relative flex min-h-[48px] items-center justify-between overflow-hidden border border-border bg-canvas px-3.5 py-3 transition-colors hover:border-bronze hover:bg-cream/55 sm:px-4 sm:py-3.5"
               >
-                <span className="truncate text-sm font-medium text-ink">{cat.name}</span>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-1 group-hover:text-ink" />
+                <span className="truncate text-xs font-medium text-ink sm:text-sm">{cat.name}</span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-1 group-hover:text-bronze-text" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] origin-left scale-x-0 bg-bronze transition-transform duration-300 group-hover:scale-x-100"
+                />
               </Link>
             ))}
           </div>
@@ -626,13 +644,13 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowAllCategories((v) => !v)}
-                className="border border-border bg-canvas px-5 py-2 text-xs font-medium tracking-wider text-ink uppercase transition-colors hover:border-ink hover:bg-cream"
+                className="cursor-pointer border border-border bg-canvas px-5 py-2.5 text-xs font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:border-ink hover:bg-cream active:scale-[0.98]"
               >
                 {showAllCategories ? 'Thu gọn danh mục' : `Xem toàn bộ ${categories.length} danh mục`}
               </button>
             </div>
           )}
-        </section>
+        </Reveal>
       )}
 
       {/* 4. Multi-Brand Editorial Banner Slider */}
@@ -640,8 +658,8 @@ export function HomePage() {
 
       {/* 5. Active Flash Sale Strip (Dedicated flash_sales table, stackable with Vouchers) */}
       {flashSales.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
-          <div className="border border-ink bg-ink p-6 text-cream sm:p-8">
+        <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+          <div className="border border-ink bg-ink p-5 text-cream sm:p-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-[0.2em] text-bronze uppercase">
@@ -670,7 +688,7 @@ export function HomePage() {
                   <Link
                     key={`${fs.flashSaleId || fs.promotionId || 'fs'}-${fs.productId || fs.variantId}`}
                     to={`/products/${fs.slug || fs.productSlug || fs.product_slug}`}
-                    className="group flex flex-col justify-between border border-white/15 bg-white/5 p-4 transition-colors hover:border-bronze"
+                    className="group flex flex-col justify-between border border-white/15 bg-white/5 p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-bronze hover:bg-white/[0.08]"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
@@ -701,11 +719,11 @@ export function HomePage() {
               })}
             </div>
           </div>
-        </section>
+        </Reveal>
       )}
 
       {/* 6. Featured Products (12 curated items) */}
-      <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+      <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
         <div className="flex items-end justify-between border-b border-border pb-4">
           <div>
             <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Tuyển chọn mới nhất</p>
@@ -724,7 +742,7 @@ export function HomePage() {
           ) : products.length === 0 ? (
             <EmptyState title="Chưa có sản phẩm nổi bật" description="Vui lòng quay lại sau khi danh mục được cập nhật." />
           ) : (
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-4">
               {products.map((product) => (
                 <ProductCard
                   key={product.productId}
@@ -736,11 +754,11 @@ export function HomePage() {
             </div>
           )}
         </div>
-      </section>
+      </Reveal>
 
       {/* 7. Multi-Brand Partners */}
       {brands.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
           <div className="border-t border-border pt-12">
             <div className="text-center">
               <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">
@@ -750,14 +768,18 @@ export function HomePage() {
                 {brands.length} Thương hiệu Thời trang &amp; Thể thao
               </h2>
             </div>
-            <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+            <div className="mt-8 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3 lg:grid-cols-8">
               {(showAllBrands ? brands : brands.slice(0, 16)).map((brand) => (
                 <Link
                   key={brand.brandId}
                   to={`/products?brand=${encodeURIComponent(brand.slug)}`}
-                  className="flex h-16 items-center justify-center border border-border bg-cream/40 px-3 text-center font-serif text-sm font-semibold tracking-[0.1em] text-ink transition-colors hover:border-ink hover:bg-canvas"
+                  className="lux-card-lift group relative flex h-16 items-center justify-center overflow-hidden border border-border bg-cream/35 px-3 text-center font-serif text-sm font-semibold tracking-[0.1em] text-ink transition-colors hover:border-bronze hover:bg-canvas hover:text-bronze-text"
                 >
-                  {brand.name}
+                  <span className="truncate">{brand.name}</span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] origin-left scale-x-0 bg-bronze transition-transform duration-300 group-hover:scale-x-100"
+                  />
                 </Link>
               ))}
             </div>
@@ -766,7 +788,7 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowAllBrands((v) => !v)}
-                  className="border border-border bg-canvas px-4 py-2 text-xs font-medium tracking-wider text-ink uppercase transition-colors hover:border-ink hover:bg-cream"
+                  className="cursor-pointer border border-border bg-canvas px-4 py-2.5 text-xs font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:border-ink hover:bg-cream active:scale-[0.98]"
                 >
                   {showAllBrands ? 'Thu gọn danh sách thương hiệu' : `Hiện toàn bộ ${brands.length} thương hiệu`}
                 </button>
@@ -776,35 +798,41 @@ export function HomePage() {
               </div>
             )}
           </div>
-        </section>
+        </Reveal>
       )}
 
       {/* 8. Service Philosophy Strip */}
-      <section className="mt-16 border-y border-border bg-cream/40">
+      <Reveal as="section" className="mt-16 border-y border-border bg-cream/40">
         <div className="mx-auto grid max-w-7xl grid-cols-1 divide-y divide-border px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5 py-6 sm:px-4">
-            <Truck className="h-5 w-5 shrink-0 text-bronze-text" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-bronze/40 bg-canvas text-bronze-text">
+              <Truck className="h-4 w-4" aria-hidden="true" />
+            </span>
             <div>
               <p className="text-xs font-semibold tracking-wider text-ink uppercase">Giao hàng tiêu chuẩn 30.000 ₫</p>
               <p className="text-xs text-muted-strong">Miễn phí vận chuyển cho đơn từ 1.500.000 ₫</p>
             </div>
           </div>
           <div className="flex items-center gap-3.5 py-6 sm:px-6">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-bronze-text" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-bronze/40 bg-canvas text-bronze-text">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
             <div>
               <p className="text-xs font-semibold tracking-wider text-ink uppercase">Thanh toán COD minh bạch</p>
               <p className="text-xs text-muted-strong">Kiểm tra đơn và thanh toán tiền mặt khi nhận hàng</p>
             </div>
           </div>
           <div className="flex items-center gap-3.5 py-6 sm:px-6">
-            <RotateCcw className="h-5 w-5 shrink-0 text-bronze-text" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-bronze/40 bg-canvas text-bronze-text">
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            </span>
             <div>
               <p className="text-xs font-semibold tracking-wider text-ink uppercase">Đổi trả linh hoạt 07 ngày</p>
               <p className="text-xs text-muted-strong">Hỗ trợ đổi kích cỡ hoặc hoàn tiền nhanh chóng</p>
             </div>
           </div>
         </div>
-      </section>
+      </Reveal>
     </div>
   );
 }

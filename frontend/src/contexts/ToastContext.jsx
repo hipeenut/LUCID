@@ -88,12 +88,12 @@ export function ToastProvider({ children }) {
           <div
             key={t.id}
             role={t.type === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex items-start gap-3 border bg-canvas p-4 shadow-lg transition-all ${
+            className={`lux-toast-enter pointer-events-auto flex items-start gap-3 border border-l-2 bg-canvas p-4 shadow-[0_14px_34px_-16px_rgba(17,17,17,0.28)] transition-all ${
               t.type === 'error'
-                ? 'border-red-300'
+                ? 'border-red-200 border-l-red-700'
                 : t.type === 'success'
-                  ? 'border-ink'
-                  : 'border-border'
+                  ? 'border-border border-l-emerald-700'
+                  : 'border-border border-l-bronze'
             }`}
           >
             {t.type === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />}

@@ -63,8 +63,8 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
-      <div className="border border-border bg-canvas p-8">
+    <div className="mx-auto max-w-md px-4 py-12 sm:px-6 sm:py-16">
+      <div className="lux-editorial-shadow border border-border border-t-2 border-t-bronze bg-canvas p-7 sm:p-9">
         <p className="text-center text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
           Thành viên LUCID
         </p>
@@ -172,8 +172,8 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
-      <div className="border border-border bg-canvas p-8">
+    <div className="mx-auto max-w-md px-4 py-12 sm:px-6 sm:py-16">
+      <div className="lux-editorial-shadow border border-border border-t-2 border-t-bronze bg-canvas p-7 sm:p-9">
         <p className="text-center text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
           Khách hàng mới
         </p>

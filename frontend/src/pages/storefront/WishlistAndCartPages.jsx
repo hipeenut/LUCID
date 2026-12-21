@@ -62,9 +62,9 @@ export function WishlistPage() {
             action={<ButtonLink to="/products">Khám phá bộ sưu tập</ButtonLink>}
           />
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="lux-stagger grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {items.map((item) => (
-              <div key={item.productId} className="flex flex-col border border-border bg-canvas">
+              <div key={item.productId} className="lux-card-lift group flex flex-col border border-border bg-canvas">
                 <Link to={`/products/${item.slug}`} className="aspect-[3/4] overflow-hidden bg-cream">
                   {item.primaryImageUrl && (
                     <img
@@ -73,7 +73,7 @@ export function WishlistPage() {
                       alt={item.name}
                       loading="lazy"
                       decoding="async"
-                      className={`h-full w-full ${isStudioCutoutUrl(item.primaryImageUrl) ? 'object-contain p-3' : 'object-cover'}`}
+                      className={`lux-img-zoom h-full w-full group-hover:scale-[1.04] ${isStudioCutoutUrl(item.primaryImageUrl) ? 'object-contain p-3' : 'object-cover'}`}
                     />
                   )}
                 </Link>

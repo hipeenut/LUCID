@@ -103,8 +103,18 @@ export function StorefrontLayout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [liveTier, setLiveTier] = useState(null);
+  const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const topRouteKey = location.pathname.split('/')[1] || 'home';
 
   const userId = user?.userId || user?.user_id || null;
 
@@ -152,7 +162,13 @@ export function StorefrontLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       {/* Main Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-border bg-canvas/95 backdrop-blur-sm">
+      <header
+        className={`sticky top-0 z-40 border-b transition-all duration-300 ${
+          scrolled
+            ? 'border-border/90 bg-canvas/94 shadow-[0_8px_28px_-22px_rgba(17,17,17,0.3)] backdrop-blur-md'
+            : 'border-border bg-canvas/98 backdrop-blur-sm'
+        }`}
+      >
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-20 lg:px-8">
           {/* Left: Mobile toggle + Desktop nav */}
           <div className="flex items-center gap-4 lg:gap-6">
@@ -200,19 +216,20 @@ export function StorefrontLayout() {
           {/* Center: Editorial Wordmark */}
           <Link
             to="/"
-            className="shrink-0 font-serif text-2xl font-semibold tracking-[0.34em] text-ink sm:text-3xl"
+            className="shrink-0 font-serif text-2xl font-semibold tracking-[0.34em] text-ink transition-opacity duration-200 hover:opacity-80 sm:text-3xl"
             aria-label="LUCID Trang chủ"
           >
             LUCID
           </Link>
 
           {/* Right: Utility Icons */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Tìm kiếm sản phẩm"
-              className="flex h-10 w-10 items-center justify-center text-ink transition-colors hover:text-bronze-text"
+              aria-expanded={searchOpen}
+              className="flex h-10 w-10 cursor-pointer items-center justify-center text-ink transition-all duration-200 hover:text-bronze-text active:scale-95"
             >
               <Search className="h-[18px] w-[18px]" />
             </button>
@@ -220,7 +237,7 @@ export function StorefrontLayout() {
             {isStaff && (
               <Link
                 to="/admin"
-                className="hidden items-center gap-1.5 border border-ink px-3 py-1.5 text-[11px] font-medium tracking-wider text-ink uppercase transition-colors hover:bg-ink hover:text-canvas sm:inline-flex"
+                className="hidden items-center gap-1.5 border border-ink px-3 py-1.5 text-[11px] font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:bg-ink hover:text-canvas active:scale-[0.98] sm:inline-flex"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Quản trị
@@ -232,11 +249,14 @@ export function StorefrontLayout() {
                 <Link
                   to="/wishlist"
                   aria-label="Danh sách yêu thích"
-                  className="relative flex h-10 w-10 items-center justify-center text-ink transition-colors hover:text-bronze-text"
+                  className="relative flex h-10 w-10 items-center justify-center text-ink transition-all duration-200 hover:text-bronze-text active:scale-95"
                 >
                   <Heart className="h-[18px] w-[18px]" />
                   {wishlistCount > 0 && (
-                    <span className="absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-bronze-text px-1 text-[10px] font-medium text-canvas">
+                    <span
+                      key={wishlistCount}
+                      className="lux-badge-pop absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-bronze-text px-1 text-[10px] font-medium text-canvas"
+                    >
                       {wishlistCount}
                     </span>
                   )}
@@ -245,11 +265,14 @@ export function StorefrontLayout() {
                 <Link
                   to="/cart"
                   aria-label="Giỏ hàng"
-                  className="relative flex h-10 w-10 items-center justify-center text-ink transition-colors hover:text-bronze-text"
+                  className="relative flex h-10 w-10 items-center justify-center text-ink transition-all duration-200 hover:text-bronze-text active:scale-95"
                 >
                   <ShoppingBag className="h-[18px] w-[18px]" />
                   {cartCount > 0 && (
-                    <span className="absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-medium text-canvas">
+                    <span
+                      key={cartCount}
+                      className="lux-badge-pop absolute top-1.5 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-medium text-canvas"
+                    >
                       {cartCount}
                     </span>
                   )}
@@ -296,7 +319,7 @@ export function StorefrontLayout() {
 
         {/* Expandable Search Bar */}
         {searchOpen && (
-          <div className="border-t border-border bg-cream/60 px-4 py-3">
+          <div className="lux-search-drop border-t border-border bg-cream/75 px-4 py-3.5 backdrop-blur-sm">
             <form onSubmit={handleSearch} className="mx-auto flex max-w-2xl items-center gap-2">
               <label htmlFor="header-search-input" className="sr-only">
                 Tìm kiếm sản phẩm
@@ -308,11 +331,11 @@ export function StorefrontLayout() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm kiếm áo sơ mi, áo khoác, thương hiệu..."
-                className="min-h-[42px] flex-1 border border-border bg-canvas px-4 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none"
+                className="min-h-[42px] flex-1 border border-border bg-canvas px-4 text-sm text-ink placeholder:text-muted transition-colors duration-200 focus:border-ink focus:outline-none"
               />
               <button
                 type="submit"
-                className="min-h-[42px] bg-ink px-5 text-xs font-medium tracking-widest text-canvas uppercase hover:bg-neutral-800"
+                className="min-h-[42px] cursor-pointer bg-ink px-5 text-xs font-medium tracking-widest text-canvas uppercase transition-all duration-200 hover:bg-neutral-800 active:scale-[0.98]"
               >
                 Tìm
               </button>
@@ -406,13 +429,15 @@ export function StorefrontLayout() {
 
       {/* Page Content */}
       <main className="flex-1">
-        <Outlet />
+        <div key={topRouteKey} className="lux-page-enter">
+          <Outlet />
+        </div>
       </main>
 
       {/* Editorial Luxury Dark Footer */}
-      <footer className="mt-20 border-t border-ink bg-ink text-cream">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 pt-16 pb-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-          <div className="space-y-4">
+      <footer className="mt-20 border-t border-bronze/35 bg-ink text-cream">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 px-4 pt-14 pb-12 sm:px-6 lg:grid-cols-4 lg:gap-10 lg:px-8 lg:pt-16">
+          <div className="col-span-2 space-y-4 lg:col-span-1">
             <p className="text-[11px] font-medium tracking-[0.22em] text-bronze uppercase">Maison &amp; Curation</p>
             <p className="text-sm leading-relaxed text-neutral-300">
               Không gian thời trang nam nữ đa thương hiệu theo tinh thần tối giản đương đại. Tuyển chọn thiết kế tinh xảo từ các nhà mốt và thương hiệu thể thao hàng đầu.
@@ -466,7 +491,7 @@ export function StorefrontLayout() {
             </ul>
           </div>
 
-          <div>
+          <div className="col-span-2 lg:col-span-1">
             <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
               Boutique &amp; Liên hệ
             </h3>

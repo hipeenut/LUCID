@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
+import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatDate, formatVnd, GENDER_LABELS } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
@@ -194,18 +195,21 @@ export function ProductDetailPage() {
         <span className="text-ink">{product.name}</span>
       </nav>
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
         {/* Gallery */}
-        <div className="space-y-4 lg:col-span-7">
-          <div className="aspect-[3/4] w-full overflow-hidden border border-border bg-cream">
+        <div className="space-y-3.5 lg:col-span-7">
+          <div className="aspect-[3/4] w-full overflow-hidden border border-border-subtle bg-cream/80">
             {activeImage ? (
               <img
+                key={activeImage}
                 src={optimizeImageUrl(activeImage, { width: 1080, quality: 82 })}
                 onError={handleOptimizedImageError(activeImage)}
                 alt={product.name}
                 fetchPriority="high"
                 decoding="async"
-                className={`h-full w-full object-center ${isStudioCutoutUrl(activeImage) ? 'object-contain p-6' : 'object-cover'}`}
+                className={`lux-modal-backdrop h-full w-full object-center ${
+                  isStudioCutoutUrl(activeImage) ? 'object-contain p-5 sm:p-6' : 'object-cover'
+                }`}
               />
             ) : (
               <div className="flex h-full items-center justify-center font-serif text-3xl tracking-[0.3em] text-muted">
@@ -215,14 +219,16 @@ export function ProductDetailPage() {
           </div>
 
           {product.images?.length > 1 && (
-            <div className="grid grid-cols-5 gap-3">
+            <div className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:pb-0">
               {product.images.map((img) => (
                 <button
                   key={img.imageId}
                   type="button"
                   onClick={() => setActiveImage(img.imageUrl)}
-                  className={`aspect-[3/4] overflow-hidden border bg-cream ${
-                    activeImage === img.imageUrl ? 'border-ink' : 'border-border opacity-75 hover:opacity-100'
+                  className={`aspect-[3/4] w-20 shrink-0 cursor-pointer overflow-hidden border bg-cream transition-all duration-200 sm:w-auto ${
+                    activeImage === img.imageUrl
+                      ? 'border-ink ring-1 ring-ink'
+                      : 'border-border opacity-70 hover:border-bronze hover:opacity-100'
                   }`}
                 >
                   <img
@@ -240,7 +246,7 @@ export function ProductDetailPage() {
         </div>
 
         {/* Info & Variant Selector */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="space-y-6 lg:sticky lg:top-24 lg:col-span-5 lg:self-start">
           <div>
             <div className="flex items-center justify-between">
               <Link
@@ -445,7 +451,7 @@ export function ProductDetailPage() {
       </div>
 
       {/* Verified Customer Reviews */}
-      <section className="mt-16 border-t border-border pt-12">
+      <Reveal as="section" className="mt-16 border-t border-border pt-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Đánh giá thực tế</p>
@@ -485,7 +491,7 @@ export function ProductDetailPage() {
             ))}
           </div>
         )}
-      </section>
+      </Reveal>
     </div>
   );
 }

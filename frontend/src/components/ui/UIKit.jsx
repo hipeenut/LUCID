@@ -6,14 +6,14 @@ import { formatVnd, getStatusMeta } from '../../utils/format.js';
 import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
 
 const BUTTON_BASE =
-  'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.06em] uppercase transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.07em] uppercase transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 const BUTTON_VARIANTS = {
-  primary: 'bg-ink text-canvas hover:bg-neutral-800 border border-ink',
+  primary: 'bg-ink text-canvas hover:bg-neutral-800 hover:shadow-[0_10px_24px_-16px_rgba(17,17,17,0.55)] border border-ink',
   secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
   ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
-  bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas',
+  bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas hover:border-bronze-text',
   danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
-  subtle: 'bg-cream text-ink border border-border hover:border-ink',
+  subtle: 'bg-cream text-ink border border-border hover:border-ink hover:bg-canvas',
 };
 const BUTTON_SIZES = {
   xs: 'min-h-[32px] px-2.5 py-1 text-[11px] whitespace-nowrap',
@@ -80,7 +80,7 @@ export function Input({ label, error, hint, id, className = '', ...props }) {
         id={inputId}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={descId}
-        className={`w-full min-h-[42px] border bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
+        className={`w-full min-h-[42px] border bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-muted transition-colors duration-200 hover:border-ink/40 focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
         {...props}
@@ -114,7 +114,7 @@ export function Select({ label, error, id, children, className = '', ...props })
         id={selectId}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? `${selectId}-error` : undefined}
-        className={`w-full min-h-[42px] border bg-canvas px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none ${
+        className={`w-full min-h-[42px] border bg-canvas px-3 py-2 text-sm text-ink transition-colors duration-200 hover:border-ink/40 focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
         {...props}
@@ -145,7 +145,7 @@ export function Textarea({ label, error, id, className = '', ...props }) {
         id={textareaId}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? `${textareaId}-error` : undefined}
-        className={`w-full border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none ${
+        className={`w-full border bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-muted transition-colors duration-200 hover:border-ink/40 focus:border-ink focus:outline-none ${
           error ? 'border-red-600' : 'border-border'
         } ${className}`}
         {...props}
@@ -368,14 +368,14 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
           onClose?.();
         }
       }}
-      className="fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/50 p-4 text-ink outline-none backdrop:bg-transparent"
+      className="lux-modal-backdrop fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/45 p-4 text-ink backdrop-blur-[2px] outline-none backdrop:bg-transparent"
       onClick={(e) => {
         if (e.target === e.currentTarget && openOverlayStack[openOverlayStack.length - 1] === dialogRef.current) {
           onClose?.();
         }
       }}
     >
-      <div className={`max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
+      <div className={`lux-modal-panel max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-border bg-canvas px-6 py-4">
           <div>
             <h2 id={titleId} className="font-serif text-2xl font-semibold text-ink">
@@ -457,7 +457,7 @@ export function Drawer({ open, onClose, title, side = 'left', className = '', ch
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex bg-black/50 ${side === 'right' ? 'justify-end' : 'justify-start'}`}
+      className={`lux-modal-backdrop fixed inset-0 z-50 flex bg-black/45 backdrop-blur-[2px] ${side === 'right' ? 'justify-end' : 'justify-start'}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -469,7 +469,9 @@ export function Drawer({ open, onClose, title, side = 'left', className = '', ch
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : 'Ngăn điều hướng'}
         tabIndex={-1}
-        className={`flex h-full w-full max-w-xs flex-col overflow-y-auto bg-canvas shadow-2xl outline-none ${className}`}
+        className={`flex h-full w-full max-w-xs flex-col overflow-y-auto bg-canvas shadow-2xl outline-none ${
+          side === 'right' ? 'lux-drawer-right' : 'lux-drawer-left'
+        } ${className}`}
       >
         {title && (
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
@@ -567,7 +569,7 @@ export function LoadingSkeleton({ rows = 4, className = '' }) {
   return (
     <div className={`space-y-3 ${className}`} role="status" aria-label="Đang tải dữ liệu">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-12 w-full animate-pulse bg-cream" />
+        <div key={i} className="lux-shimmer h-12 w-full border border-border-subtle" />
       ))}
     </div>
   );
@@ -578,10 +580,10 @@ export function ProductGridSkeleton({ count = 8 }) {
     <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4" role="status" aria-label="Đang tải sản phẩm">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="space-y-3">
-          <div className="aspect-[3/4] w-full animate-pulse bg-cream" />
-          <div className="h-3 w-1/3 animate-pulse bg-cream" />
-          <div className="h-4 w-3/4 animate-pulse bg-cream" />
-          <div className="h-4 w-1/2 animate-pulse bg-cream" />
+          <div className="lux-shimmer aspect-[3/4] w-full" />
+          <div className="lux-shimmer h-3 w-1/3" />
+          <div className="lux-shimmer h-4 w-3/4" />
+          <div className="lux-shimmer h-4 w-1/2" />
         </div>
       ))}
     </div>
@@ -663,8 +665,8 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
   const inStock = product.inStock ?? Number(product.totalAvailable ?? product.total_available ?? 0) > 0;
 
   return (
-    <article className="group flex flex-col">
-      <div className="relative aspect-[3/4] w-full overflow-hidden bg-cream">
+    <article className="lux-card-lift group flex flex-col bg-canvas">
+      <div className="relative aspect-[3/4] w-full overflow-hidden border border-border-subtle bg-cream/80 transition-colors duration-300 group-hover:border-bronze/55">
         <Link to={`/products/${product.slug}`} className="block h-full w-full">
           {imgUrl ? (
             <img
@@ -673,8 +675,8 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
               alt={product.name}
               loading="lazy"
               decoding="async"
-              className={`h-full w-full transition-transform duration-700 group-hover:scale-[1.04] ${
-                isStudioCutout ? 'object-contain p-3' : 'object-cover object-center'
+              className={`lux-img-zoom h-full w-full group-hover:scale-[1.045] ${
+                isStudioCutout ? 'object-contain p-3 sm:p-4' : 'object-cover object-center'
               }`}
             />
           ) : (
@@ -682,9 +684,15 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
               LUCID
             </div>
           )}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 hidden translate-y-full items-center justify-center bg-canvas/92 py-2.5 text-[10px] font-semibold tracking-[0.22em] text-ink uppercase opacity-0 backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 group-hover:opacity-100 sm:flex"
+          >
+            Xem chi tiết
+          </span>
         </Link>
         {!inStock && (
-          <span className="absolute top-3 left-3 bg-ink/85 px-2.5 py-1 text-[10px] tracking-[0.14em] text-canvas uppercase">
+          <span className="absolute top-2.5 left-2.5 bg-ink/88 px-2.5 py-1 text-[10px] tracking-[0.14em] text-canvas uppercase backdrop-blur-xs sm:top-3 sm:left-3">
             Hết hàng
           </span>
         )}
@@ -696,27 +704,27 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
               onToggleWishlist(product.productId || product.product_id);
             }}
             aria-label={isWishlisted ? 'Bỏ khỏi yêu thích' : 'Thêm vào yêu thích'}
-            className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center bg-canvas/90 text-ink transition-colors hover:bg-ink hover:text-canvas"
+            className="absolute top-2.5 right-2.5 flex h-9 w-9 cursor-pointer items-center justify-center border border-border/70 bg-canvas/92 text-ink backdrop-blur-xs transition-all duration-200 hover:scale-105 hover:border-ink hover:bg-ink hover:text-canvas active:scale-90 sm:top-3 sm:right-3"
           >
-            <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`} />
+            <Heart className={`h-4 w-4 transition-transform duration-200 ${isWishlisted ? 'scale-110 fill-red-600 text-red-600' : ''}`} />
           </button>
         )}
       </div>
 
-      <div className="mt-3.5 flex flex-1 flex-col space-y-1">
-        <p className="text-[11px] font-medium tracking-[0.14em] text-bronze-text uppercase">
+      <div className="mt-3 flex flex-1 flex-col space-y-1 px-0.5 sm:mt-3.5">
+        <p className="truncate text-[10px] font-medium tracking-[0.16em] text-bronze-text uppercase sm:text-[11px]">
           {product.brandName || product.brand_name}
         </p>
         <Link
           to={`/products/${product.slug}`}
-          className="line-clamp-2 font-serif text-lg leading-snug font-medium text-ink transition-colors hover:text-bronze-text"
+          className="line-clamp-2 font-serif text-base leading-snug font-medium text-ink transition-colors duration-200 hover:text-bronze-text sm:text-lg"
         >
           {product.name}
         </Link>
-        <p className="pt-1 text-sm font-medium text-ink tabular-nums">
+        <p className="pt-1 text-xs font-semibold text-ink tabular-nums sm:text-sm">
           {minP === maxP ? formatVnd(minP) : `${formatVnd(minP)} — ${formatVnd(maxP)}`}
           {product.priceBasis === 'SIMULATED_VND' && (
-            <span className="ml-2 text-xs font-normal text-muted-strong">Giá mô phỏng</span>
+            <span className="ml-2 text-[11px] font-normal text-muted-strong">Giá mô phỏng</span>
           )}
         </p>
       </div>

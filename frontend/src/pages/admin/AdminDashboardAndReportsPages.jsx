@@ -23,14 +23,22 @@ const ProfitBarChart = lazy(() =>
 
 function KpiCard({ label, value, subtext, accent = false }) {
   return (
-    <div className={`border p-5 ${accent ? 'border-ink bg-ink text-canvas' : 'border-border bg-canvas text-ink'}`}>
-      <p className={`text-[11px] font-medium tracking-[0.14em] uppercase ${accent ? 'text-bronze' : 'text-muted-strong'}`}>
+    <div
+      className={`lux-card-lift lux-editorial-shadow border bg-canvas p-5 text-ink sm:p-6 ${
+        accent
+          ? 'border-[#DFD5C3] border-t-2 border-t-bronze bg-gradient-to-b from-[#FCFBF7] to-canvas'
+          : 'border-[#ECE9E2]'
+      }`}
+    >
+      <p
+        className={`text-[11px] font-semibold tracking-[0.16em] uppercase ${
+          accent ? 'text-bronze-text' : 'text-muted-strong'
+        }`}
+      >
         {label}
       </p>
-      <p className="mt-2 font-serif text-3xl font-semibold tabular-nums">{value}</p>
-      {subtext && (
-        <p className={`mt-1 text-xs ${accent ? 'text-neutral-300' : 'text-muted-strong'}`}>{subtext}</p>
-      )}
+      <p className="mt-2.5 font-serif text-3xl font-semibold tracking-tight text-ink tabular-nums">{value}</p>
+      {subtext && <p className="mt-1.5 text-xs text-muted-strong">{subtext}</p>}
     </div>
   );
 }
@@ -88,7 +96,7 @@ export function AdminDashboardPage() {
       </div>
 
       {/* Role-scoped KPI cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="lux-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {hasRole('ADMIN') && data.revenue && (
           <>
             <KpiCard
@@ -132,7 +140,7 @@ export function AdminDashboardPage() {
 
       {/* Revenue & Profit Chart (ADMIN) */}
       {hasRole('ADMIN') && profitSeries.length > 0 && (
-        <section className="border border-border bg-canvas p-6">
+        <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
           <h2 className="font-serif text-2xl font-semibold text-ink">
             Doanh thu thuần — Giá vốn — Lợi nhuận gộp theo tháng
           </h2>
@@ -147,7 +155,7 @@ export function AdminDashboardPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Order Status Breakdown */}
         {data.orderStatus && (
-          <section className="border border-border bg-canvas p-6">
+          <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-2xl font-semibold text-ink">Trạng thái đơn hàng</h2>
               <Link to="/admin/orders" className="text-xs font-medium text-bronze-text hover:underline">
@@ -185,7 +193,7 @@ export function AdminDashboardPage() {
 
         {/* Membership Tier Breakdown (ADMIN) */}
         {hasRole('ADMIN') && data.membership?.tiers && (
-          <section className="border border-border bg-canvas p-6">
+          <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-2xl font-semibold text-ink">Phân bổ hạng thành viên</h2>
               <Link to="/admin/membership" className="text-xs font-medium text-bronze-text hover:underline">
@@ -213,7 +221,7 @@ export function AdminDashboardPage() {
 
         {/* Low Stock Alert */}
         {data.inventory && (
-          <section className="border border-border bg-canvas p-6">
+          <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold text-ink">
                 <AlertTriangle className="h-5 w-5 text-amber-700" />
@@ -246,7 +254,7 @@ export function AdminDashboardPage() {
         )}
 
         {data?.promotions && (
-          <section className="border border-border bg-canvas p-6 lg:col-span-2">
+          <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6 lg:col-span-2">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-xl font-semibold text-ink">
                 Hiệu suất Khuyến mãi đang theo dõi ({data.promotions.length})
@@ -389,14 +397,16 @@ export function AdminReportsPage() {
       </div>
 
       {/* Role-scoped Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {availableTabs.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => handleSelectTab(t.key)}
-            className={`px-3.5 py-2 text-xs font-medium transition-colors ${
-              tab === t.key ? 'bg-ink text-canvas' : 'border border-border bg-canvas text-ink hover:border-ink'
+            className={`shrink-0 cursor-pointer border px-4 py-2 text-xs transition-all duration-200 active:scale-[0.98] ${
+              tab === t.key
+                ? 'border-[#DFD5C3] border-b-2 border-b-bronze bg-canvas font-semibold text-ink shadow-[0_6px_16px_-14px_rgba(17,17,17,0.22)]'
+                : 'border-[#ECE9E2] bg-canvas font-medium text-[#555048] hover:border-bronze/60 hover:bg-[#FAF8F4] hover:text-ink'
             }`}
           >
             {t.label}

@@ -63,7 +63,10 @@ export function AccountLayout() {
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <aside className="lg:col-span-3">
-          <nav aria-label="Menu tài khoản" className="flex flex-row gap-1 overflow-x-auto border border-border bg-cream/40 p-2 lg:flex-col">
+          <nav
+            aria-label="Menu tài khoản"
+            className="no-scrollbar lux-editorial-shadow flex flex-row gap-1 overflow-x-auto border border-border bg-canvas p-2 lg:sticky lg:top-24 lg:flex-col"
+          >
             {ACCOUNT_LINKS.map((item) => {
               const Icon = item.icon;
               return (
@@ -72,12 +75,14 @@ export function AccountLayout() {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex shrink-0 items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium transition-colors ${
-                      isActive ? 'bg-ink text-canvas' : 'text-ink hover:bg-canvas'
+                    `flex shrink-0 items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium transition-all duration-200 ${
+                      isActive
+                        ? 'border-b-2 border-bronze bg-cream/80 font-semibold text-ink lg:border-b-0 lg:border-l-2'
+                        : 'border-b-2 border-transparent text-ink/80 hover:bg-cream/50 hover:text-ink lg:border-b-0 lg:border-l-2'
                     }`
                   }
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0 text-bronze-text" aria-hidden="true" />
                   <span>{item.label}</span>
                 </NavLink>
               );

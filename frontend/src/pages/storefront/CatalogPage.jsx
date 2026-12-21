@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
@@ -247,28 +247,53 @@ export function CatalogPage() {
     </div>
   );
 
+  const activeChips = [];
+  if (filters.search) activeChips.push({ key: 'search', label: `Từ khóa: ${filters.search}` });
+  if (filters.gender) {
+    const gMap = { WOMEN: 'Nữ', MEN: 'Nam', UNISEX: 'Unisex', UNKNOWN: 'Chưa xác định' };
+    activeChips.push({ key: 'gender', label: `Giới tính: ${gMap[filters.gender] || filters.gender}` });
+  }
+  if (filters.category) {
+    const c = facets.categories.find((x) => x.slug === filters.category);
+    activeChips.push({ key: 'category', label: `Danh mục: ${c?.name || filters.category}` });
+  }
+  if (filters.brand) {
+    const b = facets.brands.find((x) => x.slug === filters.brand);
+    activeChips.push({ key: 'brand', label: `Thương hiệu: ${b?.name || filters.brand}` });
+  }
+  if (filters.colorId) {
+    const co = facets.colors.find((x) => String(x.colorId) === String(filters.colorId));
+    activeChips.push({ key: 'colorId', label: `Màu: ${co?.name || filters.colorId}` });
+  }
+  if (filters.sizeId) {
+    const s = facets.sizes.find((x) => String(x.sizeId) === String(filters.sizeId));
+    activeChips.push({ key: 'sizeId', label: `Size: ${s?.sizeCode || filters.sizeId}` });
+  }
+  if (filters.minPrice) activeChips.push({ key: 'minPrice', label: `Từ ${Number(filters.minPrice).toLocaleString('vi-VN')} ₫` });
+  if (filters.maxPrice) activeChips.push({ key: 'maxPrice', label: `Đến ${Number(filters.maxPrice).toLocaleString('vi-VN')} ₫` });
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
         <div>
           <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">LUCID Boutique</p>
-          <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Bộ sưu tập thời trang</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink sm:text-4xl">Bộ sưu tập thời trang</h1>
           {pagination && (
-            <p className="mt-1 text-xs text-muted-strong">Hiển thị {pagination.total} thiết kế phù hợp</p>
+            <p className="mt-1 text-xs text-muted-strong tabular-nums">Hiển thị {pagination.total} thiết kế phù hợp</p>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-2 items-center gap-2.5 sm:flex sm:gap-3">
           <Button
             variant="secondary"
             size="sm"
-            className="lg:hidden"
+            className="w-full lg:hidden"
             onClick={() => setMobileFilterOpen(true)}
           >
             <SlidersHorizontal className="h-4 w-4" />
-            Bộ lọc
+            Bộ lọc{activeChips.length > 0 ? ` (${activeChips.length})` : ''}
           </Button>
-          <div className="w-48">
+          <div className="w-full sm:w-48">
             <Select
               aria-label="Sắp xếp sản phẩm"
               value={filters.sort}
@@ -283,10 +308,38 @@ export function CatalogPage() {
         </div>
       </div>
 
+      {activeChips.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => {
+                if (chip.key === 'search') setDraftSearch('');
+                if (chip.key === 'minPrice') setDraftMinPrice('');
+                if (chip.key === 'maxPrice') setDraftMaxPrice('');
+                updateFilter(chip.key, '');
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 border border-bronze/45 bg-cream/70 px-2.5 py-1 text-xs text-ink transition-colors hover:border-ink hover:bg-canvas"
+            >
+              <span>{chip.label}</span>
+              <X className="h-3 w-3 text-muted-strong" aria-hidden="true" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="cursor-pointer px-2 py-1 text-xs font-medium text-bronze-text underline-offset-2 hover:underline"
+          >
+            Xóa tất cả
+          </button>
+        </div>
+      )}
+
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:col-span-3 lg:block">
-          <div className="sticky top-24 border border-border bg-cream/30 p-5">{filterForm}</div>
+          <div className="lux-editorial-shadow sticky top-24 border border-border bg-canvas p-5">{filterForm}</div>
         </aside>
 
         {/* Product Grid */}
@@ -307,7 +360,10 @@ export function CatalogPage() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6">
+              <div
+                key={`${filters.page}-${filters.sort}-${filters.category}-${filters.brand}-${filters.gender}`}
+                className="lux-stagger grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-6"
+              >
                 {products.map((product) => (
                   <ProductCard
                     key={product.productId}
