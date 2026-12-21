@@ -49,8 +49,11 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
       `SELECT oi.order_item_id, oi.variant_id, pv.product_id,
               oi.brand_name_snapshot, oi.image_url_snapshot,
               CASE WHEN oi.brand_name_snapshot IS NULL THEN b.name END AS current_brand_name,
-              (pv.status='ACTIVE' AND p.status='ACTIVE' AND b.status='ACTIVE' AND c.status='ACTIVE'
-                AND co.status='ACTIVE' AND sz.status='ACTIVE') AS is_available,
+              COALESCE(
+                pv.status='ACTIVE' AND p.status='ACTIVE' AND b.status='ACTIVE' AND c.status='ACTIVE'
+                AND co.status='ACTIVE' AND sz.status='ACTIVE',
+                false
+              ) AS is_available,
               oi.product_name_snapshot, oi.sku_snapshot, oi.color_name_snapshot, oi.size_code_snapshot,
               oi.quantity, oi.unit_price${unitCostCol},
               oi.direct_discount_amount, oi.voucher_discount_amount, oi.discount_amount,
@@ -63,10 +66,12 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
                 WHERE ri.order_item_id = oi.order_item_id AND ret.status <> 'REJECTED'
               ), 0) AS requested_return_qty
        FROM order_items oi
-       JOIN product_variants pv ON pv.variant_id = oi.variant_id
-       JOIN products p ON p.product_id=pv.product_id JOIN brands b ON b.brand_id=p.brand_id
-       JOIN categories c ON c.category_id=p.category_id
-       JOIN colors co ON co.color_id=pv.color_id JOIN sizes sz ON sz.size_id=pv.size_id
+       LEFT JOIN product_variants pv ON pv.variant_id = oi.variant_id
+       LEFT JOIN products p ON p.product_id = pv.product_id
+       LEFT JOIN brands b ON b.brand_id = p.brand_id
+       LEFT JOIN categories c ON c.category_id = p.category_id
+       LEFT JOIN colors co ON co.color_id = pv.color_id
+       LEFT JOIN sizes sz ON sz.size_id = pv.size_id
        WHERE oi.order_id = $1
        ORDER BY oi.is_gift ASC, oi.order_item_id ASC`,
       [orderId]

@@ -40,18 +40,77 @@ const keyOf = (row) => row.kind + '-' + row.id;
 const hasChildren = (row) =>
   ['products', 'brands', 'categories', 'sizes', 'colors'].includes(row.kind);
 
+const PURGE_PRESETS = [
+  'Xóa vĩnh viễn khỏi Thùng rác',
+  'Dọn dữ liệu không còn sử dụng',
+  'Ngừng kinh doanh vĩnh viễn',
+  'Sai danh mục / nhập nhầm',
+];
+
+const RESTORE_PRESETS = [
+  'Khôi phục dữ liệu hoạt động',
+  'Mở bán trở lại',
+];
+
+function PurgeImpactBox({ impact }) {
+  if (!impact) return null;
+  const cascadeParts = [];
+  if (impact.childCategories > 0) cascadeParts.push(`${impact.childCategories} danh mục con`);
+  if (impact.products > 0) cascadeParts.push(`${impact.products} sản phẩm`);
+  if (impact.variants > 0) cascadeParts.push(`${impact.variants} SKU`);
+  if (impact.vouchers > 0) cascadeParts.push(`${impact.vouchers} voucher`);
+
+  const historyParts = [];
+  if (impact.historicalOrdersPreserved > 0) {
+    historyParts.push(`${impact.historicalOrdersPreserved} đơn hàng lịch sử`);
+  }
+  if (impact.historicalReceiptsPreserved > 0) {
+    historyParts.push(`${impact.historicalReceiptsPreserved} phiếu nhập kho`);
+  }
+
+  return (
+    <div className="space-y-1.5 border border-[#DFD5C3] bg-[#FCFBF8] p-3.5 text-xs text-ink">
+      <p className="font-semibold tracking-[0.08em] text-bronze-text uppercase">
+        Phạm vi tác động khi xóa vĩnh viễn
+      </p>
+      {cascadeParts.length > 0 ? (
+        <p>
+          Sẽ tự động xóa vĩnh viễn kèm:{' '}
+          <strong className="font-semibold text-ink">{cascadeParts.join(', ')}</strong>.
+        </p>
+      ) : (
+        <p>Chỉ xóa bản ghi này, không ảnh hưởng bản ghi danh mục khác.</p>
+      )}
+      {impact.stockOnHandToWriteOff > 0 && (
+        <p className="text-[#6B4E23]">
+          Tự động xuất hủy{' '}
+          <strong className="font-semibold tabular-nums">{impact.stockOnHandToWriteOff}</strong> đơn
+          vị tồn kho chưa giữ chỗ và ghi sổ biến động kho (LIFECYCLE_PURGE).
+        </p>
+      )}
+      <p className="text-muted-strong">
+        {historyParts.length > 0
+          ? `Bảo toàn nguyên vẹn ${historyParts.join(' và ')} cùng toàn bộ snapshot đơn hàng, hoàn tiền & sổ kho.`
+          : 'Bảo toàn toàn bộ lịch sử đơn hàng, thanh toán, hoàn tiền và chứng từ kho (nếu có) qua snapshot PostgreSQL.'}
+      </p>
+    </div>
+  );
+}
+
 function ArchiveDialog({ dialog, close, refresh, trigger }) {
   const toast = useToast();
   const { rows, action } = dialog;
+  const purge = action === 'purge';
   const [detail, setDetail] = useState(null);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(
+    purge ? PURGE_PRESETS[0] : action === 'restore' ? RESTORE_PRESETS[0] : ''
+  );
   const [confirmed, setConfirmed] = useState(false);
-  const [children, setChildren] = useState(false);
+  const [children, setChildren] = useState(true);
   const [outcome, setOutcome] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const single = rows.length === 1;
-  const purge = action === 'purge';
   const blocked = detail?.[action + 'Reason'];
   useEffect(() => {
     if (!single) return;
@@ -74,8 +133,8 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
     if (busy || !reason.trim() || blocked || (purge && !confirmed)) return;
     setBusy(true);
     const changes = [];
-    // Parents restore first across all 11 recyclable groups.
-    // Purge checks children first so a selected parent can be removed cleanly.
+    // Parents restore first; parents also purge cleanly with DB-level cascade,
+    // while child rows already removed by a parent purge are skipped automatically.
     const order = [
       'brands',
       'categories',
@@ -89,12 +148,12 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
       'suppliers',
       'banners',
     ];
-    if (purge) order.reverse();
     const rank = (kind) => {
       const idx = order.indexOf(kind);
       return idx === -1 ? order.length : idx;
     };
     const groups = [...new Set(rows.map((row) => row.kind))].sort((a, b) => rank(a) - rank(b));
+    const doneAction = purge ? 'deleted' : 'restored';
     for (const kind of groups) {
       const ids = rows
         .filter(
@@ -102,7 +161,7 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
             row.kind === kind &&
             !changes.some(
               (change) =>
-                change.kind === kind && change.id === row.id && change.action === 'restored'
+                change.kind === kind && change.id === row.id && change.action === doneAction
             )
         )
         .map((row) => row.id);
@@ -129,7 +188,7 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
       }
     }
     setOutcome(changes);
-    const succeeded = changes.filter((c) => c.action === (purge ? 'deleted' : 'restored')).length;
+    const succeeded = changes.filter((c) => c.action === doneAction).length;
     const blockedCount = changes.length - succeeded;
     if (succeeded > 0 && blockedCount === 0) {
       toast.success(
@@ -156,11 +215,11 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
       {error ? (
         <ErrorState message={error} />
       ) : outcome ? (
-        <ul role="status" className="divide-y divide-border text-sm">
+        <ul role="status" className="max-h-72 divide-y divide-border overflow-y-auto text-sm">
           {outcome.map((row, i) => (
             <li key={i} className="py-2">
               <strong>
-                {labels[row.kind]} #{row.id}
+                {labels[row.kind] || row.kind} #{row.id}
               </strong>{' '}
               · {results[row.action]} {row.reason}
             </li>
@@ -171,17 +230,17 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
       ) : (
         <form onSubmit={submit} className="space-y-4 text-sm">
           {detail ? (
-            <div className="space-y-2 break-words bg-cream p-4">
+            <div className="space-y-2 break-words border border-[#ECE9E2] bg-[#FAF8F4] p-4">
               <p className="text-xs uppercase tracking-wide text-bronze-text">
                 {labels[detail.kind]} #{detail.id} · Đợt #{detail.batchId}
               </p>
-              <h3 className="text-xl font-semibold">{detail.label}</h3>
-              <p>
+              <h3 className="font-serif text-xl font-semibold text-ink">{detail.label}</h3>
+              <p className="text-xs text-muted-strong">
                 {detail.actor} · {formatDateTime(detail.archivedAt)}
               </p>
-              <p>{detail.reason}</p>
-              <p>
-                Trạng thái trước khi lưu trữ{' '}
+              <p className="text-xs text-ink">Lý do lưu trữ: {detail.reason}</p>
+              <p className="flex items-center gap-2 text-xs">
+                <span>Trạng thái trước khi lưu trữ:</span>
                 <StatusBadge
                   status={
                     { true: 'ACTIVE', false: 'INACTIVE' }[detail.previousStatus] ||
@@ -189,40 +248,54 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
                   }
                 />
               </p>
-              <p>Cùng đợt lưu trữ có {detail.relatedCount} bản ghi khác.</p>
+              <p className="text-xs text-muted-strong">
+                Cùng đợt lưu trữ có {detail.relatedCount} bản ghi khác.
+              </p>
               {detail.restoreReason && (
-                <p className="text-red-800">Chưa thể khôi phục. {detail.restoreReason}</p>
+                <p className="text-xs font-medium text-red-800">
+                  Chưa thể khôi phục: {detail.restoreReason}
+                </p>
               )}
               {detail.purgeReason && (
-                <p className="text-red-800">Chưa thể xóa vĩnh viễn. {detail.purgeReason}</p>
+                <p className="text-xs font-medium text-red-800">
+                  Chưa thể xóa vĩnh viễn: {detail.purgeReason}
+                </p>
               )}
             </div>
           ) : (
-            <ul className="max-h-40 overflow-y-auto bg-cream p-3">
+            <ul className="max-h-40 space-y-1 overflow-y-auto border border-[#ECE9E2] bg-[#FAF8F4] p-3 text-xs">
               {rows.map((row) => (
                 <li key={keyOf(row)}>
-                  {labels[row.kind]} #{row.id} · {row.label}
+                  <strong className="font-medium text-ink">
+                    {labels[row.kind]} #{row.id}
+                  </strong>{' '}
+                  · {row.label}
                 </li>
               ))}
             </ul>
           )}
+          {purge && detail && !blocked && <PurgeImpactBox impact={detail.purgeImpact} />}
           {action !== 'detail' && !blocked && (
             <>
               {purge ? (
-                <label className="flex items-start gap-2 text-red-800">
+                <label className="flex cursor-pointer items-start gap-2.5 border border-red-200 bg-red-50/70 p-3 text-xs text-red-900">
                   <input
                     type="checkbox"
                     required
+                    className="mt-0.5 accent-red-700"
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   />
-                  Tôi hiểu thao tác này không thể hoàn tác, kể cả các SKU đủ điều kiện cùng đợt của
-                  sản phẩm đã chọn.
+                  <span>
+                    Tôi xác nhận xóa vĩnh viễn dữ liệu đã chọn cùng các bản ghi con liên quan (không
+                    thể khôi phục lại). Lịch sử đơn hàng, thanh toán và chứng từ kho vẫn được bảo
+                    toàn đầy đủ.
+                  </span>
                 </label>
               ) : (
                 <>
                   {rows.some(hasChildren) && (
-                    <label className="flex gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs">
                       <input
                         type="checkbox"
                         checked={children}
@@ -231,16 +304,36 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
                       Khôi phục cả bản ghi con đủ điều kiện trong cùng đợt
                     </label>
                   )}
-                  <p>Giữ nguyên trạng thái trước khi lưu trữ. Đơn đã hủy sẽ không được mở lại.</p>
+                  <p className="text-xs text-muted-strong">
+                    Giữ nguyên trạng thái trước khi lưu trữ. Đơn đã hủy sẽ không được mở lại.
+                  </p>
                 </>
               )}
-              <Input
-                required
-                maxLength={300}
-                label="Lý do xử lý"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
+              <div className="space-y-2">
+                <Input
+                  required
+                  maxLength={300}
+                  label="Lý do xử lý"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {(purge ? PURGE_PRESETS : RESTORE_PRESETS).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setReason(preset)}
+                      className={`cursor-pointer border px-2.5 py-1 text-[11px] transition-colors ${
+                        reason === preset
+                          ? 'border-ink bg-ink text-white'
+                          : 'border-[#E5E2DC] bg-canvas text-muted-strong hover:border-bronze hover:text-ink'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Button
                 type="submit"
                 variant={purge ? 'danger' : 'primary'}

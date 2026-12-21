@@ -24,10 +24,10 @@ const optionalPriceQuery = z
   .optional()
   .transform((v) => (v ? Number(v) : undefined));
 
-function setPublicCache(res, { browserMaxAge = 15, cdnMaxAge = 30, swr = 120 } = {}) {
-  res.set('Cache-Control', `public, max-age=${browserMaxAge}, stale-while-revalidate=${swr}`);
-  res.set('CDN-Cache-Control', `public, s-maxage=${cdnMaxAge}, stale-while-revalidate=${swr * 2}`);
-  res.set('Netlify-CDN-Cache-Control', `public, max-age=${cdnMaxAge}, stale-while-revalidate=${swr * 2}`);
+function setFreshCatalogHeaders(res) {
+  res.set('Cache-Control', 'no-store');
+  res.set('CDN-Cache-Control', 'no-store');
+  res.set('Netlify-CDN-Cache-Control', 'no-store');
 }
 
 export function createCatalogRouter() {
@@ -35,12 +35,12 @@ export function createCatalogRouter() {
 
   // ==================== PUBLIC CATALOG ====================
   router.get('/categories', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 180, swr: 600 });
+    setFreshCatalogHeaders(res);
     res.status(200).json({ data: await catalogService.listPublicCategories() });
   });
 
   router.get('/brands', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 180, swr: 600 });
+    setFreshCatalogHeaders(res);
     res.status(200).json({ data: await catalogService.listPublicBrands() });
   });
 
@@ -76,39 +76,39 @@ export function createCatalogRouter() {
         sort: q.sort || undefined,
         ...pg,
       });
-      setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+      setFreshCatalogHeaders(res);
       res.status(200).json(result);
     }
   );
 
   router.get('/products/recommended', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    setFreshCatalogHeaders(res);
     res.status(200).json(await catalogService.listPublicRecommendedProducts());
   });
 
   router.get('/products/:slug', async (req, res) => {
     const product = await catalogService.getPublicProductBySlug(req.params.slug);
-    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    setFreshCatalogHeaders(res);
     res.status(200).json(product);
   });
 
   router.get('/flash-sales', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 15, cdnMaxAge: 30, swr: 120 });
+    setFreshCatalogHeaders(res);
     res.status(200).json({ data: await catalogService.listActiveFlashSales() });
   });
 
   router.get('/banners', async (_req, res) => {
-    res.set('Cache-Control', 'no-store');
+    setFreshCatalogHeaders(res);
     res.status(200).json(await catalogService.listPublicHeroBanners());
   });
 
   router.get('/colors', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 300, swr: 600 });
+    setFreshCatalogHeaders(res);
     res.status(200).json({ data: await catalogService.listColors() });
   });
 
   router.get('/sizes', async (_req, res) => {
-    setPublicCache(res, { browserMaxAge: 60, cdnMaxAge: 300, swr: 600 });
+    setFreshCatalogHeaders(res);
     res.status(200).json({ data: await catalogService.listSizes() });
   });
 

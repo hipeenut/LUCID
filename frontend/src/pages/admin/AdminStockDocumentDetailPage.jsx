@@ -70,7 +70,7 @@ const documents = {
 const movementColumns = [
   ['Thời gian', (r) => date(r.createdAt)], ['SKU', (r) => r.sku],
   ['Loại biến động', (r) => ({
-    RECEIPT: 'Nhập kho', ORDER_ISSUE: 'Xuất theo đơn', MANUAL_ISSUE: 'Xuất ngoài đơn', STOCK_ADJUST: 'Điều chỉnh kiểm kê',
+    RECEIPT: 'Nhập kho', ORDER_ISSUE: 'Xuất theo đơn', MANUAL_ISSUE: 'Xuất ngoài đơn', STOCK_ADJUST: 'Điều chỉnh kiểm kê', LIFECYCLE_PURGE: 'Xuất hủy khi xóa vĩnh viễn',
   })[r.movementType] || r.movementType],
   ['Δ Tồn thực', (r) => r.deltaOnHand], ['Δ Đang giữ', (r) => r.deltaReserved],
   ['Tồn thực sau', (r) => r.balanceOnHandAfter], ['Đang giữ sau', (r) => r.balanceReservedAfter],

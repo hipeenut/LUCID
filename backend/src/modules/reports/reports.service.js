@@ -222,10 +222,10 @@ export async function getBestSellersReport({ limit = 20, from = null, to = null 
        GROUP BY ri.order_item_id
      )
      SELECT pv.product_id,
-            p.name AS product_name,
+            COALESCE(p.name, oi.product_name_snapshot) AS product_name,
             p.slug AS product_slug,
             oi.variant_id,
-            pv.sku,
+            COALESCE(pv.sku, oi.sku_snapshot) AS sku,
             COALESCE(SUM(CASE WHEN NOT oi.is_gift THEN GREATEST(0, oi.quantity - COALESCE(rb.returned_qty, 0)) ELSE 0 END), 0)::int AS net_sold_qty,
             COALESCE(SUM(CASE WHEN oi.is_gift THEN oi.quantity ELSE 0 END), 0)::int AS gift_qty,
             ROUND(COALESCE(SUM(CASE WHEN NOT oi.is_gift THEN
@@ -235,15 +235,15 @@ export async function getBestSellersReport({ limit = 20, from = null, to = null 
      FROM order_items oi
      JOIN orders o ON o.order_id = oi.order_id
      JOIN payments pay ON pay.order_id = o.order_id
-     JOIN product_variants pv ON pv.variant_id = oi.variant_id
-     JOIN products p ON p.product_id = pv.product_id
+     LEFT JOIN product_variants pv ON pv.variant_id = oi.variant_id
+     LEFT JOIN products p ON p.product_id = pv.product_id
      LEFT JOIN returned_by_oi rb ON rb.order_item_id = oi.order_item_id
      WHERE o.status IN ('DELIVERED', 'COMPLETED')
        AND pay.status IN ('COLLECTED', 'PARTIALLY_REFUNDED', 'REFUNDED')
        AND pay.collected_at IS NOT NULL
        AND ($1::date IS NULL OR (pay.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date)
        AND ($2::date IS NULL OR (pay.collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date)
-     GROUP BY pv.product_id, p.name, p.slug, oi.variant_id, pv.sku
+     GROUP BY pv.product_id, COALESCE(p.name, oi.product_name_snapshot), p.slug, oi.variant_id, COALESCE(pv.sku, oi.sku_snapshot)
      ORDER BY net_sold_qty DESC, net_sales_amount DESC
      LIMIT $3`,
     [from, to, safeLimit]

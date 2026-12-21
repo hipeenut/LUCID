@@ -34,7 +34,10 @@ const PUBLIC_SORT_WHITELIST = {
 export async function listPublicCategories() {
   const res = await pool.query(
     `SELECT category_id, parent_id, name, slug, sort_order
-     FROM categories WHERE status = 'ACTIVE' ORDER BY sort_order ASC, category_id ASC`
+     FROM categories c
+     WHERE c.status = 'ACTIVE'
+       AND NOT EXISTS (SELECT 1 FROM recycle_bin z WHERE z.kind = 'categories' AND z.id = c.category_id)
+     ORDER BY c.sort_order ASC, c.category_id ASC`
   );
   return res.rows.map((r) => ({
     categoryId: r.category_id,
@@ -55,6 +58,7 @@ export async function listPublicBrands() {
       AND p.status = 'ACTIVE'
       AND EXISTS (SELECT 1 FROM categories c WHERE c.category_id = p.category_id AND c.status = 'ACTIVE')
      WHERE b.status = 'ACTIVE'
+       AND NOT EXISTS (SELECT 1 FROM recycle_bin z WHERE z.kind = 'brands' AND z.id = b.brand_id)
      GROUP BY b.brand_id
      ORDER BY b.name ASC`
   );

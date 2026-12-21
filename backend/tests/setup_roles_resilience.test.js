@@ -159,8 +159,8 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     expect(summary.total_tables).toBe(51);
     expect(summary.rls_tables).toBe(51);
     expect(summary.total_policies).toBe(90);
-    expect(summary.functions).toBe(58);
-    expect(summary.triggers).toBe(72);
+    expect(summary.functions).toBe(67);
+    expect(summary.triggers).toBe(79);
 
     // Zero duplicate permissive policies on the same (tablename, roles, cmd) and no redundant lucid_app_catalog_read
     const dups = await adminClient.query(`

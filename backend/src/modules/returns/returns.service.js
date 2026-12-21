@@ -42,8 +42,8 @@ async function fetchHydratedReturn(client, returnId, { includeUnitCost = false }
               oi.variant_id, oi.product_name_snapshot, oi.sku_snapshot, oi.color_name_snapshot, oi.size_code_snapshot,
               oi.quantity AS ordered_quantity, oi.unit_price${unitCostCol}, oi.line_total, oi.is_gift,
               oi.gift_reference_price,
-              epv.sku AS exchange_sku, epv.selling_price AS exchange_price,
-              ep.name AS exchange_product_name, eco.name AS exchange_color_name, esz.size_code AS exchange_size_code
+              COALESCE(epv.sku, ri.exchange_sku_snapshot) AS exchange_sku, epv.selling_price AS exchange_price,
+              COALESCE(ep.name, ri.exchange_product_name_snapshot) AS exchange_product_name, eco.name AS exchange_color_name, esz.size_code AS exchange_size_code
        FROM return_items ri
        JOIN order_items oi ON oi.order_item_id = ri.order_item_id
        LEFT JOIN product_variants epv ON epv.variant_id = ri.exchange_variant_id

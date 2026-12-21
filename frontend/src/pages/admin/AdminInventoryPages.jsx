@@ -34,6 +34,7 @@ const MOVEMENT_TYPE_LABELS = {
   RETURN_RESTOCK: 'Nhập lại hàng trả',
   DELIVERY_FAILED_RESTOCK: 'Nhập hàng giao thất bại',
   FAILED_DELIVERY_RECONCILE: 'Nhập hàng giao thất bại',
+  LIFECYCLE_PURGE: 'Xuất hủy khi xóa vĩnh viễn',
 };
 
 const ISSUE_TYPE_LABELS = {

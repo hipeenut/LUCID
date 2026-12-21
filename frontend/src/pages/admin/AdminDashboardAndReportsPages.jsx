@@ -20,6 +20,9 @@ import { formatDate, formatDateTime, formatVnd, formatVndExact, PROMO_TYPE_LABEL
 const ProfitBarChart = lazy(() =>
   import('../../components/admin/ProfitBarChart.jsx').then((m) => ({ default: m.ProfitBarChart }))
 );
+const OrderStatusDonut = lazy(() =>
+  import('../../components/admin/ProfitBarChart.jsx').then((m) => ({ default: m.OrderStatusDonut }))
+);
 
 function KpiCard({ label, value, subtext, accent = false }) {
   return (
@@ -74,6 +77,8 @@ export function AdminDashboardPage() {
     month: row.report_month,
     revenue: Number(row.net_merchandise_revenue),
     cogs: Number(row.net_cogs),
+    grossCogs: Number(row.gross_cogs || row.net_cogs),
+    reversedCogs: Number(row.reversed_cogs || 0),
     profit: Number(row.gross_profit),
   }));
 
@@ -138,17 +143,32 @@ export function AdminDashboardPage() {
         )}
       </div>
 
-      {/* Revenue & Profit Chart (ADMIN) */}
+      {/* Revenue & Profit Executive Chart (ADMIN) */}
       {hasRole('ADMIN') && profitSeries.length > 0 && (
         <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
-          <h2 className="font-serif text-2xl font-semibold text-ink">
-            Doanh thu thuần — Giá vốn — Lợi nhuận gộp theo tháng
-          </h2>
-          <div className="mt-5 h-72 w-full">
-            <Suspense fallback={<LoadingSkeleton rows={4} />}>
-              <ProfitBarChart data={profitSeries} />
-            </Suspense>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-[#EFECE6] pb-4">
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.16em] text-bronze-text uppercase">
+                Phân tích tài chính điều hành • UTC+7
+              </p>
+              <h2 className="mt-1 font-serif text-2xl font-semibold text-ink">
+                Doanh thu thuần — Giá vốn — Lợi nhuận gộp
+              </h2>
+            </div>
+            <Link
+              to="/admin/reports"
+              className="text-xs font-medium text-bronze-text hover:underline"
+            >
+              Xem báo cáo chi tiết →
+            </Link>
           </div>
+          <Suspense fallback={<LoadingSkeleton rows={5} />}>
+            <ProfitBarChart
+              data={profitSeries}
+              revenueSummary={data.revenue?.summary}
+              profitSummary={data.profit?.summary}
+            />
+          </Suspense>
         </section>
       )}
 
@@ -176,16 +196,27 @@ export function AdminDashboardPage() {
             {data.orderStatus.length === 0 ? (
               <p className="mt-4 text-sm text-muted-strong">Chưa có đơn hàng nào trong hệ thống.</p>
             ) : (
-              <div className="mt-4 divide-y divide-border">
-                {data.orderStatus.map((row) => (
-                  <div key={row.status} className="flex items-center justify-between py-2.5 text-sm">
-                    <StatusBadge status={row.status} />
-                    <div className="text-right tabular-nums">
-                      <span className="font-semibold text-ink">{row.order_count} đơn</span>
-                      <span className="ml-3 text-xs text-muted-strong">{formatVnd(row.total_amount)}</span>
-                    </div>
-                  </div>
-                ))}
+              <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:items-start">
+                <Suspense fallback={<div className="h-36 w-36 shrink-0" />}>
+                  <OrderStatusDonut rows={data.orderStatus} totalOrders={totalOrders} />
+                </Suspense>
+                <div className="w-full flex-1 divide-y divide-border">
+                  {data.orderStatus.map((row) => {
+                    const share = totalOrders > 0 ? Math.round((Number(row.order_count || 0) / totalOrders) * 100) : 0;
+                    return (
+                      <div key={row.status} className="space-y-1.5 py-2.5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <StatusBadge status={row.status} />
+                          <div className="text-right tabular-nums">
+                            <span className="font-semibold text-ink">{row.order_count} đơn</span>
+                            <span className="ml-2 text-xs text-muted-strong">({share}%)</span>
+                            <span className="ml-3 text-xs text-muted-strong">{formatVnd(row.total_amount)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </section>
@@ -201,20 +232,39 @@ export function AdminDashboardPage() {
               </Link>
             </div>
             <div className="mt-4 divide-y divide-border">
-              {data.membership.tiers.map((tier) => (
-                <div key={tier.tier_code} className="flex items-center justify-between py-2.5 text-sm">
-                  <div>
-                    <span className="font-medium text-ink">{tier.tier_name}</span>
-                    <span className="ml-2 text-xs text-muted-strong">
-                      (trần {formatVndExact(tier.order_value_limit)})
-                    </span>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <span className="font-semibold text-ink">{tier.customer_count} khách</span>
-                    <span className="ml-3 text-xs text-muted-strong">{formatVndExact(tier.total_net_spend)}</span>
-                  </div>
-                </div>
-              ))}
+              {(() => {
+                const maxSpend = Math.max(
+                  ...data.membership.tiers.map((t) => Number(t.total_net_spend || 0)),
+                  1
+                );
+                return data.membership.tiers.map((tier) => {
+                  const spendPct = Math.round((Number(tier.total_net_spend || 0) / maxSpend) * 100);
+                  return (
+                    <div key={tier.tier_code} className="space-y-1.5 py-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-medium text-ink">{tier.tier_name}</span>
+                          <span className="ml-2 text-xs text-muted-strong">
+                            (trần {formatVndExact(tier.order_value_limit)})
+                          </span>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <span className="font-semibold text-ink">{tier.customer_count} khách</span>
+                          <span className="ml-3 text-xs text-muted-strong">
+                            {formatVndExact(tier.total_net_spend)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden bg-[#F2EFE9]">
+                        <div
+                          className="h-full bg-[#B49B72] transition-all duration-500"
+                          style={{ width: `${Number(tier.total_net_spend || 0) > 0 ? Math.max(4, spendPct) : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
           </section>
         )}
@@ -542,6 +592,23 @@ export function AdminReportsPage() {
                 <KpiCard label="Giá vốn xuất bán" value={formatVnd(reportData.summary.grossCogs)} />
                 <KpiCard label="Hoàn nhập giá vốn" value={formatVnd(reportData.summary.reversedCogs)} />
               </div>
+              {(reportData.series || []).length > 0 && (
+                <section className="border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
+                  <Suspense fallback={<LoadingSkeleton rows={4} />}>
+                    <ProfitBarChart
+                      data={(reportData.series || []).map((row) => ({
+                        month: row.report_month,
+                        revenue: Number(row.net_merchandise_revenue),
+                        cogs: Number(row.net_cogs),
+                        grossCogs: Number(row.gross_cogs || row.net_cogs),
+                        reversedCogs: Number(row.reversed_cogs || 0),
+                        profit: Number(row.gross_profit),
+                      }))}
+                      profitSummary={reportData.summary}
+                    />
+                  </Suspense>
+                </section>
+              )}
               <div className="overflow-x-auto border border-border bg-canvas">
                 {(reportData.series || []).length === 0 ? (
                   <div className="p-6">
@@ -596,8 +663,8 @@ export function AdminReportsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border tabular-nums">
-                    {reportData.data.map((r) => (
-                      <tr key={r.variant_id}>
+                    {reportData.data.map((r, idx) => (
+                      <tr key={r.variant_id || `${r.sku}-${idx}`}>
                         <td data-label="SKU" className="px-4 py-3 font-mono">{r.sku}</td>
                         <td data-label="Sản phẩm" className="px-4 py-3 font-medium">{r.product_name}</td>
                         <td data-label="SL bán ròng" className="px-4 py-3 text-right font-semibold">{r.net_sold_qty}</td>

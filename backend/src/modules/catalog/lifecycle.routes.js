@@ -79,7 +79,15 @@ async function orderIdsForOperation(client, kind, idsList, operation) {
   return rows.map((r) => r.id);
 }
 
-const IMAGE_OWNING_KINDS = new Set(['products', 'variants', 'brands', 'banners']);
+const IMAGE_OWNING_KINDS = new Set([
+  'products',
+  'variants',
+  'brands',
+  'categories',
+  'colors',
+  'sizes',
+  'banners',
+]);
 
 async function mutate(req, res, operation) {
   const { kind } = req.validatedParams;
@@ -183,6 +191,7 @@ export function createLifecycleRouter() {
         `SELECT b.id::text,b.kind,b.label,b.previous_status AS "previousStatus",
       a.created_at AS "archivedAt",a.reason,u.full_name AS actor,b.batch_id::text AS "batchId",
       fn_recycle_reason(b.kind,b.id,'restore') AS "restoreReason",fn_recycle_reason(b.kind,b.id,'purge') AS "purgeReason",
+      fn_recycle_purge_impact(b.kind,b.id) AS "purgeImpact",
       (SELECT count(*)::int FROM recycle_bin z WHERE z.batch_id=b.batch_id AND z.id IS NOT NULL AND z.audit_id<>b.audit_id) AS "relatedCount"
       FROM recycle_bin b JOIN data_lifecycle_audit a USING(audit_id) JOIN users u ON u.user_id=a.actor_id
       WHERE b.kind=$1 AND b.id=$2`,

@@ -196,10 +196,13 @@ export async function listMovements({ variantId, movementType, page, limit, offs
   const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM stock_movements m ${where}`, params);
   params.push(limit, offset);
   const res = await pool.query(
-    `SELECT m.*, pv.sku, p.name AS product_name, u.full_name AS actor_name
+    `SELECT m.*,
+            COALESCE(pv.sku, m.sku_snapshot, 'SKU đã xóa') AS sku,
+            COALESCE(p.name, m.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
+            u.full_name AS actor_name
      FROM stock_movements m
-     JOIN product_variants pv ON pv.variant_id = m.variant_id
-     JOIN products p ON p.product_id = pv.product_id
+     LEFT JOIN product_variants pv ON pv.variant_id = m.variant_id
+     LEFT JOIN products p ON p.product_id = pv.product_id
      JOIN users u ON u.user_id = m.actor_id
      ${where}
      ORDER BY m.movement_id DESC
@@ -238,9 +241,9 @@ export async function listMovements({ variantId, movementType, page, limit, offs
 
 async function documentMovements(client, sourceColumn, id) {
   const { rows } = await client.query(
-    `SELECT m.*, pv.sku, u.full_name AS actor_name
+    `SELECT m.*, COALESCE(pv.sku, m.sku_snapshot, 'SKU đã xóa') AS sku, u.full_name AS actor_name
      FROM stock_movements m
-     JOIN product_variants pv ON pv.variant_id = m.variant_id
+     LEFT JOIN product_variants pv ON pv.variant_id = m.variant_id
      JOIN users u ON u.user_id = m.actor_id
      WHERE m.${sourceColumn} = $1 ORDER BY movement_id`, [id]);
   return rows.map((m) => ({
@@ -263,11 +266,11 @@ export async function listStockReceipts({ page, limit, offset, search, status })
   const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_receipts sr ${where}`,params);
   params.push(limit,offset);
   const res = await pool.query(
-    `SELECT sr.*, s.name AS supplier_name, u.full_name AS created_by_name,
+    `SELECT sr.*, COALESCE(s.name, sr.supplier_name_snapshot, 'Nhà cung cấp đã xóa') AS supplier_name, u.full_name AS created_by_name,
             (SELECT COUNT(*)::int FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS item_count,
             (SELECT COALESCE(SUM(sri.quantity * sri.unit_cost), 0)::NUMERIC(15,2) FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS total_cost
      FROM stock_receipts sr
-     JOIN suppliers s ON s.supplier_id = sr.supplier_id
+     LEFT JOIN suppliers s ON s.supplier_id = sr.supplier_id
      JOIN users u ON u.user_id = sr.created_by
      ${where}
      ORDER BY sr.receipt_id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -297,9 +300,10 @@ export async function getStockReceiptDetail(receiptId) {
   return withTransaction(async (client) => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const hRes = await client.query(
-      `SELECT sr.*, s.name AS supplier_name, u.full_name AS created_by_name, confirmer.full_name AS posted_by_name
+      `SELECT sr.*, COALESCE(s.name, sr.supplier_name_snapshot, 'Nhà cung cấp đã xóa') AS supplier_name,
+              u.full_name AS created_by_name, confirmer.full_name AS posted_by_name
        FROM stock_receipts sr
-       JOIN suppliers s ON s.supplier_id = sr.supplier_id
+       LEFT JOIN suppliers s ON s.supplier_id = sr.supplier_id
        JOIN users u ON u.user_id = sr.created_by
        LEFT JOIN users confirmer ON confirmer.user_id = sr.posted_by
        WHERE sr.receipt_id = $1`,
@@ -307,15 +311,19 @@ export async function getStockReceiptDetail(receiptId) {
     );
     if (hRes.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
     const itemsRes = await client.query(
-      `SELECT sri.*, pv.sku, p.name AS product_name, co.name AS color_name, sz.size_code,
+      `SELECT sri.*,
+              COALESCE(pv.sku, sri.sku_snapshot, 'SKU đã xóa') AS sku,
+              COALESCE(p.name, sri.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
+              COALESCE(co.name, sri.color_name_snapshot, '—') AS color_name,
+              COALESCE(sz.size_code, sri.size_code_snapshot, '—') AS size_code,
               (sri.quantity * sri.unit_cost) AS line_total,
               SUM(sri.quantity) OVER () AS total_quantity,
               SUM(sri.quantity * sri.unit_cost) OVER () AS total_cost
        FROM stock_receipt_items sri
-       JOIN product_variants pv ON pv.variant_id = sri.variant_id
-       JOIN products p ON p.product_id = pv.product_id
-       JOIN colors co ON co.color_id = pv.color_id
-       JOIN sizes sz ON sz.size_id = pv.size_id
+       LEFT JOIN product_variants pv ON pv.variant_id = sri.variant_id
+       LEFT JOIN products p ON p.product_id = pv.product_id
+       LEFT JOIN colors co ON co.color_id = pv.color_id
+       LEFT JOIN sizes sz ON sz.size_id = pv.size_id
        WHERE sri.receipt_id = $1 ORDER BY sri.receipt_item_id ASC`,
       [receiptId]
     );
@@ -486,15 +494,19 @@ export async function getStockIssueDetail(issueId) {
        LEFT JOIN orders o ON o.order_id = si.order_id WHERE si.issue_id = $1`, [issueId]);
     if (hRes.rowCount === 0) throw AppError.notFound('ISSUE_NOT_FOUND', 'Phiếu xuất kho không tồn tại.');
     const iRes = await client.query(
-      `SELECT sii.*, pv.sku, p.name AS product_name, co.name AS color_name, sz.size_code,
+      `SELECT sii.*,
+              COALESCE(pv.sku, sii.sku_snapshot, 'SKU đã xóa') AS sku,
+              COALESCE(p.name, sii.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
+              COALESCE(co.name, sii.color_name_snapshot, '—') AS color_name,
+              COALESCE(sz.size_code, sii.size_code_snapshot, '—') AS size_code,
               (sii.quantity * sii.unit_cost) AS line_total,
               SUM(sii.quantity) OVER () AS total_quantity,
               SUM(sii.quantity * sii.unit_cost) OVER () AS total_cost
        FROM stock_issue_items sii
-       JOIN product_variants pv ON pv.variant_id = sii.variant_id
-       JOIN products p ON p.product_id = pv.product_id
-       JOIN colors co ON co.color_id = pv.color_id
-       JOIN sizes sz ON sz.size_id = pv.size_id
+       LEFT JOIN product_variants pv ON pv.variant_id = sii.variant_id
+       LEFT JOIN products p ON p.product_id = pv.product_id
+       LEFT JOIN colors co ON co.color_id = pv.color_id
+       LEFT JOIN sizes sz ON sz.size_id = pv.size_id
        WHERE sii.issue_id = $1 ORDER BY sii.issue_item_id ASC`,
       [issueId]
     );
@@ -617,14 +629,18 @@ export async function getStockCheckDetail(checkId) {
        WHERE sc.check_id = $1`, [checkId]);
     if (hRes.rowCount === 0) throw AppError.notFound('STOCK_CHECK_NOT_FOUND', 'Phiếu kiểm kê không tồn tại.');
     const iRes = await client.query(
-      `SELECT sci.*, pv.sku, p.name AS product_name, co.name AS color_name, sz.size_code,
+      `SELECT sci.*,
+              COALESCE(pv.sku, sci.sku_snapshot, 'SKU đã xóa') AS sku,
+              COALESCE(p.name, sci.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
+              COALESCE(co.name, sci.color_name_snapshot, '—') AS color_name,
+              COALESCE(sz.size_code, sci.size_code_snapshot, '—') AS size_code,
               SUM(GREATEST(sci.adjustment_qty, 0)) OVER () AS total_surplus,
               SUM(GREATEST(-sci.adjustment_qty, 0)) OVER () AS total_shortage
        FROM stock_check_items sci
-       JOIN product_variants pv ON pv.variant_id = sci.variant_id
-       JOIN products p ON p.product_id = pv.product_id
-       JOIN colors co ON co.color_id = pv.color_id
-       JOIN sizes sz ON sz.size_id = pv.size_id
+       LEFT JOIN product_variants pv ON pv.variant_id = sci.variant_id
+       LEFT JOIN products p ON p.product_id = pv.product_id
+       LEFT JOIN colors co ON co.color_id = pv.color_id
+       LEFT JOIN sizes sz ON sz.size_id = pv.size_id
        WHERE sci.check_id = $1 ORDER BY sci.check_item_id ASC`,
       [checkId]
     );

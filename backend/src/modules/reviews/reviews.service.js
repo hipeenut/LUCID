@@ -64,11 +64,13 @@ export async function updateReview(userId, reviewId, { rating, content }) {
 export async function listMyReviews(userId) {
   const [reviewsRes, pendingRes] = await Promise.all([
     pool.query(
-      `SELECT r.review_id, r.order_item_id, r.product_id, p.name AS product_name, p.slug AS product_slug,
+      `SELECT r.review_id, r.order_item_id, r.product_id,
+              COALESCE(p.name, oi.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
+              p.slug AS product_slug,
               oi.sku_snapshot, oi.color_name_snapshot, oi.size_code_snapshot,
               r.rating, r.content, r.status, r.created_at, r.updated_at
        FROM reviews r
-       JOIN products p ON p.product_id = r.product_id
+       LEFT JOIN products p ON p.product_id = r.product_id
        JOIN order_items oi ON oi.order_item_id = r.order_item_id
        WHERE r.user_id = $1
        ORDER BY r.review_id DESC`,
@@ -117,11 +119,13 @@ export async function listAdminReviews({ status, rating, productId, page, limit,
   const [countRes, dataRes] = await Promise.all([
     pool.query(`SELECT COUNT(*)::int AS total FROM reviews r ${where}`, params),
     pool.query(
-      `SELECT r.review_id, r.order_item_id, r.product_id, p.name AS product_name,
+      `SELECT r.review_id, r.order_item_id, r.product_id,
+              COALESCE(p.name, oi.product_name_snapshot, 'Sản phẩm đã xóa') AS product_name,
               r.user_id, u.full_name AS author_name, u.email AS author_email,
               r.rating, r.content, r.status, r.hidden_reason, r.moderated_by, r.created_at, r.updated_at
        FROM reviews r
-       JOIN products p ON p.product_id = r.product_id
+       LEFT JOIN products p ON p.product_id = r.product_id
+       JOIN order_items oi ON oi.order_item_id = r.order_item_id
        JOIN users u ON u.user_id = r.user_id
        ${where}
        ORDER BY r.review_id DESC

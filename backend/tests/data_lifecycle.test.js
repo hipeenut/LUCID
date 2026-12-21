@@ -97,9 +97,9 @@ it('previews and hard-deletes a brand with a clean product and SKU, recording ac
   const result = await mutate(admin,'brands',[item.brand_id]);
   expect(result.status,JSON.stringify(result.body)).toBe(200);
   expect(result.body.results).toMatchObject([{ id:item.brand_id,action:'archived' }]);
-  expect((await purge(admin,'brands',[item.brand_id])).body.results[0].action).toBe('blocked');
-  expect((await purge(admin,'products',[item.product_id])).body.results[0].action).toBe('deleted');
-  expect((await purge(admin,'brands',[item.brand_id])).body.results[0].action).toBe('deleted');
+  const purgedBrand = await purge(admin,'brands',[item.brand_id]);
+  expect(purgedBrand.body.results[0].action).toBe('deleted');
+  expect((await db.query('SELECT FROM products WHERE product_id=$1',[item.product_id])).rowCount).toBe(0);
   expect((await db.query('SELECT FROM product_variants WHERE variant_id=$1',[item.variant_id])).rowCount).toBe(0);
   expect((await db.query('SELECT actor_id,reason FROM data_lifecycle_audit WHERE entity_kind=\'brands\' AND entity_id=$1',[item.brand_id])).rows)
     .toEqual(expect.arrayContaining([{ actor_id:admin.userId,reason:'Lifecycle integration test' },{ actor_id:admin.userId,reason:'Purge fixture' }]));
@@ -365,8 +365,10 @@ it('restores only the original batch, respects independent pauses and allows one
 
 it('authorizes the recycle bin by role and reports partial purge results',async()=>{
   const warehouse=await login('warehouse@lucid.local'), orders=await login('orders@lucid.local');
-  const clean=await fixture(), stocked=await fixture(2);
-  const ids=[clean.product_id,stocked.product_id];
+  const clean=await fixture(2), inFlight=await fixture(2);
+  const packingOrderId=await place(inFlight.variant_id);
+  for(const st of ['CONFIRMED','PACKING']) expect((await call(admin,'patch',`/admin/orders/${packingOrderId}/status`,{status:st})).status).toBe(200);
+  const ids=[clean.product_id,inFlight.product_id];
   await mutate(admin,'products',ids);
   const url='/admin/recycle-bin';
   for(const actor of [customer,orders]) expect((await call(actor,'get',url)).status).toBe(403);
@@ -377,10 +379,11 @@ it('authorizes the recycle bin by role and reports partial purge results',async(
   expect((await call(warehouse,'get',url)).body.kinds).toEqual(['suppliers']);
   const list=await call(admin,'get',url+'?kind=products&search=Lifecycle&limit=1');
   expect(list.body.data).toHaveLength(1);
-  const detail=await call(admin,'get',url+'/products/'+stocked.product_id);
+  const detail=await call(admin,'get',url+'/products/'+inFlight.product_id);
   expect(detail.body.purgeReason).toBeTruthy();
   expect((await call(admin,'post',url+'/products/purge',{ids,reason:'No confirmation'})).status).toBe(400);
   expect((await purge(admin,'products',ids)).body.results.map(x=>x.action)).toEqual(['deleted','blocked']);
+  expect((await call(admin,'post',`/admin/orders/${packingOrderId}/cancel`,{reason:'Cleanup fixture'})).status).toBe(200);
 });
 
 it('serializes checkout with archive without stranded reservations',async()=>{
@@ -562,4 +565,105 @@ it('locks an account with existing orders and preserves its transaction history'
   expect((await db.query('SELECT status FROM users WHERE user_id=$1', [customer.userId])).rows[0].status).toBe('LOCKED');
   expect((await db.query('SELECT user_id FROM orders WHERE order_id=$1', [orderId])).rows[0].user_id).toBe(customer.userId);
   expect((await call(customer, 'get', '/orders')).status).toBeGreaterThanOrEqual(400);
+});
+
+it('hides archived category immediately with no-store headers and cascades 1-click purge with warehouse snapshots preserved', async () => {
+  const item = await fixture(5);
+  const receiptRow = (await db.query('SELECT receipt_id FROM stock_receipt_items WHERE variant_id=$1 LIMIT 1', [item.variant_id])).rows[0];
+
+  // Archive product first (batch A), then archive category (batch B) — matching real admin flow
+  expect((await mutate(admin, 'products', [item.product_id])).body.results[0].action).toBe('archived');
+  expect((await mutate(admin, 'categories', [item.category_id])).body.results[0].action).toBe('archived');
+
+  // Public categories endpoint must immediately exclude archived category and disable stale caching
+  const pubCats = await request(app).get('/api/v1/categories');
+  expect(pubCats.status).toBe(200);
+  expect(pubCats.headers['cache-control']).toBe('no-store');
+  expect(pubCats.body.data.some((c) => c.categoryId === item.category_id)).toBe(false);
+
+  // Category detail in recycle bin must report purgeable (purgeReason = null) with full impact preview
+  const detail = await call(admin, 'get', '/admin/recycle-bin/categories/' + item.category_id);
+  expect(detail.status).toBe(200);
+  expect(detail.body.purgeReason).toBeNull();
+  expect(detail.body.purgeImpact).toMatchObject({
+    products: 1,
+    variants: 1,
+    stockOnHandToWriteOff: 5,
+    historicalReceiptsPreserved: 1,
+  });
+
+  // 1-click purge on category cascades cleanly to product & stocked SKU
+  const purged = await purge(admin, 'categories', [item.category_id]);
+  expect(purged.status).toBe(200);
+  expect(purged.body.results[0].action).toBe('deleted');
+  expect((await db.query('SELECT 1 FROM categories WHERE category_id=$1', [item.category_id])).rowCount).toBe(0);
+  expect((await db.query('SELECT 1 FROM products WHERE product_id=$1', [item.product_id])).rowCount).toBe(0);
+  expect((await db.query('SELECT 1 FROM product_variants WHERE variant_id=$1', [item.variant_id])).rowCount).toBe(0);
+
+  // Audited LIFECYCLE_PURGE stock write-off balances ledger to 0 and keeps snapshots
+  const writeOff = await db.query(
+    `SELECT movement_type, delta_on_hand, balance_on_hand_after, sku_snapshot, product_name_snapshot
+     FROM stock_movements WHERE source_type='LIFECYCLE' AND sku_snapshot IS NOT NULL ORDER BY movement_id DESC LIMIT 1`
+  );
+  expect(writeOff.rows[0]).toMatchObject({
+    movement_type: 'LIFECYCLE_PURGE',
+    delta_on_hand: -5,
+    balance_on_hand_after: 0,
+  });
+
+  // Posted stock receipt detail remains 100% readable via snapshots
+  const receiptDetail = await call(admin, 'get', '/admin/stock-receipts/' + receiptRow.receipt_id);
+  expect(receiptDetail.status).toBe(200);
+  expect(receiptDetail.body.items).toHaveLength(1);
+  expect(receiptDetail.body.items[0].sku).toBeTruthy();
+  expect(receiptDetail.body.items[0].productName).toBeTruthy();
+});
+
+it('preserves completed order history and best-seller reports after permanently deleting brand, product and SKU', async () => {
+  // Register fresh customer because previous test locked the shared customer
+  const reg = await request(app).post('/api/v1/auth/register')
+    .send({ email: uid() + '@lucid.test', fullName: 'Completed Purge Test', password: process.env.SEED_DEMO_PASSWORD });
+  expect(reg.status).toBe(201);
+  const { rows: [addr] } = await db.query(
+    `INSERT INTO addresses(user_id,recipient_name,phone,province,district,ward,street_address)
+     VALUES($1,'Fixture','0900000001','HN','BD','NX','100 Kim Ma') RETURNING address_id`, [reg.body.userId]
+  );
+  const buyer = { ...reg.body, addressId: addr.address_id };
+  const item = await fixture(4);
+  await db.query("INSERT INTO product_images(product_id,image_url) VALUES($1,'/uploads/completed-snap.jpg')", [item.product_id]);
+
+  const cart = await call(buyer, 'post', '/cart/items', { variantId: item.variant_id, quantity: 1 });
+  const created = await call(buyer, 'post', '/orders', {
+    addressId: buyer.addressId,
+    selectedCartItemIds: cart.body.items.map((i) => i.cartItemId),
+  }).set('Idempotency-Key', uid());
+  expect(created.status).toBe(201);
+  const oid = created.body.order_id;
+  for (const st of ['CONFIRMED', 'PACKING']) expect((await call(admin, 'patch', `/admin/orders/${oid}/status`, { status: st })).status).toBe(200);
+  expect((await call(admin, 'post', `/admin/orders/${oid}/issue-stock`)).status).toBe(200);
+  for (const st of ['SHIPPING', 'DELIVERED']) expect((await call(admin, 'patch', `/admin/orders/${oid}/status`, { status: st })).status).toBe(200);
+  expect((await call(admin, 'post', `/admin/orders/${oid}/confirm-cod`)).status).toBe(200);
+
+  // Archive and 1-click permanently delete the brand (cascading product + SKU)
+  expect((await mutate(admin, 'brands', [item.brand_id])).body.results[0].action).toBe('archived');
+  expect((await purge(admin, 'brands', [item.brand_id])).body.results[0].action).toBe('deleted');
+
+  // Both customer and admin still read full order details with snapshots intact
+  for (const [actor, url] of [[buyer, `/orders/${oid}`], [admin, `/admin/orders/${oid}`]]) {
+    const res = await call(actor, 'get', url);
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('COMPLETED');
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0]).toMatchObject({
+      variant_id: null,
+      is_available: false,
+      image_url_snapshot: '/uploads/completed-snap.jpg',
+    });
+    expect(res.body.items[0].brand_name_snapshot).toBeTruthy();
+    expect(res.body.items[0].sku_snapshot).toBeTruthy();
+  }
+
+  // Best-sellers view preserves sold SKU via snapshot
+  const best = await db.query('SELECT product_name, sku, net_sold_qty FROM vw_best_selling_products WHERE variant_id IS NULL');
+  expect(best.rowCount).toBeGreaterThanOrEqual(1);
 });
