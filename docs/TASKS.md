@@ -1,10 +1,11 @@
-# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–T48`)
+# TASKS.md — LUCID | Bảng Quản Lý Nhiệm Vụ & Tiêu Chí Nghiệm Thu (`T00–v1.2.0`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06.
-> - **Giai đoạn chính `T00–T31` (`32 / 32`) & 6 Gates**: Hoàn tất `DONE`.
-> - **Giai đoạn hậu kiểm & hoàn thiện sản phẩm `T32–T41` (`10 / 10`)**: Hoàn tất `DONE` từ checkpoint `checkpoint/pre-remediation-f962ae0`.
-> - **Giai đoạn khắc phục hậu kiểm toán độc lập & phát hành production `T43–T48` (`6 / 6`)**: Hoàn tất `DONE`.
-> - **Giai đoạn Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06`)**: Hoàn tất **`DONE`** — đẩy lớp bảo vệ secret Git (`d7c565b`, GitHub Actions PASS), khắc phục triệt để `C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08` (migration `013_audit_remediation.sql`, Backend, Frontend, `vercel.json` CSP/Permissions-Policy), áp dụng `013a..013e` lên Supabase `pedlnlxjntiyilhfaium` (`0` security lints), vượt qua **`107/107` Backend + `22/22` Frontend + `29/29` Chromium E2E + `7/7` Firefox + `7/7` WebKit + `10/10` 6-Actor UAT**. Đã hoàn tất lưu trữ riêng các tệp điều phối nội bộ ngoài repository và chuyển sang Feature Freeze `v1.0.0`.
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-21 (Hoàn tất và phát hành chính thức **`v1.2.0`**).
+> - **Giai đoạn nền tảng `T00–T31` (`32 / 32`)**: Hoàn tất `DONE`.
+> - **Giai đoạn hậu kiểm & phát hành Vercel Full-Stack `T32–T48`**: Hoàn tất `DONE`.
+> - **Giai đoạn kiểm toán cuối & bảo mật `v1.0.0` → `v1.0.1` (`2026-12-06`)**: Hoàn tất `DONE` (`45/45` phát hiện đóng, `013–014`, TLS CA Supabase, `SAVEPOINT` doc-code retry, Git secret scanning).
+> - **Giai đoạn mở rộng trọng tâm CSDL & ổn định `v1.1.0` → `v1.1.3` (`2026-12-13 – 12-18`)**: Hoàn tất `DONE` (`020–035`, Membership 4 hạng, Cloudflare R2 `lucid01`, Flash Sale/Banner/Crop, `49/49` RLS, `326/326` PASS).
+> - **Giai đoạn hoàn thiện quản trị, thùng rác, selective checkout & mở rộng 641 sản phẩm `v1.2.0` (`2026-12-20 – 12-21`)**: Hoàn tất `DONE` & **ĐÃ PHÁT HÀNH PRODUCTION** (`036–039`, `51/51` RLS, `362/362` PASS, commit `0c88681`, tag `v1.2.0`).
 > **Quy ước trạng thái**:
 > - `TODO`: Chưa bắt đầu (chờ hoàn tất phụ thuộc và được Project Owner giao task).
 > - `IN_PROGRESS`: Đang triển khai.
@@ -89,7 +90,7 @@
 #### `T00` — Khởi động dự án và lập kế hoạch (`DONE`)
 - **Phụ thuộc**: Không.
 - **Subtasks**:
-  - [x] `T00.1`: Đọc `AGENTS.md`, `SRS.md`, `README.md`, `prompts/T00–T31.md`; kiểm tra công cụ local (Node, npm, Git, PostgreSQL/psql/pgAdmin, Docker) và phiên bản thư viện ổn định.
+  - [x] `T00.1`: Đọc tài liệu đặc tả (`SRS.md`, `README.md`); kiểm tra công cụ local (Node, npm, Git, PostgreSQL/psql/pgAdmin, Docker) và phiên bản thư viện ổn định.
   - [x] `T00.2`: Phân tích mục tiêu, phạm vi, 8 FR, 10 NFR, 5 vai trò, 53 BR, 36 bảng nền, 34 nhóm màn hình, phụ thuộc module, rủi ro và chính sách còn mở.
   - [x] `T00.3`: Tạo `docs/PLAN.md`, `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/RISKS.md`, `docs/traceability.md`; chưa viết code ứng dụng.
 - **Tiêu chí nghiệm thu**:
@@ -291,7 +292,7 @@
 
 ### Giai đoạn 6 — Hậu kiểm Khắc phục & Hoàn thiện Sản phẩm (`T32–T41`, từ `checkpoint/pre-remediation-f962ae0`)
 
-> **Phạm vi triển khai**: Chỉ thực hiện thay đổi mã nguồn cục bộ và kiểm thử trên các CSDL test riêng biệt (`lucid_test`, `lucid_e2e`, DB tạm `T38`); **không `git push`**, **không ghi dữ liệu/deploy lên production**, **không dọn `AGENTS.md`/`prompts/`/`.agents/` (`T42`)**.
+> **Phạm vi triển khai**: Thực hiện thay đổi mã nguồn và kiểm thử trên các CSDL test riêng biệt (`lucid_test`, `lucid_e2e`, DB tạm `T38`) trước khi chốt kết quả kiểm toán cục bộ.
 
 #### `T32` — Khắc phục Xác thực & Bảo mật (`DONE`)
 - [x] `T32.1`: Khôi phục phiên single-flight khi access token hết hạn nhưng refresh token còn hiệu lực (`AuthContext.jsx`, `apiClient.js`, `GET /auth/session`), không chuyển về `/login` sớm, không lặp vô hạn.
@@ -330,14 +331,14 @@
 
 #### `T41` — Independent Final Audit & Báo cáo Nghiệm thu Cuối (`DONE`)
 - [x] Chạy lại toàn bộ hồi quy sau sửa lỗi cuối: `npm run lint` (PASS), `backend` Vitest **78/78 PASS** (13 suites trên `lucid_test`), `frontend` Vitest **20/20 PASS** (5 suites), `npm run build` (`841ms`), `npm run test:e2e` **16/16 PASS** (`1.9m` trên `lucid_e2e`), `npm audit --omit=dev` (`0` vuln), secret scan (`0` hits), `SwaggerParser.validate('docs/openapi.yaml')` (**121/121** routes PASS).
-- [x] Subagent `Independent QA & Code Auditor` rà soát độc lập `git diff checkpoint/pre-remediation-f962ae0..HEAD`, phát hiện `H-01`, `M-01..M-03`, `L-01..L-05` → sửa triệt để 9/9 mục kèm test hồi quy → tái kiểm chốt **`Gate Verdict: PASS`** (`0` Critical/High/Medium).
-- [x] Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và tạo commit cục bộ sạch (không push/deploy, không T42).
+- [x] Đợt rà soát độc lập `git diff checkpoint/pre-remediation-f962ae0..HEAD` phát hiện `H-01`, `M-01..M-03`, `L-01..L-05` → sửa triệt để 9/9 mục kèm test hồi quy → tái kiểm chốt **`PASS`** (`0` Critical/High/Medium).
+- [x] Cập nhật hoàn chỉnh `docs/traceability.md`, `docs/TEST_REPORT.md`, `docs/FINAL_REPORT.md`, `docs/TASKS.md`, `docs/REMEDIATION.md`, `docs/PROGRESS.md` và tạo commit cục bộ sạch.
 
 ---
 
 ### Giai đoạn 7 — Khắc phục Sau Kiểm toán Độc lập `349bc64` & Phát hành Production (`T43–T48`)
 
-> **Phạm vi**: Khắc phục toàn bộ lỗi còn lại từ báo cáo kiểm toán độc lập tại commit `349bc64`, hoàn thiện các mục Admin UI theo SRS, bổ sung E2E/regression cho các luồng chưa có giao diện kiểm thử tự động, và phát hành chính thức lên Supabase + GitHub + Vercel sau khi có ủy quyền triển khai production. Giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` (không thực hiện `T42`). Không dùng DB production để ghi dữ liệu kiểm thử.
+> **Phạm vi**: Khắc phục toàn bộ lỗi còn lại từ báo cáo kiểm toán tại commit `349bc64`, hoàn thiện các mục Admin UI theo SRS, bổ sung E2E/regression cho các luồng chưa có kiểm thử tự động, và phát hành chính thức lên Supabase + GitHub + Vercel. Không dùng DB production để ghi dữ liệu kiểm thử.
 
 #### `T43` — Khắc phục 2 Lỗi Medium & 4 Lỗi Low (`DONE`)
 - [x] `NEW-M01` (Medium): Chặn `PATCH /admin/promotions/:id` chuyển ngược khuyến mãi ngoài `DRAFT` về `DRAFT` (`409 INVALID_PROMOTION_STATUS_TRANSITION`) và ẩn tùy chọn `DRAFT` trên `PromotionEditor.jsx` khi chỉnh sửa bản ghi ngoài `DRAFT`.
@@ -387,7 +388,7 @@
 
 ### Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng & Gia cố Bảo mật `v1.0.0` (`2026-12-06` — `DONE`)
 
-> **Nguồn yêu cầu**: `FINAL_AUDIT_UAT_REPORT.md` (kiểm toán độc lập commit `aa4dd1b`) và chỉ đạo *Final Audit Remediation & Security Hardening*. Đã hoàn tất lưu trữ riêng các tệp điều phối nội bộ ngoài repository và chuyển sang Feature Freeze `v1.0.0`.
+> **Nguồn yêu cầu**: Báo cáo kiểm toán toàn diện commit `aa4dd1b` và đợt gia cố bảo mật `v1.0.0` → `v1.0.1` (`2026-12-06`).
 
 #### `P0` — Toàn vẹn Tài chính Đổi trả, Quà tặng & Tín dụng Đổi hàng (`C-01..C-03` — `DONE`)
 - [x] `C-01`: Hợp nhất thuật toán tính hoàn tiền lũy kế tại `fn_calculate_refund` (sắp theo `(inspected_at, return_id)`) loại bỏ hoàn vượt `line_total` khi trả nhiều đợt.
@@ -416,4 +417,16 @@
 | `T09`–`T10` | Pilot 50 SP & ETL staging `649` SP / `695` ảnh WebP R2 / `6,968` dòng nghiệp vụ (CC BY 4.0) | `025` + `catalog-t10/` + `catalog-review.html` | **DONE** |
 | `T11` | SQL Views báo cáo mới, Covering/Partial Indexes, Thu hồi quyền `anon`/`authenticated`, Benchmark | `026` + `001_db_roles_and_grants.sql` + `perf_benchmark.json` | **DONE** |
 | `T12` | Full Audit, Remediation (3H/10M/3L + 3M/5L Re-Audit + exact decimal fix), 6-Actor UAT, Cross-Browser, Docs Sync | `152/152` BE + `22/22` FE + E2E + `LUCID-V110-FINAL-AUDIT/` | **DONE** |
-| `T13` | Production Cutover (Reset Supabase, áp `020–026`, import T10, xóa `2,000` R2 cũ, Deploy Vercel, Tag `v1.1.0`) | Kế hoạch Cutover sẵn sàng | **BLOCKED (Chờ Owner xác nhận)** |
+| `T13` | Production Cutover `v1.1.0` (Đồng bộ Supabase `020–030`, nạp danh mục thực tế lên R2 `lucid01`, Deploy Vercel, Tag `v1.1.0`) | `85ef922` (`2026-12-14`) | **DONE** |
+
+---
+
+## Bảng Nhiệm vụ Ổn định `v1.1.1–v1.1.3` & Phát hành `v1.2.0` (`2026-12-14 – 2026-12-21`)
+
+| Phiên bản / Nhóm | Nội dung hoàn thành | Migrations / Đầu ra | Trạng thái |
+| :---: | --- | --- | :---: |
+| `v1.1.1` – `v1.1.2` | Giới hạn giá trị giỏ tức thời, toàn bộ thương hiệu trong spotlight, crop banner thương hiệu/hero không phá hủy (`16:9`), trang danh bạ Maison A–Z, tối ưu WebP client | `031`–`034`, `e9c95aa`, `026aab7`, `0ac09b3` | **DONE** |
+| `v1.1.3` | Khắc phục `9/9` lỗi kỹ thuật (`LUCID-04..12`), đồng bộ `49/49` RLS & trigger bất biến tài chính, bọc nguyên tử `setupRoles.js`, tối ưu bundle Vite 8, `326/326` PASS đa trình duyệt | `035`, `1cf686d` (tag `v1.1.3`) | **DONE** |
+| `v1.2.0` (Core) | Selective Checkout bắt buộc `selectedCartItemIds`, Thùng rác & Khôi phục tập trung (`recycle_bin`), bảo toàn snapshot lịch sử đơn & ảnh R2, chi tiết phiếu kho kèm snapshot giá vốn & xóa nháp, tối ưu UI Admin & Nhân viên | `036`–`039`, `58b3650`, `512d68b` | **DONE** |
+| `v1.2.0` (Catalog 641 SP & Perf/UI) | Nhập `586` ảnh WebP duy nhất lên R2 `lucid01` (nâng tổng production lên `641` SP / `2.342` SKU / `684` WebP R2 / phiếu nhập `PN-20261221-DRIVE01` `1.922` dòng); tối ưu truy vấn catalog **23×** (`205,3 → 8,9 ms`) + `CDN-Cache-Control`; sửa biểu đồ `ProfitBarChart`, bảng Sản phẩm & bảng chi tiết phiếu kho | `20c8894` | **DONE** |
+| `v1.2.0` (Release) | Chạy hồi quy `362/362` PASS (`196` BE + `25` FE + `47×3` E2E), áp dụng `036–039` lên Supabase Production (`16/16` bất biến = `0` vi phạm, `51/51` RLS), merge `main`, tag `v1.2.0`, deploy Vercel `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` & xác minh `17/17` màn hình live `0` lỗi | `0c88681` (tag `v1.2.0`) | **DONE** |

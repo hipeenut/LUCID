@@ -1,16 +1,27 @@
 # LUCID v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout
 
-Ứng viên phát hành từ `main` tại `1cf686d` trên nhánh `feature/v1.2.0`.
+- **Ngày phát hành chính thức**: `2026-12-21`
+- **Commit / Tag**: `0c88681cbf68e7bc53d4ffd01376acdf8137b0a6` (`main`, tag `v1.2.0`, merge `--no-ff` từ `feature/v1.2.0`)
+- **Production URL**: `https://lucid-fashion-boutique.vercel.app` (Vercel `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` · Supabase PostgreSQL 17.12 migration `039` · Cloudflare R2 `lucid01`)
 
-- Quản lý xóa và lưu trữ theo trạng thái nghiệp vụ, xem trước tác động, kiểm tra quyền và ghi audit.
-- Xem chi tiết phiếu nhập, xuất và kiểm kê theo thông tin lịch sử có sẵn; hủy/xóa nháp theo điều kiện an toàn.
-- Thanh toán COD theo các dòng khách chọn; giỏ không còn giới hạn theo hạng. Tiền hàng trước khuyến mãi của mỗi đơn chịu giới hạn theo hạng, tối đa 5 đơn PENDING.
-- Migrations tiến `036`, `037`, `038`, `039`. Cần hoàn tất kiểm thử và phê duyệt phát hành trước khi áp dụng production.
+### Điểm nổi bật của bản phát hành `v1.2.0`
 
-- Migration `039` bổ sung thùng rác tập trung theo quyền (`recycle_bin` bật RLS), khôi phục theo đợt đúng thứ tự cây danh mục & 11 nhóm dữ liệu, chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận. Giữ trạng thái tạm ngừng độc lập.
-- Lưu ảnh và thương hiệu trên dòng đơn mới (`brand_name_snapshot`, `image_url_snapshot`). Bảo vệ ảnh lịch sử khi dọn R2 và tự động dọn R2 sau commit khi xóa vĩnh viễn. Mua lại chỉ khả dụng với mặt hàng đang bán.
-- Hai API checkout (`POST /checkout/preview`, `POST /orders`) bắt buộc gửi `selectedCartItemIds`. Liên kết thiếu lựa chọn trở về giỏ hàng.
-- Tối ưu giao diện quản trị & nhân viên: thanh bên thu gọn, trả focus drawer/modal, đồng nhất thanh lọc `.admin-toolbar`, bảng thích ứng màn hình nhỏ, giữ bộ lọc URL (Sản phẩm, Đơn hàng, Chứng từ kho, Thùng rác), debounce tìm kiếm và chuẩn hóa hiển thị dấu tiếng Việt trên font serif tiêu đề.
+- **Thùng rác & Khôi phục tập trung (Migrations `037`, `039`)**: Nút Xóa trên 11 nhóm dữ liệu danh mục mặc định chuyển vào lưu trữ (`recycle_bin` bật RLS, ghi `data_lifecycle_audit`), tách biệt rõ với trạng thái tạm ngừng kinh doanh độc lập. Hỗ trợ xem trước phạm vi tác động, khôi phục đúng thứ tự phụ thuộc (cây danh mục, thương hiệu, sản phẩm, SKU), chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận (tuyệt đối không phá vỡ lịch sử giao dịch hoặc tồn kho).
+- **Bảo toàn Lịch sử Mua hàng & Cloudflare R2 (Migration `039`)**: Tự động chụp `brand_name_snapshot` và `image_url_snapshot` trên `order_items` cho đơn hàng mới; bảo vệ ảnh lịch sử khi dọn R2 và tự động kích hoạt dọn object không còn tham chiếu sau commit. Sản phẩm ngừng bán bị vô hiệu hóa nút mua lại nhưng đơn đang giao/COD vẫn xử lý bình thường.
+- **Selective Checkout nghiêm ngặt (Migration `036`)**: Bỏ giới hạn giỏ hàng theo hạng; khách chọn từng dòng giỏ để thanh toán COD. Cả `POST /checkout/preview` và `POST /orders` bắt buộc truyền `selectedCartItemIds` hợp lệ (trả `400` nếu thiếu/rỗng/trùng, `409` nếu sai chủ sở hữu). Tiền hàng trước khuyến mãi mỗi đơn chịu hạn mức `30/40/50/70` triệu đồng theo hạng, tối đa `5` đơn `PENDING`.
+- **Chi tiết Phiếu kho & Xóa Phiếu nháp (Migration `038`)**: Lưu snapshot giá vốn bình quân trước/sau khi nhập kho; giao diện chi tiết thống nhất cho phiếu nhập, phiếu xuất, phiếu kiểm kê kèm lịch sử biến động và xóa phiếu nháp an toàn.
+- **Mở rộng Danh mục Thực tế & Tối ưu Hiệu năng/UI**:
+  - Nạp mới `586` ảnh WebP duy nhất lên Cloudflare R2 (`lucid01`), nâng quy mô production lên **641 sản phẩm, 2.342 biến thể SKU, 684 ảnh WebP R2, 68 thương hiệu, 47 danh mục** (phiếu nhập `PN-20261221-DRIVE01` gồm `1.922` dòng / `37.885` sản vị).
+  - Tối ưu `listPublicProducts` dùng `COUNT(*) OVER()` + `LATERAL` + `CDN-Cache-Control`, giảm độ trễ catalog từ **`205,3 ms` → `8,9 ms`** trên bản sao 641 sản phẩm (**23×**) và `49,6 ms` trên production.
+  - Hoàn thiện UI Quản trị & Nhân viên: định dạng trục Y biểu đồ doanh thu (`180 tr`, `135 tr`...) chống cắt số, sửa ngắt chữ nút `XÓA`/`SỬA`, chống ngắt dòng số tiền/SKU và memoize bộ lọc trên phiếu kho `1.922` dòng, tối ưu sidebar thu gọn, `.admin-toolbar` và giữ bộ lọc URL.
+
+### Kết quả kiểm chứng phát hành `v1.2.0`
+
+- **Bộ kiểm thử tự động trên mã nguồn cố định**: **`362 / 362` PASS** (`196/196` Backend Vitest, `25/25` Frontend Vitest, `47/47` Chromium + `47/47` Firefox + `47/47` WebKit Playwright E2E gồm UAT 6 tác nhân & WCAG 2.1 AA), `0` lỗi ESLint, `0` lỗi build, `0` secret rò rỉ.
+- **Cơ sở dữ liệu Production**: Áp dụng thành công `036–039` (`51/51` bảng bật RLS, `16/16` bất biến toàn vẹn = `0` vi phạm, `0` cảnh báo bảo mật Error/Warn, `0` tác vụ dọn R2 tồn đọng).
+- **Xác minh trực tiếp trên Production (chỉ-đọc)**: `17/17` màn hình Storefront & Admin ở `1440×900` và `375×812` đạt `0` console error, `0` failed request, `0` ảnh vỡ, `0 px` tràn ngang; Vercel Runtime Errors = `0`.
+
+---
 
 ## Lịch sử v1.1.3 — Stability & Database Integrity Update
 

@@ -1,11 +1,11 @@
 # traceability.md — LUCID | Ma Trận Truy Vết Yêu Cầu (`FR / BR / NFR / TC / T32–T41`)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-03 (Chốt **T41 Independent Final Audit** trên tập mã nguồn cuối sau sửa `H-01`, `M-01..M-03`, `L-01..L-05`).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-21 (Đồng bộ phát hành chính thức **`v1.2.0`**, `362/362` test tự động PASS + xác minh live production).
 > **Quy ước trạng thái bằng chứng**:
-> - `VERIFIED`: Đã xác minh trực tiếp bằng kiểm thử thực tế (PostgreSQL thật `lucid_test`/`lucid_e2e`, Supertest, Vitest, Playwright Chromium, `pg_dump`/`pg_restore`, `EXPLAIN ANALYZE` hoặc kiểm toán mã nguồn độc lập) sau lần chỉnh sửa cuối.
-> - `PARTIAL`: Phần cốt lõi đã xác minh trên môi trường cục bộ/test, còn hạng mục có điều kiện ghi rõ nguyên nhân (ví dụ chưa đẩy/triển khai các commit cục bộ `T32–T41` lên production theo đúng chỉ thị của Project Owner).
+> - `VERIFIED`: Đã xác minh trực tiếp bằng kiểm thử thực tế (PostgreSQL thật `lucid_test`/`lucid_e2e`, Supertest, Vitest, Playwright Chromium/Firefox/WebKit, `pg_dump`/`pg_restore`, `EXPLAIN ANALYZE` hoặc kiểm chứng chỉ-đọc trên production) sau lần chỉnh sửa cuối.
+> - `PARTIAL`: Phần cốt lõi đã xác minh, còn hạng mục có điều kiện ghi rõ nguyên nhân.
 > - `FAILED` / `BLOCKED` / `NOT TESTED` / `NOT APPLICABLE`: Ghi rõ nguyên nhân nếu có (hiện tại: **0 `FAILED`**, **0 `BLOCKED`**).
-> **Báo cáo chi tiết**: [TEST_REPORT.md](TEST_REPORT.md) · [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) · [FINAL_REPORT.md](FINAL_REPORT.md).
+> **Báo cáo chi tiết**: [PROJECT_HISTORY.md](PROJECT_HISTORY.md) · [TEST_REPORT.md](TEST_REPORT.md) · [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) · [FINAL_REPORT.md](FINAL_REPORT.md).
 
 ---
 
@@ -162,36 +162,31 @@
 
 ---
 
-## 5. Ánh xạ Schema, OpenAPI & Giao diện Hiện hành
+## 5. Ánh xạ Schema, OpenAPI & Giao diện Hiện hành (`v1.2.0`)
 
-- **PostgreSQL Schema (`001–011`)**: **39 bảng** (`36` SRS core + `#37 schema_migrations` + `#38 return_status_history` + `#39 user_saved_vouchers`), **10 views**, **15 functions** (`8` domain + `7` trigger), **8 procedures**, **25 triggers**, **98 indexes** (gồm `uq_product_images_one_primary` đã áp dụng trên cả local và Supabase production), **258 constraints** ([ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md), [database/README.md](../database/README.md)).
-- **Hợp đồng REST API `/api/v1`**: [openapi.yaml](openapi.yaml) — **97 paths**, **121 operations** khớp **121 / 121** Express routes (`js-yaml` strict parse `OK`, `289` `$ref`, `0` lỗi).
-- **Giao diện (`34+` màn hình)**: 17 nhóm Storefront (`SF-01..17` + Ví Voucher `/account/vouchers` + `BrandBannerSlider`) & 17 nhóm Admin (`AD-01..17` + `/admin/profile` + full Edit Modals + Colors/Sizes Modals + Category `parentId` + Gallery Manager + Multi-page Pagination gồm Vouchers).
-
+- **PostgreSQL Schema (`001–014`, `020–039`)**: **51 bảng** (`51/51` bảng bật RLS), **34 migrations**, **12 views** (`security_invoker = true`), **58 functions**, **9 procedures**, **72 triggers**, **149 indexes**, **355 constraints** ([ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md), [database/README.md](../database/README.md)).
+- **Hợp đồng REST API `/api/v1`**: [openapi.yaml](openapi.yaml) (`1.2.0`, OpenAPI 3.0.3 hợp lệ).
+- **Giao diện**: Storefront (Trang chủ, Danh mục `641` SP, Danh bạ `68` thương hiệu Maison A–Z, Flash Sale, Gợi ý cho bạn, Chi tiết SP, Giỏ hàng chọn dòng, Selective Checkout, Hạng thành viên, Ví Voucher, Đơn hàng/Đổi trả/Đánh giá) và Admin Backoffice phân quyền động (Dashboard, 9 báo cáo, Sản phẩm/SKU/Danh mục/Thương hiệu/Màu/Size, Kho & Chi tiết phiếu kho, Nhà cung cấp, Khuyến mãi/Voucher/Flash Sale/Banner/Gợi ý, Đơn hàng/Đổi trả, Thành viên, Nhân viên/Khách hàng và **Thùng rác & Khôi phục** `/admin/recycle-bin`).
 
 ---
 
-## Phụ lục Truy vết Yêu cầu `v1.1.0` (`V110-01..V110-30`, `2026-12-13`)
+## 6. Truy vết Mở rộng `v1.1.0` → `v1.1.3` (`2026-12-13 – 12-18`, `VERIFIED & RELEASED`)
 
-> Ma trận đầy đủ dạng CSV kèm bằng chứng chi tiết lưu tại `C:/ProjectGit/LUCID-V110-FINAL-AUDIT/REQUIREMENT_TRACEABILITY.csv`. Tóm tắt trạng thái nghiệm thu trung thực:
+| Nhóm yêu cầu | Mã / Phiên bản | Trạng thái Kiểm thử & Production | Ghi chú bằng chứng |
+| --- | --- | :---: | --- |
+| Clean Rebuild & Bảo toàn `v1.0.1` | `v1.1.0` (`020–030`) | **VERIFIED & RELEASED** (`85ef922`) | Nhánh sạch từ `3f64baf`, giữ TLS CA + SAVEPOINT + 45 bản sửa cũ; diễn tập reset an toàn và cutover production `2026-12-14`. |
+| Membership 4 hạng, Order Limit & 5 `PENDING` | `v1.1.0` (`020–023`, `026`) | **VERIFIED & RELEASED** | `membership.test.js`, `order_value_limit.test.js`, `pending_order_limit.test.js`, `vw_membership_tier_summary`, `vw_pending_orders_summary`. |
+| Cloudflare R2 `lucid01`, Flash Sale, Hero Banner & Gợi ý | `v1.1.0`–`v1.1.2` (`024`, `027–033`) | **VERIFIED & RELEASED** | `STORAGE_DRIVER=r2`, `storage_cleanup_jobs`, crop banner `16:9` không phá hủy, Maison A–Z, tối ưu WebP client. |
+| Đồng bộ Schema/RLS, Atomic Roles & Ổn định Đa trình duyệt | `v1.1.3` (`034–035`, `1cf686d`) | **VERIFIED & RELEASED** | `035_reconcile_schema_drift_and_rls.sql`, `setup_roles_resilience.test.js`, `v113_financial_redelivery_and_r2.test.js`, `326/326` PASS trên 3 engine. |
 
-| Nhóm yêu cầu | Mã yêu cầu | Trạng thái Staging/Local | Trạng thái Production | Ghi chú bằng chứng |
-| --- | --- | :---: | :---: | --- |
-| Clean Rebuild & Bảo toàn v1.0.1 | `V110-01`, `V110-02`, `V110-04` | **PASS** | **PASS (chưa cutover)** | Branch sạch từ `3f64baf`, bảo toàn TLS CA + SAVEPOINT + 45 fix cũ; diễn tập reset giữ đủ `126` tài khoản trùng SHA-256. |
-| Reset Supabase & Reset R2 cũ | `V110-03`, `V110-05` | **PASS (Diễn tập & Backup)** | **BLOCKED (Chờ xác nhận Owner)** | `rehearseReset.js` đạt `--dry-run`/`--rollback`/`--simulate-failure` trên `41` bảng; `2.000` ảnh R2 cũ đã backup SHA-256, chưa xóa production vì chờ duyệt cutover. |
-| Dataset 5.000+ & Chất lượng ảnh CC BY 4.0 | `V110-06`..`V110-11` | **PASS** | Chờ Cutover | `6.968` dòng nghiệp vụ, `649` SP (9 danh mục: 8×73 + 65), `695` ảnh WebP CC BY 4.0 (Zenodo + ABO), `0` ảnh stock/giả mạo, đối soát R2 `695/695`. |
-| Cloudflare R2 thay Vercel Blob | `V110-12` | **PASS** | Chờ Cutover | `STORAGE_DRIVER=r2` + `storage_cleanup_jobs` + `writeProductImage` ngoài TX; giữ phương án rollback Vercel Blob; `r2.dev` chờ chốt Custom Domain. |
-| Membership 4 hạng & Quản trị | `V110-13`..`V110-17` | **PASS** | Chờ Cutover | Migration `020` + `026`, `membership.test.js` (`9/9`), `v110_reporting_security_audit.test.js` (`5/5`), `membership.spec.js` & `v110-audit-uat.spec.js` PASS. |
-| Strict Cart Limit, Order Limit & 5 PENDING | `V110-18`..`V110-22` | **PASS** | Chờ Cutover | Migrations `021–023`, `026`; `cart_sku_limit.test.js` (`8/8`), `order_value_limit.test.js` (`8/8`), `pending_order_limit.test.js` (`5/5`) kèm concurrent & stale snapshot tests PASS. |
-| PostgreSQL Integrity, Optimization & Reports | `V110-23`..`V110-25` | **PASS** | Chờ Cutover | `18/18` bất biến = `0` vi phạm; `Index Only Scan` (`0.004–0.005 ms`); API P50 `0.67–35.04 ms`, `0%` lỗi; `vw_membership_tier_summary` & `vw_pending_orders_summary`. |
-| Bảo mật, UAT 6 tác nhân, Backup/Restore & Docs | `V110-26`..`V110-29` | **PASS** *(GitHub Native toggle chờ Owner)* | Chờ Cutover | `0` secrets, `0` npm vulns, `0` grants `anon`/`authenticated`, `152` Backend + `22` Frontend + Chromium/Firefox/WebKit E2E + 6-Actor UAT PASS. |
-| Nghiệm thu triển khai thực tế | `V110-30` | **PASS (Staging)** | **BLOCKED (Chờ xác nhận Cutover)** | Production read-only smoke `6/6` `200 OK` (vẫn là `v1.0.1`); chưa triển khai `v1.1.0` & chưa tạo tag `v1.1.0` cho đến khi chủ dự án duyệt cutover. |
-## Traceability v1.2.0
+---
 
-| Yêu cầu | Thiết kế / triển khai | Kiểm thử |
-| --- | --- | --- |
-| V120-02..06 xóa, lưu trữ, phân quyền | `037`, lifecycle router, LifecycleDelete, existing cancellation routine | `data_lifecycle.test.js`, `setup_roles_resilience.test.js` |
-| V120-07 chi tiết kho, phiếu nháp | `038`, inventory service/router, AdminStockDocumentDetailPage | `inventory_promotions_pricing.test.js`, `v120-warehouse.spec.js` |
-| V120-08..09 giới hạn đơn và selected checkout | `036`, shopping/order/pricing service, CartPage/CheckoutPage | `cart_sku_limit.test.js`, `order_value_limit.test.js`, `pending_order_limit.test.js` và E2E tương ứng |
-| V120-10..11 toàn vẹn dữ liệu, ảnh R2 | Migration runner, role grants, storage cleanup | `schema.test.js`, `v113_financial_redelivery_and_r2.test.js`, diễn tập restore/R2 stage |
-| V120-12..16 kiểm thử, Git, tài liệu, phát hành và bàn giao | Nhánh `feature/v1.2.0`, báo cáo nghiệm thu ngoài repository | Báo cáo nghiệm thu chứa kết quả thực tế và mục còn chờ |
+## 7. Truy vết Hoàn thiện `v1.2.0` (`2026-12-20 – 12-21`, `VERIFIED & RELEASED`)
+
+| Yêu cầu | Thiết kế / triển khai | Bằng chứng kiểm thử & Phát hành | Trạng thái |
+| --- | --- | --- | :---: |
+| Vòng đời dữ liệu, Thùng rác & Khôi phục (`recycle_bin`), phân quyền theo vai trò | Migrations `037`, `039`; `lifecycle.routes.js`; `LifecycleDelete.jsx`; `AdminRecycleBinPage.jsx` | `data_lifecycle.test.js`, `setup_roles_resilience.test.js`, `v120-lifecycle.spec.js` (3 engine), live `/admin/recycle-bin` | **`VERIFIED`** |
+| Bảo toàn lịch sử mua hàng (`brand_name_snapshot`, `image_url_snapshot`) & bảo vệ ảnh R2 | Migration `039` (`trg_snapshot_order_catalog`), `storageCleanup.service.js`, `AccountPages.jsx` | `data_lifecycle.test.js`, `v113_financial_redelivery_and_r2.test.js`, kiểm thử R2 staging (`lucid-v113-staging`) | **`VERIFIED`** |
+| Chi tiết phiếu nhập/xuất/kiểm kê kèm snapshot giá vốn & xóa phiếu nháp | Migration `038`, `inventory.service.js`, `AdminStockDocumentDetailPage.jsx` | `inventory_promotions_pricing.test.js`, `v120-warehouse.spec.js`, live `/admin/stock-receipts/15` (`1.922` dòng) | **`VERIFIED`** |
+| Selective Checkout bắt buộc `selectedCartItemIds` & trần `30/40/50/70M` trước KM | Migration `036`, `shopping.service.js`, `pricing.service.js`, `orders.service.js`, `CartPage`/`CheckoutPage` | `cart_sku_limit.test.js`, `order_value_limit.test.js`, `pending_order_limit.test.js`, live `POST /checkout/preview` trả `400` khi thiếu/rỗng | **`VERIFIED`** |
+| Mở rộng 641 sản phẩm R2, tối ưu truy vấn 23×, tối ưu UI Admin & phát hành Production | `catalog.service.js` (`LATERAL` + `COUNT(*) OVER()`), `catalog.routes.js` (`CDN-Cache-Control`), `ProfitBarChart.jsx`, `UIKit.jsx`, `AdminCatalogPages.jsx` | **`362/362` PASS** (`196` BE + `25` FE + `47×3` E2E), Supabase `036–039` (`16/16` bất biến = `0`, `51/51` RLS), Vercel `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` (`17/17` màn hình live `0` lỗi) | **`VERIFIED`** |

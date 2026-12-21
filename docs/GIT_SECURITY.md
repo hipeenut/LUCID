@@ -1,6 +1,6 @@
 # LUCID — Git & GitHub Secret Protection Policy
 
-> Tài liệu bảo mật Git lâu dài của dự án LUCID (`v1.0.0`). Toàn bộ cơ chế bảo vệ Git hoạt động hoàn toàn độc lập, tiếp tục duy trì bảo vệ liên tục sau khi các tệp điều phối nội bộ đã được lưu trữ ngoài repository.
+> Tài liệu bảo mật Git lâu dài của dự án LUCID (duy trì từ `v1.0.0` đến `v1.2.0`). Toàn bộ cơ chế quét bí mật hoạt động tự động trên máy cục bộ và CI trước mọi commit/push.
 
 ## 1. Phân loại Thông tin Bí mật vs Cấu hình Công khai
 
@@ -12,7 +12,7 @@
 - Khóa ký JWT & phiên: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, cookie phiên `lucid_access_token` / `lucid_refresh_token`.
 - Private keys & chứng chỉ: `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `id_rsa`, `id_ed25519`.
 - Tệp xác thực & trạng thái phiên trình duyệt: `*credentials*.json`, `*service-account*.json`, `storageState*.json`, `playwright/.auth/`, `cookies*.json`, `*.har`.
-- Mật khẩu tài khoản kiểm thử hoặc production (`SEED_DEMO_PASSWORD`), bản sao lưu/dump CSDL (`*.dump`, `*.sql.bak`, `*.backup`), file log hoặc ảnh chụp màn hình/trace làm lộ thông tin xác thực, cấu hình MCP chứa token (`mcp*.json`, `.mcp.json`).
+- Mật khẩu tài khoản kiểm thử hoặc production (`SEED_DEMO_PASSWORD`), bản sao lưu/dump CSDL (`*.dump`, `*.sql.bak`, `*.backup`), file log hoặc ảnh chụp màn hình/trace làm lộ thông tin xác thực, tệp cấu hình cục bộ chứa khóa/token bí mật (`*.secret.json`, `*.local.json`).
 
 ### 1.2. Cấu hình Công khai Được Phép Lưu Trong Repository
 - `.env.example`, `backend/.env.example`, `frontend/.env.example`: **chỉ** chứa tên biến và giá trị minh họa an toàn (`change_me_*`, `replace_with_*`, `<project_ref>`).
@@ -37,7 +37,7 @@ npm run security:scan
 ```
 
 ### Bật GitHub Secret Scanning & Push Protection (Khuyến nghị bắt buộc trên GitHub UI)
-Vì repository `iamhailam/LUCID` là **public**, chủ repository nên xác nhận đã bật cả hai tính năng miễn phí tại:
+Vì repository `hipeenut/LUCID` là **public**, cần duy trì bật cả hai tính năng miễn phí tại:
 `GitHub → Settings → Code security and analysis → Secret scanning (Enabled) + Push protection (Enabled)`.
 
 ## 3. Quy trình Chuẩn Bắt buộc Trước Mọi Lần Commit & Push

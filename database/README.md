@@ -72,18 +72,22 @@ node backend/src/db/catalogImport.js <verified-feed.json> <catalog-import.ndjson
 Feed phiên bản 1 chứa dữ liệu đã kiểm định, SHA-256 ảnh gốc và WebP, thông tin nguồn cùng đường dẫn ảnh tương đối. Lệnh gắn SHA-256 của feed và prefix vào DB cục bộ. Khi gián đoạn, chạy lại cùng feed, DB và prefix. Khóa định danh của sản phẩm, SKU và ảnh giúp lượt chạy lại dùng đúng bản ghi. Hàng đợi dọn ảnh giữ ý định trước khi upload, sau đó hoàn tất cùng transaction ghi gallery.
 
 Giá tham khảo, giá mô phỏng và nguồn ảnh lưu trong các trường riêng. Tồn kho mở đầu và bổ sung đi qua `sp_receive_stock`. Kịch bản bán thử chỉ dùng tài khoản miền `t10.lucid.test`. Phép đối soát đếm bảng nghiệp vụ, truy lại giá vốn từ phiếu nhập và xác minh tổng tồn, giữ hàng, thanh toán và hồ sơ ảnh.
-## Schema v1.2.0 (PostgreSQL 16 local)
+## 6. Schema `v1.2.0` Hiện hành (Production Supabase PG 17.12 & Local PG 16/17 — `2026-12-21`)
 
-| Object | v1.1.3 production | v1.2.0 local sau migration và cấp quyền |
+| Đối tượng PostgreSQL | `v1.1.3` (trước nâng cấp) | **`v1.2.0` (đang vận hành trên Production & Local)** |
 | --- | ---: | ---: |
-| Migration | 30 | 34 |
-| Table | 49 | 51 |
-| RLS table | 49 | 51 |
-| View | 12 | 12 |
-| Function | 44 | 58 |
-| Procedure | 9 | 9 |
-| Trigger | 47 | 72 |
+| Migrations (`001–014`, `020–039`) | 30 | **34** |
+| Tables (`public`) | 49 | **51** (`+data_lifecycle_audit`, `+recycle_bin`) |
+| RLS Tables | 49 | **51 / 51** |
+| Views (`security_invoker = true`) | 12 | **12** |
+| Functions | 44 | **58** |
+| Procedures | 9 | **9** |
+| Triggers | 47 | **72** |
+| Indexes | 139 | **149** |
+| Constraints | 339 | **355** |
 
-Migration `036` bỏ hai trigger kiểm soát giỏ, giữ cột tương thích với giá trị NULL. `037` mở rộng vòng đời catalog và audit, `038` bổ sung snapshot MAC nhập kho và routine xóa phiếu nháp. Mọi migration trước `036` được giữ nguyên. Các số liệu production chỉ phản ánh v1.1.3 đang chạy.
-
-Migration `039` tạo thùng rác có RLS và snapshot đơn hàng. Không phân loại ngược trạng thái ngừng hoạt động cũ. Kiểm tra quyền theo [hướng dẫn triển khai](../docs/DEPLOYMENT.md).
+- Migration `036` bỏ hai trigger giới hạn giỏ hàng theo hạng, giữ cột tương thích với giá trị `NULL` và chuyển kiểm tra hạn mức đơn sang `subtotal` trước khuyến mãi trên các dòng được chọn.
+- Migration `037` mở rộng vòng đời xóa/lưu trữ dữ liệu danh mục và bảng nhật ký `data_lifecycle_audit`.
+- Migration `038` bổ sung snapshot giá vốn bình quân trước/sau khi nhập kho và routine xóa chứng từ kho nháp an toàn.
+- Migration `039` bổ sung bảng `recycle_bin` bật RLS, cơ chế khôi phục đúng thứ tự phụ thuộc, xóa vĩnh viễn có xác nhận và hai cột snapshot `brand_name_snapshot`, `image_url_snapshot` trên `order_items` (không suy diễn ngược cho đơn cũ).
+- Toàn bộ migrations `001–035` được giữ nguyên không chỉnh sửa; Supabase Production (`pedlnlxjntiyilhfaium`) đã áp dụng đầy đủ `036–039` với `16/16` bất biến toàn vẹn = `0` vi phạm. Xem quy trình triển khai & hoàn tác tại [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).

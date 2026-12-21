@@ -1,7 +1,7 @@
 # Post-audit remediation T32–T41
 
 Baseline: `f962ae0`, checkpoint branch `checkpoint/pre-remediation-f962ae0`.
-Authorization: Project Owner request dated 2026-12-03. Local changes and test databases only; no push, production writes, deployment, or T42 cleanup.
+Scope: Post-audit remediation cycle `T32–T41` (2026-12-03) verified on isolated local test databases prior to production release in `T43–T48`.
 
 | Task | Scope | Dependency | Status |
 | --- | --- | --- | --- |

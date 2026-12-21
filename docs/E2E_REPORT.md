@@ -1,7 +1,7 @@
 # LUCID — Báo cáo Kiểm thử E2E Trình duyệt & UI Polish (T28)
 
 - **Ngày thực hiện**: `2026-12-02`
-- **Môi trường kiểm thử thật**: Chromium (Playwright MCP) chạy trực tiếp với Frontend Vite (`http://localhost:5173`) + Backend Express (`http://localhost:4000`) + PostgreSQL 16.16 (`lucid_dev`, 118 SKU đã nhập kho qua `sp_receive_stock`, 5 loại khuyến mãi đang hiệu lực).
+- **Môi trường kiểm thử thật**: Chromium (Playwright) chạy trực tiếp với Frontend Vite (`http://localhost:5173`) + Backend Express (`http://localhost:4000`) + PostgreSQL 16.16 (`lucid_dev`, 118 SKU đã nhập kho qua `sp_receive_stock`, 5 loại khuyến mãi đang hiệu lực).
 - **Kết quả tổng quan**: **PASS (Toàn bộ luồng Khách hàng + Admin + 11 kiểm tra responsive `1440px`/`768px`/`375px` đều ĐẠT, 0 lỗi mạng, 0 ảnh vỡ, 0 tràn ngang)**.
 
 ## 1. Kết quả luồng End-to-End (Storefront → Admin → Báo cáo)

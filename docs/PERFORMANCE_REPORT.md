@@ -86,3 +86,28 @@
 
 - **Pool & Memory sau tải**: `totalCount = 10`, `idleCount = 10`, `waitingCount = 0` (**0 connection leak**), `heapUsed = 42.23 MB`.
 - **Đánh giá ngưỡng đề xuất cho đồ án**: Mọi truy vấn đơn mục tiêu `< 50 ms` P95 (thực đạt `1.64–36.73 ms`), burst đồng thời `< 500 ms` P95 (thực đạt `185.44 ms`) → **ĐẠT** vượt xa ngưỡng NFR `< 2.000 ms`.
+
+---
+
+## 5. Tối ưu Hiệu năng `v1.2.0` trên Dataset Thực tế `641` Sản phẩm / `2.342` SKU (`2026-12-21`)
+
+- **Bối cảnh**: Sau khi mở rộng danh mục production lên `641` sản phẩm, `2.342` biến thể SKU, `684` ảnh WebP R2, `68` thương hiệu và `47` danh mục, kiểm thử đo trực tiếp trên bản sao PostgreSQL 17.12 (`lucid_test_v120_prod641`) phát hiện `GET /api/v1/products?page=1&limit=24` mất **`205,3 ms`** do `listPublicProducts` thực thi CTE tổng hợp `variant_summary` (JOIN toàn bộ `2.342` SKU × `inventory`) lặp lại 2 lần tuần tự (`COUNT` + `DATA`) và thiếu header `CDN-Cache-Control`.
+- **Giải pháp (`20c8894`)**:
+  - Hợp nhất truy vấn bằng cửa sổ `COUNT(*) OVER()::int`, đẩy phép tổng hợp biến thể/tồn kho vào `LATERAL` để chỉ tính trên đúng `12–24` bản ghi thuộc trang hiện tại (với thứ tự `newest`/`name_asc`) hoặc trì hoãn JOIN `inventory` sau `LIMIT` (với `price_asc`/`price_desc`), giữ fallback đếm tổng chính xác khi `offset > 0` rơi vào trang rỗng.
+  - Bổ sung header chuẩn `CDN-Cache-Control: public, s-maxage=30, stale-while-revalidate=240` cho các tuyến catalog công khai để khai thác Vercel Edge CDN.
+  - Memoize bộ lọc tìm kiếm bảng chi tiết phiếu kho `1.922` dòng (`AdminStockDocumentDetailPage`) bằng `useMemo`.
+- **Kết quả đo thực tế Trước vs Sau**:
+
+| Endpoint / Tuyến đo | Trước tối ưu (Bản sao 641 SP) | Sau tối ưu (Bản sao 641 SP) | Production Live (`https://lucid-fashion-boutique.vercel.app`) |
+| --- | :---: | :---: | :---: |
+| `GET /api/v1/products?page=1&limit=24` | `205,3 ms` | **`8,9 ms` (nhanh 23×)** | **`49,6 ms`** (`x-vercel-cache: STALE`, `total = 641`) |
+| `GET /api/v1/products?sort=name_asc&limit=24` | — | **`8,5 ms`** | — |
+| `GET /api/v1/products?sort=price_asc&limit=12` | — | — | **`48,4 ms`** |
+| `GET /api/v1/products?category=...` | — | **`2,9 ms`** | — |
+| `GET /api/v1/products?brand=...` | — | **`9,6 ms`** | — |
+| `GET /api/v1/products?search=...` | — | **`27,0 ms`** | — |
+| `GET /api/v1/categories` (`47` danh mục) | — | — | **`44,9 ms`** |
+| `GET /api/v1/brands` (`68` thương hiệu) | — | — | **`65,4 ms`** |
+| `GET /api/v1/products/:slug` (`13` ảnh R2) | — | — | **`50,8 ms`** |
+| `GET /api/v1/ready` (Supabase PG 17) | — | — | **`116,9 ms`** (DB latency `22 ms`) |
+| `GET /api/v1/admin/stock-receipts/15` (`1.922` SKU) | — | — | **`510,6 ms`** |

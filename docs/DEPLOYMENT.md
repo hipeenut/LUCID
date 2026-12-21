@@ -1,15 +1,15 @@
 # LUCID — Triển khai bản Production HTTPS (Vercel Full-Stack + Supabase `LUCID`)
 
-## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` (`v1.0.1` — `2026-12-06`)
+## 0. Môi trường Production Đang Chạy Thực Tế: Vercel Full-Stack + Supabase `LUCID` + Cloudflare R2 (`v1.2.0` — `2026-12-21`)
 
-LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (thay thế Netlify), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`):
+LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** trực tiếp trên **Vercel** (`sin1`), kết nối tới **Supabase PostgreSQL 17.12** (Organization `LUCID`, project `pedlnlxjntiyilhfaium`, Singapore `ap-southeast-1`) và lưu trữ ảnh trên **Cloudflare R2 (`lucid01`)**:
 
 | Thành phần | Nền tảng | Định danh / URL đang chạy |
 | --- | --- | --- |
-| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, `READY`, `0` runtime errors, bật `Content-Security-Policy` & `Permissions-Policy`) |
-| **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`, `sharp` Linux x64 hoạt động `0` runtime errors), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
-| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | 39 bảng, **14 migrations** (đã áp dụng `010_user_saved_vouchers`, `011_product_image_primary`, `013a..013e` và `014_audit_final_hardening`), 10 views (`security_invoker = true`), 22 functions, 9 procedures, 31 triggers, 108 indexes, RLS toàn bộ bảng (`Security Advisors = 0 lints`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`) |
-| **Lưu trữ ảnh upload sản phẩm** | **Vercel Blob** (`STORAGE_DRIVER=vercel-blob`) | Store `lucid-product-uploads` (`store_fPMzrh7mkVpNp7KZ`, Singapore `sin1`, `BLOB_READ_WRITE_TOKEN` tự động gắn) |
+| **Website (Storefront + Admin + REST API cùng origin)** | **Vercel** (Hobby · Node `24.x` · Region `sin1`) | **`https://lucid-fashion-boutique.vercel.app`** (Project `prj_h9YdwktAY2gmA71LntJC1gIQgNba`, Deploy **`dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ`**, `READY`, commit `0c88681` / tag `v1.2.0`, `0` runtime errors, bật `Content-Security-Policy` & `Permissions-Policy`) |
+| **Express 5 REST API (`/api/v1/*`)** | **Vercel Serverless Functions** (`sin1`) | Root `vercel.json` + `api/index.mjs` export `createApp()` (`attachDatabasePool` từ `@vercel/functions`, `sharp` Linux x64, `CDN-Cache-Control` cho catalog công khai), rewrite `/api/(.*)` & `/uploads/(.*)` → `/api/index.mjs` |
+| **Cơ sở dữ liệu PostgreSQL 17.12** | **Supabase** (`LUCID` / `pedlnlxjntiyilhfaium`) | **51 bảng**, **34 migrations (`001–014`, `020–039`)**, 12 views (`security_invoker = true`), 58 functions, 9 procedures, 72 triggers, 149 indexes, 355 constraints, **51/51 bảng bật RLS** (`Security Advisors = 0 Error / 0 Warn`), role hạn quyền `lucid_vercel` (kế thừa `lucid_app`), dữ liệu `641` sản phẩm / `2.342` SKU |
+| **Lưu trữ ảnh sản phẩm & banner** | **Cloudflare R2** (`STORAGE_DRIVER=r2`) | Bucket `lucid01` (`684` ảnh WebP đã xác minh + outbox dọn rác `storage_cleanup_jobs` bảo vệ ảnh lịch sử đơn hàng) |
 
 - **Cài đặt trên Vercel Project (Deploy từ gốc Repository — Root Directory để trống `.`)**:
   - `Framework Preset`: **Other** (`vercel.json` tự khai báo `installCommand: npm --prefix backend install --omit=dev && npm --prefix frontend install --include=dev`, `buildCommand: npm --prefix frontend run build`, `outputDirectory: frontend/dist`, `functions`, `rewrites`, `headers`).
@@ -48,7 +48,7 @@ LUCID chạy triển khai trọn gói **Frontend + Backend API cùng origin** tr
 
 ## 1. Tài khoản và gói dịch vụ dự phòng (Render + Vercel + Neon + Cloudinary)
 
-Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` của `iamhailam/LUCID` trên Render và Vercel. Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
+Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` của `hipeenut/LUCID` trên Vercel (cấu hình Render được giữ như phương án dự phòng). Nhập thông tin đăng nhập và secret trực tiếp trong dashboard hoặc môi trường dòng lệnh riêng.
 
 | Dịch vụ | Gói dự kiến cho đồ án, kiểm tra ngày 2026-12-02 |
 | --- | --- |
@@ -117,21 +117,21 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 - Nhất quán PostgreSQL ↔ R2: `writeProductImage` tách hoàn toàn network I/O ra khỏi PostgreSQL transaction, đặt ý định dọn dẹp vào `storage_cleanup_jobs` trước khi upload, và kích hoạt `scheduleImmediateR2Cleanup` + CLI `backend/src/db/storage-cli.js` để thu gom object mồ côi khi lỗi DB hoặc thay/xóa ảnh.
 - Phương án Rollback về Vercel Blob vẫn được giữ nguyên (`STORAGE_DRIVER=vercel-blob` + `BLOB_READ_WRITE_TOKEN`) cho đến khi hoàn tất nghiệm thu production `v1.1.0`.
 
-### 6.2. Trạng thái Hiện tại & Quy trình Cutover Production (Chờ xác nhận riêng của chủ dự án)
-1. **Hiện trạng đã xác minh (`2026-12-13`)**:
-   - Production live (`https://lucid-fashion-boutique.vercel.app`, Supabase `pedlnlxjntiyilhfaium`, R2 `products/`) vẫn giữ nguyên trạng thái `v1.0.1` (`3f64baf`), chỉ kiểm chứng đọc (`6/6` endpoints `200 OK`).
-   - Toàn bộ bản sao lưu Supabase (`supabase-full.pg-dump.dpapi`, `database-roles.sql.dpapi`) và 2.000 ảnh R2 cũ (`legacy-image-backup`, `170.27 MB`) đã được kiểm chứng phục hồi ngoài repo.
-   - Diễn tập `rehearseReset.js` (`--dry-run`, `--rollback`, `--simulate-failure`) trên `lucid_restore_t10_provenance` (sau `020–026`) xác nhận bảo toàn 100% `5` bảng (`126` tài khoản, khớp SHA-256), reset sạch `41` bảng nghiệp vụ (`90` FK = `0` lỗi) và rollback nguyên vẹn `46/46` bảng.
-2. **Trình tự Cutover khi chủ dự án duyệt**:
-   - Bật chế độ bảo trì / tạm dừng ghi → tạo backup cuối cùng → áp dụng migrations tiến `020–026` lên Supabase → chạy reset có giao dịch bảo toàn `126` tài khoản → import dataset `649` SP / `6.968` bản ghi nghiệp vụ & `695` ảnh WebP R2 → xác minh `18/18` bất biến PostgreSQL → xóa đúng `2.000` object cũ theo deletion manifest → đồng bộ GitHub & deploy Vercel (`STORAGE_DRIVER=r2`) → chạy production read-only smoke test → chỉ tạo Git tag `v1.1.0` sau khi smoke test đạt 100%.
-# Quy trình v1.2.0 (release candidate)
+### 6.2. Lịch sử Cutover `v1.1.0` → `v1.1.3` (Đã hoàn tất)
+1. **Cutover `v1.1.0` (`2026-12-14`, tag `v1.1.0`)**: Sao lưu bản trước cutover ngoài repo, áp dụng migrations `020–030` lên Supabase `pedlnlxjntiyilhfaium`, chuyển `STORAGE_DRIVER=r2` trên Vercel và nạp bộ danh mục kiểm định lên bucket `lucid01`.
+2. **Nâng cấp `v1.1.1` → `v1.1.3` (`2026-12-14 – 12-18`, tag `v1.1.3`)**: Áp dụng migrations `031–035` (đồng bộ `49/49` RLS & trigger bất biến định danh tài chính), hoàn tất xác minh đa trình duyệt và triển khai trên `https://lucid-fashion-boutique.vercel.app`.
 
-1. Sao lưu Git và cơ sở dữ liệu; diễn tập restore trên PostgreSQL cô lập. Dùng PostgreSQL 17 tương thích để đọc archive Supabase PostgreSQL 17.
-2. Thử migration `036–039` trên database sạch và bản nâng cấp, kiểm tra checksum, role grants và dữ liệu lịch sử. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost.
-3. `STORAGE_DRIVER=local` cho E2E; R2 sử dụng bucket staging riêng và prefix thử nghiệm duy nhất. Preview Vercel chỉ được bật sau khi database và R2 của Preview được cô lập.
-   Nhánh `feature/v1.2.0` có `git.deploymentEnabled: false` riêng trong `vercel.json` để có thể push source mà không tạo Preview tự động sử dụng tài nguyên production.
-4. Sau khi được phép phát hành, tạm dừng luồng ghi nếu cần, chạy migration bằng vai trò quản trị, xác minh schema và triển khai đồng bộ backend/frontend. Phiên bản cũ không tương thích chính sách hạn mức mới; điều phối cutover có kiểm soát.
-5. Khi lỗi trước commit, migration runner rollback transaction. Sau commit, cần migration sửa tiến và phiên bản ứng dụng tương thích. Chỉ sử dụng restore snapshot sau khi đối soát toàn bộ giao dịch phát sinh trong thời gian chuyển đổi.
+---
 
-6. Từ 035 chạy lần lượt 036, 037, 038, 039 bằng migration runner. Từ 038 chỉ thêm 039. Kiểm tra checksum, 51 bảng có RLS, quyền SELECT trên recycle_bin và quyền EXECUTE của runtime. Không cấp quyền DELETE trực tiếp. Không chạy seed hoặc provision lại mật khẩu trên production. Sau commit xử lý outbox bằng `npm --prefix backend run db:storage-cleanup -- 25` với biến R2 đúng môi trường.
-7. Phát hành đồng bộ SPA và API, làm mới trang đang dùng cache cũ. URL checkout thiếu lựa chọn chuyển về giỏ. API cũ thiếu danh sách nhận 400. Nếu có sự cố, đóng ghi và tạm dừng worker, dùng bản tương thích 039 hoặc sửa tiến. Không đưa API tự chọn cả giỏ hay worker không kiểm tra ảnh lịch sử trở lại phục vụ. Khi phải khôi phục, restore bản sao trước cutover vào DB riêng, đối soát ghi phát sinh, tồn, quota, thanh toán, ảnh và quyền trước khi chuyển kết nối. Không sửa checksum hay xóa migration.
+## 7. Quy trình Phát hành & Rollback `v1.2.0` (Đã phát hành chính thức `2026-12-21`)
+
+### 7.1. Kết quả Phát hành Production `v1.2.0`
+- **Sao lưu trước phát hành**: Đã sao lưu đầy đủ dữ liệu `641` sản phẩm trên Supabase bằng `pg_dump -Fc` (PG 17.12) và diễn tập restore + nâng cấp `036–039` trên DB cô lập (`16/16` bất biến = `0` vi phạm).
+- **Áp dụng Migration Production**: Chạy lần lượt `036_selective_checkout`, `037_data_lifecycle`, `038_warehouse_details_and_deletion`, `039_recycle_and_order_snapshots` trên Supabase `pedlnlxjntiyilhfaium` (`51/51` RLS, `16/16` bất biến = `0` vi phạm, `0` lỗi bảo mật, `0` tác vụ `storage_cleanup_jobs` tồn đọng).
+- **Đồng bộ GitHub & Vercel Production**: Merge `--no-ff feature/v1.2.0` → `main` (`0c88681`), gắn tag `v1.2.0` → Vercel Deployment `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` đạt **`READY`** trong `20s`, `0` runtime errors, `17/17` màn hình live pass.
+
+### 7.2. Quy trình Chuẩn & Xử lý Sự cố / Rollback
+1. Luôn sao lưu bằng `pg_dump -Fc` (PostgreSQL 17 tương thích) và diễn tập restore + chạy migration trên DB cô lập trước khi áp dụng production.
+2. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost; dùng `STORAGE_DRIVER=local` cho E2E và bucket staging riêng cho kiểm thử R2. Không chạy seed hoặc cấp lại mật khẩu role trên production.
+3. Khi chạy migration tiến (`036–039`), kiểm tra checksum, `51/51` bảng bật RLS, quyền `SELECT` trên `recycle_bin`, quyền `EXECUTE` của runtime và tuyệt đối không cấp `DELETE` trực tiếp cho `lucid_app`/`lucid_vercel`. Sau khi có thao tác xóa vĩnh viễn có thể xử lý outbox bằng `npm --prefix backend run db:storage-cleanup -- 25`.
+4. Nếu migration lỗi trước commit, runner tự rollback transaction. Nếu ứng dụng gặp sự cố sau commit, tạm dừng ghi, xử lý bằng migration sửa tiến hoặc rollback deployment Vercel về bản tương thích gần nhất (`dpl_DxJfjG8Qr3GrvMZhCw1UZHr1pA4C` cho `v1.1.3` chỉ khi tương thích schema); không đưa API tự chọn toàn giỏ hay worker bỏ qua kiểm tra ảnh lịch sử trở lại phục vụ. Chỉ restore snapshot vào DB riêng sau khi đối soát toàn bộ giao dịch phát sinh; không sửa checksum hay xóa migration đã áp dụng.

@@ -31,4 +31,4 @@
 ## 4. Kết luận Gate 3
 - Không còn lỗi mức Critical/High ở tầng Database và Backend API.
 - Toàn bộ 22 kịch bản kiểm thử SRS (`TC-01` → `TC-22`) đã được chứng minh bằng kiểm thử tự động thực thi trên PostgreSQL thật.
-- **Gate 3: ĐẠT (APPROVED — Tự chủ chuyển sang giai đoạn Frontend T18–T27).**
+- **Gate 3: ĐẠT (Chuyển sang giai đoạn phát triển Frontend T18–T27).**

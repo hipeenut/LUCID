@@ -2,25 +2,31 @@
 
 Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/).
 
-## [1.2.0] — Release candidate
+## [1.2.0] — 2026-12-21 (`0c88681`, tag `v1.2.0`)
 
 ### Added
 
-- Migration `039` bổ sung thùng rác tập trung theo quyền (`recycle_bin` bật RLS), khôi phục theo đợt đúng thứ tự cây danh mục & 11 nhóm dữ liệu, chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận (bảo toàn lịch sử giao dịch và nguồn gốc ảnh).
-- Lưu ảnh và thương hiệu trên dòng đơn mới (`brand_name_snapshot`, `image_url_snapshot`). Bảo vệ ảnh lịch sử khi dọn R2 và tự động kích hoạt dọn R2 sau commit khi xóa vĩnh viễn. Mua lại chỉ khả dụng với mặt hàng đang bán.
-- Hai API checkout (`POST /checkout/preview`, `POST /orders`) bắt buộc gửi `selectedCartItemIds` hợp lệ, không âm thầm thanh toán toàn giỏ. Liên kết thiếu lựa chọn trở về giỏ hàng.
-- Tối ưu giao diện Admin & Nhân viên: thanh bên thu gọn & trả focus mobile drawer, đồng nhất `.admin-toolbar`, bảng thích ứng màn hình nhỏ trên toàn bộ phân hệ kể cả Khuyến mãi, giữ bộ lọc URL khi xem chi tiết (Sản phẩm, Đơn hàng, Chứng từ kho, Thùng rác), debounce tìm kiếm bằng `AbortController` và sửa lỗi hiển thị dấu tiếng Việt trên font serif tiêu đề.
-
-- Migration `036`: thanh toán phần giỏ được chọn, kiểm tra tiền hàng trước khuyến mãi, loại bỏ giới hạn giỏ theo hạng.
-- Migration `037`: xử lý xóa/lưu trữ, xem tác động, nhật ký vòng đời, hủy đơn chưa đóng gói đủ điều kiện và cảnh báo nhân viên.
-- Migration `038`: ảnh chụp giá vốn nhập trước/sau, truy vấn chi tiết phiếu kho và xóa chứng từ nháp có kiểm soát.
-- Giao diện lựa chọn nhiều dòng giỏ, quản lý xóa theo từng bản ghi/hàng loạt, trang chi tiết phiếu kho với lịch sử biến động.
+- Migration `036`: thanh toán phần giỏ được chọn (`selectedCartItemIds`), kiểm tra tiền hàng trước khuyến mãi, loại bỏ giới hạn giỏ theo hạng.
+- Migration `037`: quản lý vòng đời xóa/lưu trữ, xem trước phạm vi tác động, nhật ký `data_lifecycle_audit`, tự động hủy đơn chưa đóng gói đủ điều kiện và cảnh báo nhân viên.
+- Migration `038`: ảnh chụp giá vốn nhập trước/sau, truy vấn chi tiết phiếu nhập/xuất/kiểm kê và xóa chứng từ nháp có kiểm soát.
+- Migration `039`: thùng rác tập trung theo quyền (`recycle_bin` bật RLS), khôi phục theo đợt đúng thứ tự cây danh mục & 11 nhóm dữ liệu, chặn sửa bản ghi đang lưu trữ, chặn khôi phục voucher/khuyến mãi hết hạn và xóa vĩnh viễn có xác nhận (bảo toàn lịch sử giao dịch và ảnh lịch sử).
+- Lưu ảnh và thương hiệu trên dòng đơn mới (`brand_name_snapshot`, `image_url_snapshot`), bảo vệ ảnh lịch sử khi dọn R2 và tự động dọn R2 sau commit khi xóa vĩnh viễn; mua lại chỉ khả dụng với mặt hàng đang bán.
+- Mở rộng danh mục sản phẩm thực tế trên Supabase + Cloudflare R2 (`lucid01`) lên **641 sản phẩm, 2.342 SKU, 684 ảnh WebP R2, 68 thương hiệu, 47 danh mục** kèm phiếu nhập kho chính thức `PN-20261221-DRIVE01` (`1.922` dòng, `37.885` đơn vị).
+- Giao diện lựa chọn nhiều dòng giỏ, trang Thùng rác & Khôi phục (`/admin/recycle-bin`), trang Chi tiết phiếu kho (`/admin/stock-receipts/:id`, `stock-issues/:id`, `stock-checks/:id`) với lịch sử biến động.
 
 ### Changed
 
-- Giữ hạn mức đơn 30/40/50/70 triệu và tối đa 5 đơn PENDING; phí ship, voucher, Flash Sale và quà tặng không làm thay đổi điều kiện hạn mức tiền hàng.
-- Xác nhận lại khi preview checkout thay đổi; bảo toàn dòng giỏ chưa mua, đơn cũ và chứng từ đã ghi sổ.
-- Bổ sung bảo vệ database thử nghiệm, tham chiếu ảnh provenance và kiểm tra xóa theo trạng thái.
+- Hai API checkout (`POST /checkout/preview`, `POST /orders`) bắt buộc gửi `selectedCartItemIds` hợp lệ (không âm thầm thanh toán toàn giỏ); liên kết thiếu lựa chọn tự điều hướng về giỏ hàng.
+- Giữ hạn mức đơn `30/40/50/70` triệu đồng tiền hàng trước khuyến mãi và tối đa `5` đơn `PENDING`; phí vận chuyển, voucher, Flash Sale và quà tặng không làm thay đổi điều kiện hạn mức tiền hàng.
+- Tối ưu truy vấn `listPublicProducts` dùng `COUNT(*) OVER()` + `LATERAL` (giảm độ trễ từ `205,3 ms` xuống `8,9 ms` trên bản sao 641 sản phẩm) và bổ sung `CDN-Cache-Control` cho Vercel Edge CDN (`49,6 ms` trên production).
+- Tối ưu giao diện Admin & Nhân viên: thanh bên thu gọn & trả focus mobile drawer, đồng nhất `.admin-toolbar`, bảng thích ứng màn hình nhỏ, giữ bộ lọc URL khi xem chi tiết, debounce tìm kiếm bằng `AbortController`, chuẩn hóa font serif tiếng Việt.
+
+### Fixed
+
+- Khắc phục trục Y biểu đồ `ProfitBarChart` bị cắt chữ số đầu ở mốc trăm triệu VND bằng định dạng gọn tiếng Việt (`180 tr`, `135 tr`, `90 tr`, `45 tr`, `... tỷ`).
+- Khắc phục nút `XÓA` / `SỬA` trong Quản lý Sản phẩm bị ngắt giữa từ (`whitespace-nowrap`, `min-w-[940px]`).
+- Khắc phục số tiền & mã SKU bị xuống dòng giữa số trên trang chi tiết phiếu kho 1.922 dòng và memoize bộ lọc bảng bằng `useMemo`.
+- Phát hành chính thức lên Production: Supabase migrations `036–039` (`16/16` bất biến = `0` vi phạm, `51/51` RLS), Vercel `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` (`READY`, `0` runtime errors), xác minh `362/362` test tự động + `17/17` màn hình live.
 
 ## [1.1.3] — 2026-12-18
 
@@ -40,7 +46,6 @@ Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận th
 - **`frontend/vite.config.js`, `frontend/src/routes/AppRoutes.jsx`, `frontend/src/pages/admin/AdminDashboardAndReportsPages.jsx`** (`LUCID-08`): Cấu hình Rolldown `codeSplitting.groups` (`vendor-react`, `vendor-charts`, `vendor-icons`), lazy-load các route phụ Storefront và biểu đồ `ProfitBarChart` (không thay đổi `chunkSizeWarningLimit`).
 - **Tài liệu CSDL & OpenAPI** (`LUCID-09`): Đồng bộ `docs/NORMALIZATION.md`, `docs/ERD.md`, `docs/DATA_DICTIONARY.md`, `database/README.md`, `docs/DECISIONS.md` (`DEC-37..DEC-41`), `docs/SRS.md`, `docs/ACCESS_MATRIX.md`, `docs/state-machines.md`, `docs/TEST_REPORT.md` (§10), `README.md` theo đúng **49 bảng gốc / 30 migrations**, nâng `docs/openapi.yaml` lên `1.1.3` (`116` paths / `148` ops).
 - **Đồng bộ phiên bản**: Cập nhật `"1.1.3"` cho `package.json`, `backend/package.json`, `backend/package-lock.json`, `frontend/package.json`, `frontend/package-lock.json`, `shared/package.json`.
-- **Dọn dẹp tài liệu AI nội bộ**: Lưu nhật ký gốc ngoài repo, thay bằng bảng mốc kỹ thuật công khai sạch kèm khai báo minh bạch học thuật về sử dụng AI.
 
 ### Fixed
 - PostgreSQL 17 thu hồi quyền `EXECUTE` mặc định của `PUBLIC` theo từng role tạo routine. Migration 035 và setupRoles kiểm tra cả định nghĩa policy, khôi phục quyền đọc voucher và thu hồi quyền ghi dư trên sổ cái và view báo cáo.

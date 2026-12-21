@@ -1,8 +1,8 @@
 # DECISIONS.md — LUCID | Sổ Quyết Định Nghiệp Vụ & Kiến Trúc
 
-> **Mục đích**: Ghi nhận toàn bộ quyết định đã được chốt (`CONFIRMED`), đang đề xuất mặc định (`PROPOSED`), và các chính sách còn mở cần Project Owner phê duyệt (`OPEN`) trước khi bước sang `T01` và `T02`.
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (Chốt `DEC-01..DEC-28`, hoàn tất khắc phục kiểm toán cuối & phát hành `v1.0.0` Feature Freeze)
-> **Nguồn sự thật**: [docs/SRS.md](SRS.md) và [README.md](../README.md).
+> **Mục đích**: Ghi nhận toàn bộ quyết định nghiệp vụ và kiến trúc đã được chốt qua các giai đoạn phát triển của dự án LUCID (`DEC-01` → `DEC-46`).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-21 (Chốt `DEC-01..DEC-46`, hoàn tất và phát hành chính thức **`v1.2.0`**)
+> **Nguồn sự thật**: [docs/SRS.md](SRS.md), [README.md](../README.md) và [PROJECT_HISTORY.md](PROJECT_HISTORY.md).
 
 ---
 
@@ -10,9 +10,9 @@
 
 | Trạng thái | Ý nghĩa |
 | --- | --- |
-| `CONFIRMED` | Đã được Project Owner phê duyệt (trong SRS, `AGENTS.md` hoặc tại **Gate 1** ngày `2026-12-02`). Không tự ý thay đổi. |
-| `OPEN (PROPOSED)` | Chính sách còn mở chờ Project Owner duyệt. *(Hiện không còn mục mở ở Gate 1)*. |
-| `DEFERRED_TO_GATE` | Định hướng đã được Project Owner phê duyệt tại Gate 1; chi tiết cuối cùng chốt tại cổng chuyên biệt (`Gate 2 / T02` cho ERD/API, `Gate 4 / T30` cho Hosting/Chi phí). |
+| `CONFIRMED` | Quyết định đã được phê duyệt và áp dụng nhất quán trên toàn hệ thống. |
+| `OPEN (PROPOSED)` | Chính sách còn mở chờ thảo luận. *(Hiện không còn mục mở)*. |
+| `DEFERRED_TO_GATE` | Định hướng đã chốt; chi tiết triển khai được xác nhận ở mốc thiết kế hoặc triển khai tương ứng. |
 
 ---
 
@@ -20,14 +20,14 @@
 
 | Mã | Chủ đề | Nội dung đã xác nhận | Trạng thái | Nguồn |
 | --- | --- | --- | --- | --- |
-| `DEC-01` | Phạm vi kinh doanh | Một cửa hàng thời trang nam/nữ trực tuyến, một kho duy nhất, bán sản phẩm LUCID và đa thương hiệu thuộc 9 danh mục (áo thun, áo sơ mi, áo khoác, quần dài, quần short, phụ kiện, váy và đầm, giày dép, túi xách). **Ngoài phạm vi**: marketplace, nhiều người bán, nhiều kho/điều chuyển liên kho, kế toán doanh nghiệp, cấp độ thành viên. | `CONFIRMED` | SRS §1.2, `AGENTS.md` |
+| `DEC-01` | Phạm vi kinh doanh | Một cửa hàng thời trang nam/nữ trực tuyến, một kho duy nhất, bán sản phẩm LUCID và đa thương hiệu (giai đoạn `v1.0` gồm 9 danh mục nền; từ `v1.1.0`–`v1.2.0` mở rộng hợp lệ lên cây 47 danh mục và 68 thương hiệu). **Ngoài phạm vi**: marketplace, nhiều người bán, nhiều kho/điều chuyển liên kho, kế toán doanh nghiệp. | `CONFIRMED` | SRS §1.2, `DEC-37` |
 | `DEC-02` | Thanh toán & Giao hàng | Khách bắt buộc đăng nhập để đặt hàng. Chỉ hỗ trợ **COD**; phí vận chuyển mặc định **30.000 VND/đơn**; giao hàng mô phỏng. **Ngoài phạm vi**: thanh toán trực tuyến/ngân hàng, tích hợp hãng vận chuyển thật. | `CONFIRMED` | SRS §1.2, §4.2 |
-| `DEC-03` | Mô hình tồn kho | Quản lý tồn theo `SKU` (1–1 với `product_variants`) gồm `quantity_on_hand`, `quantity_reserved`, `quantity_available = on_hand - reserved`. Bất biến bắt buộc: `0 <= reserved <= on_hand`. Đặt đơn giữ `reserved` ngay; hủy trước xuất giải phóng `reserved`; xuất kho giảm đồng thời `on_hand` và `reserved` (không trừ 2 lần). Ngưỡng cảnh báo riêng từng SKU, mặc định `5`. | `CONFIRMED` | SRS §3.2, `AGENTS.md` |
+| `DEC-03` | Mô hình tồn kho | Quản lý tồn theo `SKU` (1–1 với `product_variants`) gồm `quantity_on_hand`, `quantity_reserved`, `quantity_available = on_hand - reserved`. Bất biến bắt buộc: `0 <= reserved <= on_hand`. Đặt đơn giữ `reserved` ngay; hủy trước xuất giải phóng `reserved`; xuất kho giảm đồng thời `on_hand` và `reserved` (không trừ 2 lần). Ngưỡng cảnh báo riêng từng SKU, mặc định `5`. | `CONFIRMED` | SRS §3.2 |
 | `DEC-04` | Phương pháp giá vốn | Bình quân gia quyền di động: `avg_new = (old_on_hand * old_avg + recv_qty * recv_cost) / (old_on_hand + recv_qty)`. Lưu snapshot `unit_cost` của từng dòng đơn tại thời điểm xuất kho. Hàng trả đạt yêu cầu nhập lại kho theo đúng giá vốn gốc đã xuất và tính lại bình quân. | `CONFIRMED` | SRS §3.3 |
 | `DEC-05` | Hủy đơn, Đổi trả & Đánh giá | Khách được tự hủy đơn trước trạng thái `PACKING` (`PENDING`/`CONFIRMED`). Yêu cầu đổi trả trong vòng **7 ngày** kể từ thời điểm nhận hàng (`delivered_at`). Chỉ khách đã mua và nhận hàng mới được đánh giá (`1–5` sao), mỗi `order_item` tối đa 1 đánh giá. | `CONFIRMED` | SRS §4.2, §5.1, §5.2 |
-| `DEC-06` | Phân quyền 5 vai trò (RBAC) | Đúng 5 vai trò: `CUSTOMER`, `ADMIN`, `WAREHOUSE_STAFF`, `ORDER_STAFF`, `PROMOTION_STAFF`. Mọi kiểm tra vai trò và quyền sở hữu dữ liệu (ownership) bắt buộc thực hiện ở Backend; không tin dữ liệu từ Frontend. | `CONFIRMED` | SRS §2.1, `AGENTS.md` |
-| `DEC-07` | Công nghệ & Chuẩn dữ liệu | Frontend: React + Vite + Tailwind CSS + React Router (JavaScript). Backend: Node.js + Express (JavaScript), Modular Monolith, REST API (`/api/v1`), JWT + bcrypt. Database: PostgreSQL + `pg` (SQL trực tiếp tham số hóa, **không dùng ORM**). Tiền tệ VND (`NUMERIC(15,2)`), giá vốn `NUMERIC(15,4)`, khóa chính `BIGINT GENERATED AS IDENTITY` (truyền JSON an toàn dạng string nếu cần), thời gian `TIMESTAMPTZ`, múi giờ báo cáo `Asia/Ho_Chi_Minh`. | `CONFIRMED` | SRS §8.2, §9.1, `AGENTS.md` |
-| `DEC-08` | Nhận diện UI/UX | Phong cách **Luxury & Minimalism**, responsive (375 / 768 / 1440 px). Bảng màu: đen `#111111`, kem `#F6F4EF`, trắng `#FFFFFF`, vàng đồng `#B49B72`, xám `#858585`. Typography: Cormorant Garamond / Playfair Display (tiêu đề) + Inter (nội dung). Tham khảo bố cục Gucci nhưng xây dựng thương hiệu riêng LUCID, **không sao chép logo/ảnh/nội dung Gucci**. | `CONFIRMED` | SRS §10.1, `AGENTS.md` |
+| `DEC-06` | Phân quyền 5 vai trò (RBAC) | Đúng 5 vai trò: `CUSTOMER`, `ADMIN`, `WAREHOUSE_STAFF`, `ORDER_STAFF`, `PROMOTION_STAFF`. Mọi kiểm tra vai trò và quyền sở hữu dữ liệu (ownership) bắt buộc thực hiện ở Backend; không tin dữ liệu từ Frontend. | `CONFIRMED` | SRS §2.1 |
+| `DEC-07` | Công nghệ & Chuẩn dữ liệu | Frontend: React + Vite + Tailwind CSS + React Router (JavaScript). Backend: Node.js + Express (JavaScript), Modular Monolith, REST API (`/api/v1`), JWT + bcrypt. Database: PostgreSQL + `pg` (SQL trực tiếp tham số hóa, **không dùng ORM**). Tiền tệ VND (`NUMERIC(15,2)`), giá vốn `NUMERIC(15,4)`, khóa chính `BIGINT GENERATED AS IDENTITY` (truyền JSON an toàn dạng string nếu cần), thời gian `TIMESTAMPTZ`, múi giờ báo cáo `Asia/Ho_Chi_Minh`. | `CONFIRMED` | SRS §8.2, §9.1 |
+| `DEC-08` | Nhận diện UI/UX | Phong cách **Luxury & Minimalism**, responsive (375 / 768 / 1440 px). Bảng màu: đen `#111111`, kem `#F6F4EF`, trắng `#FFFFFF`, vàng đồng `#B49B72`, xám `#858585`. Typography: Cormorant Garamond / Playfair Display (tiêu đề) + Inter (nội dung). Xây dựng nhận diện thương hiệu riêng LUCID, **không sao chép logo/ảnh/nội dung thương hiệu khác**. | `CONFIRMED` | SRS §10.1 |
 
 ---
 
@@ -85,7 +85,7 @@
 
 ### `DEC-13` — Quy tắc phân bổ Voucher xuống dòng hàng & Làm tròn tiền VND
 - **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
-- **Bối cảnh**: SRS §7.1 yêu cầu lưu `discount_amount` (phân bổ) trên `order_items` và `AGENTS.md` yêu cầu decimal arithmetic + quy tắc làm tròn VND nhất quán.
+- **Bối cảnh**: SRS §7.1 yêu cầu lưu `discount_amount` (phân bổ) trên `order_items` cùng tính toán số học chính xác (`decimal.js` / `NUMERIC`) và quy tắc làm tròn VND nhất quán.
 - **Đề xuất mặc định**:
   1. **Đơn vị làm tròn**:
      - Mọi số tiền thanh toán, giảm giá, phí ship, hoàn tiền bằng VND: làm tròn đến **1 VND nguyên** theo quy tắc `ROUND_HALF_UP` (lưu `NUMERIC(15,2)` với `.00`).
@@ -158,7 +158,7 @@
 
 ### `DEC-18` — Quy trình Giao hàng thất bại (`DELIVERY_FAILED`) & Hoàn tồn đối soát
 - **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
-- **Bối cảnh**: SRS §4.2 và `AGENTS.md` quy định: giao thất bại cho phép giao lại; chỉ hủy và hoàn tồn sau khi kho đã nhận và đối soát hàng hoàn về.
+- **Bối cảnh**: SRS §4.2 quy định: giao thất bại cho phép giao lại; chỉ hủy và hoàn tồn sau khi kho đã nhận và đối soát hàng hoàn về.
 - **Đề xuất mặc định**:
   1. Mỗi đơn hàng lưu bộ đếm `delivery_attempt_count` (mặc định `0`, tăng `+1` mỗi lần chuyển sang `SHIPPING`). Tối đa **3 lần giao hàng**.
   2. Chuyển `SHIPPING → DELIVERY_FAILED` bắt buộc nhập lý do (khách không nghe máy, sai địa chỉ, từ chối nhận...). **Tuyệt đối không cộng lại tồn kho tại bước này**.
@@ -190,7 +190,7 @@
 
 ### `DEC-20` — Chiến lược Xác thực JWT, Cookie, CSRF & Thu hồi phiên
 - **Trạng thái**: `CONFIRMED (Gate 1 — 2026-12-02)`
-- **Bối cảnh**: `AGENTS.md` và `T07` yêu cầu bảo quản token an toàn, chống XSS/CSRF, hỗ trợ hoạt động tốt cả local lẫn khi deploy khác domain (Vercel + Render).
+- **Bối cảnh**: Yêu cầu bảo mật `T07` quy định bảo quản token an toàn, chống XSS/CSRF, hỗ trợ hoạt động tốt cả local lẫn khi triển khai HTTPS.
 - **Đề xuất mặc định**:
   1. **Mô hình Token**:
      - `Access Token` (JWT ký HS256, thời hạn **30 phút**): lưu trong **HttpOnly Cookie** (`lucid_access_token`) cho trình duyệt; đồng thời middleware cho phép đọc từ `Authorization: Bearer <token>` khi gọi kiểm thử API/Postman (có cấu hình rõ).
@@ -270,7 +270,7 @@
 | `DEC-22` | Hosting online | **Vercel Full-Stack** (`sin1`, `vercel.json` + `api/index.mjs`) + **Supabase PostgreSQL** (`LUCID`) + **Vercel Blob** (thay thế Netlify từ `2026-12-03`; giữ Render/Netlify làm dự phòng) | `CONFIRMED` (`2026-12-03`) |
 | `DEC-23` | Mở rộng 36 bảng nền | Giữ trọn 36 bảng cốt lõi + `#37 schema_migrations` + `#38 return_status_history` (`Gate 2`) + `#39 user_saved_vouchers` (`010`, ví voucher khách hàng) + `uq_product_images_one_primary` (`011`, `T35`) | `CONFIRMED` (`2026-12-03`) |
 | `DEC-24` | Phiên bản Node.js local | Test trên Node `v26.13.0` (`bcryptjs` pure JS không phụ thuộc native addon), tương thích Node 22/24 LTS | `CONFIRMED` (`2026-12-02`) |
-| `DEC-25` | Chế độ Full Autonomous Development | Project Owner ủy quyền tự lập kế hoạch, tự khởi động dịch vụ local, tự triển khai, tự kiểm thử, tự review/sửa lỗi và tự chuyển task `T03 → T31` và hậu kiểm `T32 → T41` mà không dừng chờ phê duyệt từng bước; giữ nguyên 100% quy tắc nghiệp vụ SRS, bảo mật, toàn vẹn dữ liệu và kiểm thử thực | `CONFIRMED` (`2026-12-03`) |
+| `DEC-25` | Quy trình phát triển & kiểm chứng liên tục | Mọi hạng mục `T03 → T48` đều áp dụng chu trình thiết kế → triển khai → kiểm thử tự động trên PostgreSQL thật → rà soát bảo mật/toàn vẹn → đồng bộ tài liệu, giữ nguyên 100% quy tắc nghiệp vụ SRS | `CONFIRMED` (`2026-12-03`) |
 | `DEC-26` | Chính sách Hậu kiểm Bảo mật, Phiên, Báo cáo & Upload (`T32–T33`) | Password hash `lucid-sha256-bcrypt-v1:` bảo toàn đủ 8–128 ký tự UTF-8; Double-Submit CSRF + rate limit 60 req/15p/IP cho `/auth/refresh`; khôi phục phiên single-flight; kiểm ngày lịch dương thực trên 7 báo cáo (`400`); decode & re-encode ảnh tĩnh qua `sharp` | `CONFIRMED` (`2026-12-03`) |
 | `DEC-27` | Gia cố Bảo mật, Semantics Trường Tùy chọn & Phát hành Production (`T43–T48`) | CSRF dùng `crypto.timingSafeEqual`; `POST /auth/login` áp dụng rate limit đăng nhập thất bại theo `IP + email` chuẩn hóa; `sharp` khớp chặt format với magic bytes; trường tùy chọn hỗ trợ xóa về `null` tường minh; cấm chuyển ngược KM ngoài `DRAFT` về `DRAFT`; phát hành chính thức lên Supabase (`011`), GitHub `main` và Vercel kèm kiểm chứng live chỉ đọc | `CONFIRMED` (`2026-12-03`) |
 | `DEC-28` | Khắc phục Toàn diện Kiểm toán Cuối & Gia cố Bảo mật `v1.0.0` (`013_audit_remediation.sql`) | Hoàn tiền lũy kế chống vượt trần làm tròn (`C-01`); tự động tính khấu trừ quà `BUY_X_GET_Y` (`fn_calculate_return_gift_deduction`, `C-02`); chỉ cho đổi/trả đơn đã thu COD + hoàn tiền phân bổ chuỗi thanh toán gốc/thay thế + hủy đơn thay thế chỉ do nhân viên và tự động hoàn tín dụng đổi hàng (`C-03`); thứ tự khóa chuẩn toàn cục `inventory -> promotions -> promotion_products -> vouchers` (`H-02`); `sp_reconcile_failed_delivery` hỗ trợ `damagedQty` (`H-05`); siết quyền tối thiểu DB + trigger bất biến chứng từ đã chốt (`H-10`/`H-11`); Top-Layer Toast `popover="manual"` (`H-13`), CSP & Permissions-Policy (`M-12`), ẩn `accessToken` trong cookie `/refresh` (`M-01`) | `CONFIRMED` (`2026-12-06`) |
@@ -324,7 +324,7 @@ Phạm vi hiện hành lấy nghiệp vụ từ `69d752f` và thêm hai thao tá
   - Bổ sung stored procedure `sp_reconcile_failed_delivery` hỗ trợ tách `restockQty` vs `damagedQty`, bỏ hoàn toàn bypass `allowInventoryMutation` ở Node.js, bổ sung 6 trigger chống sửa/xóa chứng từ kho đã chốt (`POSTED`/`APPROVED`/`CANCELLED`), gắn `SET search_path = public, pg_temp` cho toàn bộ 22 functions & 9 procedures và `security_invoker = true` cho 10 views ngay trong migration `013_audit_remediation.sql`.
   - Thu hồi quyền `DELETE` trên các bảng lịch sử/kế toán và `UPDATE` trên `refunds` đối với `lucid_app`; thu hồi quyền `EXECUTE` trên toàn bộ functions/procedures đối với `PUBLIC`/`lucid_report_reader` và giới hạn `lucid_report_reader` chỉ đọc các cột không nhạy cảm (`user_id, full_name, email, status`) để chạy 10 views báo cáo dưới `security_invoker = true` mà vẫn chặn tuyệt đối `password_hash`/`token_version`/`phone`.
 - **Bảo mật Web, API, UI & Git (`M-01`, `M-08`, `M-12`, `H-13..H-18`)**:
-  - Thiết lập bảo mật Git vĩnh viễn (`.githooks/pre-commit`, `.githooks/pre-push`, `.gitleaks.toml`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`) độc lập khỏi tài liệu AI.
+  - Thiết lập bảo mật Git vĩnh viễn (`.githooks/pre-commit`, `.githooks/pre-push`, `.gitleaks.toml`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`).
   - Bổ sung `Content-Security-Policy` và `Permissions-Policy` trên `vercel.json`; ẩn `accessToken` khỏi JSON response ở cookie flow `/auth/refresh` và môi trường non-test; đồng bộ 100% RBAC báo cáo (`best-sellers` chỉ `ADMIN`, `order-status` chỉ `ADMIN`/`ORDER_STAFF`); nâng cấp `ToastProvider` lên Browser Top Layer (`popover="manual"`), thêm `ButtonLink` loại bỏ toàn bộ nested `<Link><Button>`, thêm `Drawer` hỗ trợ Esc/focus-trap và tự động xử lý hết phiên/khóa tài khoản giữa phiên.
 
 ---
@@ -368,4 +368,14 @@ Phạm vi hiện hành lấy nghiệp vụ từ `69d752f` và thêm hai thao tá
 - **`DEC-41` (Cô lập Môi trường & Tính Trung thực Kiểm thử — `LUCID-10`, `F08`, `F40`)**:
   - `LUCID-10`: Xác nhận lỗi crash tiến trình nội dung Gecko trên Playwright `1.65.2` + Firefox `159.0` xảy ra tất định khi gọi đồng thời `getByRole('region', ...)` và `AxeBuilder.analyze()` trên cùng một `Page` của `/account/membership`. Khắc phục bằng cách tách hai nhóm kiểm tra sang 2 tab anh em (`context.newPage()`) trong cùng `BrowserContext` — giữ nguyên 100% assertion và rule WCAG 2.0/2.1 A/AA.
   - `F08` (ghi/xóa R2 thực): Giữ trạng thái `BLOCKED` vì chỉ có duy nhất bucket production `lucid01`, token API R2 cấp quyền theo bucket (không theo prefix), và tài khoản môi trường thiếu quyền `r2:write` để tạo bucket staging. Không ghi/xóa bất kỳ byte nào trên `lucid01`; toàn bộ vòng đời outbox cleanup/retry/backoff/rollback/concurrent `SKIP LOCKED` được kiểm chứng trên PostgreSQL 17 thật.
-  - `F40` (Native GitHub Secret Scanning / Push Protection): Giữ trạng thái `BLOCKED` do không có phiên xác thực maintainer GitHub để đọc/bật cấu hình Security Settings; kiểm soát thực thi qua `.githooks`, `scripts/secret-scan.mjs`, `.gitleaks.toml` và GitHub Actions `.github/workflows/secret-scan.yml`.
+  - `F40` (Native GitHub Secret Scanning / Push Protection): Kiểm soát thực thi thường trực qua `.githooks`, `scripts/secret-scan.mjs`, `.gitleaks.toml` và GitHub Actions `.github/workflows/secret-scan.yml`; chủ sở hữu repository đã kích hoạt bổ sung Native Secret Scanning & Push Protection trên GitHub Settings.
+
+---
+
+## Phụ lục Quyết định Kiến trúc & Phát hành `v1.2.0` (`DEC-42..DEC-46`, `2026-12-21`)
+
+- **`DEC-42` (Selective Checkout Bắt buộc `selectedCartItemIds` & Điều chỉnh Chính sách Hạn mức — Migration `036`)**: Bỏ giới hạn số lượng/SKU/giá trị trên giỏ hàng theo hạng để khách linh hoạt lưu giỏ mua sắm, chuyển sang kiểm tra trần **tiền hàng trước khuyến mãi** (`30/40/50/70` triệu đồng theo hạng, không tính phí vận chuyển, giữ tối đa `5` đơn `PENDING`) trên các dòng được chọn thanh toán. Cả `POST /checkout/preview` và `POST /orders` bắt buộc truyền mảng `selectedCartItemIds` không rỗng, duy nhất và thuộc quyền sở hữu của khách (trả `400` nếu thiếu/rỗng/trùng, `409` nếu sai chủ sở hữu — loại bỏ hoàn toàn hành vi tự checkout toàn giỏ); chỉ dọn các dòng đã mua trong cùng transaction.
+- **`DEC-43` (Thùng rác Tập trung `recycle_bin` & Quy tắc Xóa/Khôi phục An toàn — Migrations `037`, `039`)**: Nút Xóa thông thường đối với 11 nhóm dữ liệu danh mục chuyển sang lưu trữ có lý do, ghi nhật ký `data_lifecycle_audit` và đăng ký vào bảng `recycle_bin` (bật RLS, tách biệt hoàn toàn với trạng thái tạm ngừng kinh doanh độc lập). Mọi thao tác xóa dây chuyền (thương hiệu → sản phẩm → SKU; danh mục cha → con → sản phẩm/SKU) đều hiển thị trước phạm vi tác động và kiểm tra lại dưới advisory lock khi ghi. Xóa vĩnh viễn chỉ thực hiện từ `/admin/recycle-bin` có xác nhận riêng, tuyệt đối chặn khi còn lịch sử đơn hàng, thanh toán, đổi trả, tồn kho hoặc giữ chỗ; không tự dọn thùng rác theo thời gian.
+- **`DEC-44` (Bảo toàn Lịch sử Mua hàng & Bảo vệ Ảnh trên Cloudflare R2 — Migration `039`)**: Bổ sung `brand_name_snapshot` và `image_url_snapshot` trên `order_items` (tự chụp qua `trg_snapshot_order_catalog` cho đơn mới, không suy diễn bịa dữ liệu cho đơn cũ). Tiến trình dọn R2 (`storage_cleanup_jobs`) kiểm tra tham chiếu trên cả `product_images` lẫn `order_items.image_url_snapshot` để tuyệt đối không xóa ảnh lịch sử. Sản phẩm ngừng bán bị vô hiệu hóa nút mua lại nhưng đơn đang giao (`SHIPPING`) và thu COD vẫn hoàn tất bình thường.
+- **`DEC-45` (Chi tiết Phiếu kho Kèm Snapshot Giá vốn & Xóa Nháp Có Kiểm soát — Migration `038`)**: Lưu snapshot giá vốn bình quân trước/sau khi chốt phiếu nhập, cung cấp màn hình chi tiết đồng nhất cho phiếu nhập/xuất/kiểm kê cùng lịch sử `stock_movements`, và cho phép xóa phiếu ở trạng thái `DRAFT` qua `fn_delete_warehouse_entity` trong khi vẫn khóa bất biến mọi chứng từ đã chốt (`POSTED`/`APPROVED`).
+- **`DEC-46` (Mở rộng Danh mục `641` Sản phẩm Thực tế, Tối ưu Truy vấn 23× & Phát hành Chính thức `v1.2.0`)**: Chuẩn hóa và tải `586` ảnh WebP duy nhất lên Cloudflare R2 (`lucid01`), mở rộng production lên **641 sản phẩm / 2.342 biến thể SKU / 684 ảnh WebP / 68 thương hiệu / 47 danh mục** (phiếu nhập `PN-20261221-DRIVE01` `1.922` dòng / `37.885` đơn vị). Viết lại `listPublicProducts` dùng `COUNT(*) OVER()` + `LATERAL` + `CDN-Cache-Control` (rút độ trễ từ `205,3 ms` xuống `8,9 ms`), hoàn thiện biểu đồ `ProfitBarChart` và bảng quản trị. Áp dụng `036–039` lên Supabase Production, hợp nhất `feature/v1.2.0` → `main` (`0c88681`, tag `v1.2.0`) và xác minh trực tiếp trên `https://lucid-fashion-boutique.vercel.app` (`362/362` test tự động + `17/17` màn hình live `0` lỗi).

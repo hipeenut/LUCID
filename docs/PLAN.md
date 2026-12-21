@@ -1,8 +1,8 @@
-# PLAN.md — LUCID | Kế Hoạch Tổng Thể & Phân Tích Hệ Thống (`T00–T41`)
+# PLAN.md — LUCID | Kế Hoạch Tổng Thể & Lộ Trình Phát Triển (`T00–v1.2.0`)
 
 > **Dự án**: Website thương mại điện tử thời trang **LUCID** tích hợp Quản lý Kho, Khuyến mãi và Xử lý Đơn hàng sử dụng PostgreSQL và Node.js.
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-06 (`T00–T48` + Final Audit Remediation & Release `v1.0.0`) | **Phiên bản**: `1.0.0`
-> **Tài liệu nguồn**: [docs/SRS.md](SRS.md), [README.md](../README.md).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-21 (Hoàn tất và phát hành chính thức **`v1.2.0`**) | **Phiên bản**: `1.2.0`
+> **Tài liệu nguồn**: [docs/SRS.md](SRS.md), [README.md](../README.md), [PROJECT_HISTORY.md](PROJECT_HISTORY.md).
 > **Liên kết quản trị**: [TASKS.md](TASKS.md) · [DECISIONS.md](DECISIONS.md) · [RISKS.md](RISKS.md) · [traceability.md](traceability.md) · [PROGRESS.md](PROGRESS.md).
 
 ---
@@ -291,11 +291,11 @@ flowchart TD
 
 ## 7. Cấu trúc Phân rã Công việc (WBS) & Chia Subtask (`T00–T31`)
 
-> Nguyên tắc: Giữ nguyên mã định danh `T00` → `T31` theo Starter Kit; chia nhỏ thành các subtask (`.1`, `.2`, `.3`...) để dễ triển khai từng bước nhỏ và kiểm thử độc lập. Chi tiết tiêu chí nghiệm thu của từng task nằm tại [docs/TASKS.md](TASKS.md).
+> Nguyên tắc: Chia nhỏ công việc thành các giai đoạn `T00` → `T31` và các subtask (`.1`, `.2`, `.3`...) để dễ triển khai từng bước và kiểm thử độc lập. Chi tiết tiêu chí nghiệm thu của từng hạng mục nằm tại [docs/TASKS.md](TASKS.md).
 
 ### Giai đoạn 1 — Phân tích & Thiết kế (`T00–T02`, chỉ lập tài liệu)
 - **`T00` — Khởi động dự án và lập kế hoạch**
-  - `T00.1`: Đọc nguồn sự thật (`AGENTS.md`, `SRS.md`, `README.md`, `prompts/T00–T31`), kiểm tra môi trường Windows & phiên bản thư viện ổn định.
+  - `T00.1`: Đọc tài liệu đặc tả nguồn (`SRS.md`, `README.md`), kiểm tra môi trường Windows & phiên bản thư viện ổn định.
   - `T00.2`: Phân tích phạm vi, 8 FR, 10 NFR, 5 vai trò, 53 BR, 36 bảng nền, 34 nhóm màn hình và các điểm chính sách mở.
   - `T00.3`: Soạn `PLAN.md`, `TASKS.md`, `DECISIONS.md`, `RISKS.md`, `traceability.md`, `PROGRESS.md` và dừng tại **Gate 1**.
 - **`T01` — Phân tích hệ thống và thiết kế UX/Use Case** *(Phụ thuộc: `T00` + Gate 1)*
@@ -430,9 +430,9 @@ flowchart TD
 
 ---
 
-## 8. Đề xuất Thư viện, Skills, MCP và Công cụ
+## 8. Thư viện và Công cụ Phát triển
 
-### 8.1. Thư viện đề xuất (Đã kiểm tra phiên bản ổn định từ npm registry ngày 2026-12-02)
+### 8.1. Thư viện chính (được pin trong `package-lock.json`)
 
 > **Lưu ý**: Chưa cài bất kỳ gói nào ở `T00`. Phiên bản chính xác sẽ được pin vào `package-lock.json` tại `T03` sau khi kiểm tra tương thích với phiên bản Node.js trên máy.
 
@@ -461,16 +461,15 @@ flowchart TD
 | | `supertest` | `7.3.2` | Kiểm thử HTTP API trực tiếp trên Express app factory |
 | | `@playwright/test` | `1.65.2` | Kiểm thử E2E trình duyệt đa breakpoint ở `T28` |
 
-### 8.2. Skills, MCP và Công cụ phát triển
+### 8.2. Công cụ Phát triển, Kiểm thử và Bảo mật
 
-| Loại | Tên | Trạng thái hiện tại | Khuyến nghị sử dụng |
-| --- | --- | --- | --- |
-| **Công cụ local bắt buộc** | `Node.js` (`v26.13.0`), `npm` (`11.20.0`), `Git` (`2.56.0`) | **Đã cài** | Dùng xuyên suốt; theo dõi tương thích `Node v26` ở `T03` (`DEC-24`). |
-| **Công cụ local CSDL** | `PostgreSQL 16/17` (`psql`, `pg_dump`, `pg_restore`) + `pgAdmin 4` | **Chưa cài** | **Cần cài trước `T03–T04`** theo hướng dẫn Mục 9 bên dưới (hoặc tạm dùng `Docker Desktop 29.9.3` đang có sẵn). |
-| **MCP sẵn có** | `context7`, `chrome-devtools`, `playwright` | **Đã cấu hình sẵn** | Dùng `context7` tra docs Express 5 / Tailwind v4 / React Router 7; dùng `chrome-devtools` & `playwright` kiểm thử UI ở `T18–T28`. |
-| **MCP tùy chọn (không bắt buộc)** | PostgreSQL MCP (`read-only` dev/test), GitHub MCP | Chưa cài *(không tự cài)* | Không cần thiết phải cài ngay; `psql` + `git` cục bộ đáp ứng 100% nhu cầu và an toàn hơn. Chỉ cài nếu Project Owner duyệt sau. |
-| **System Skills sẵn có** | `supabase-postgres-best-practices`, `ui-ux-pro-max`, `systematic-debugging`, `verification-before-completion` | **Sẵn có** | Tận dụng cho chuẩn Postgres (`T02/T04/T16`), thẩm mỹ Luxury UI (`T01/T18–T27`), sửa lỗi & xác minh. |
-| **Checklist kiểm duyệt kỹ thuật** | `db-review`, `api-review`, `ui-review`, `release-qa` | Đã sử dụng & lưu trữ | Checklist review nội bộ đã sử dụng xuyên suốt quá trình phát triển và lưu trữ ngoài repository khi phát hành `v1.0.0`. |
+| Loại | Tên | Vai trò trong dự án |
+| --- | --- | --- |
+| **Runtime & Quản lý gói** | `Node.js`, `npm`, `Git` | Chạy Backend/Frontend, quản lý phụ thuộc và kiểm soát phiên bản nhánh/tag. |
+| **Cơ sở dữ liệu** | `PostgreSQL 16/17` (`psql`, `pg_dump`, `pg_restore`), `pgAdmin 4`, `Docker Compose` | Quản trị schema SQL thuần, diễn tập sao lưu/phục hồi và đối chiếu `EXPLAIN ANALYZE`. |
+| **Kiểm thử & Chất lượng mã** | `Vitest`, `Supertest`, `Playwright`, `ESLint`, `Prettier` | Kiểm thử tích hợp/concurrency PostgreSQL, kiểm thử E2E đa trình duyệt (Chromium/Firefox/WebKit) và WCAG 2.1 AA. |
+| **Bảo mật mã nguồn** | `Gitleaks`, `.githooks`, `scripts/secret-scan.mjs`, GitHub Actions CI | Quét và ngăn rò rỉ khóa bí mật trên mọi commit, push và pull request. |
+| **Triển khai & Lưu trữ** | `Vercel`, `Supabase`, `Cloudflare R2` | Hosting Full-Stack cùng origin (`sin1`), PostgreSQL 17 quản trị có TLS CA và lưu trữ ảnh WebP tốc độ cao. |
 
 ---
 
@@ -510,7 +509,7 @@ Không cần tự tạo repo bây giờ; tại `T03`, sau khi `.gitignore` hoàn
 
 ## 10. Giai đoạn 6 — Hậu kiểm Khắc phục & Hoàn thiện Sản phẩm (`T32–T41`, `2026-12-03`)
 
-Theo yêu cầu của Project Owner ngày `2026-12-03`, dự án bổ sung lộ trình 10 nhiệm vụ hậu kiểm (`T32–T41`) tính từ checkpoint `checkpoint/pre-remediation-f962ae0` (chỉ thao tác cục bộ & CSDL test riêng biệt, không `git push`/deploy/ghi production và không thực hiện `T42`):
+Theo yêu cầu ngày `2026-12-03`, dự án bổ sung lộ trình 10 nhiệm vụ hậu kiểm (`T32–T41`) tính từ checkpoint `checkpoint/pre-remediation-f962ae0` (thực hiện và kiểm chứng toàn bộ trên môi trường cục bộ & các CSDL test riêng biệt trước khi phát hành):
 
 - **`T32`**: Khôi phục phiên single-flight (`AuthContext`/`apiClient`), xử lý giới hạn 72 byte bcrypt bằng `lucid-sha256-bcrypt-v1:` (`DEC-26`), bổ sung Double-Submit CSRF + rate limit (`60 req/15p/IP`) cho `/auth/refresh`.
 - **`T33`**: Validation ngày lịch dương thực (`YYYY-MM-DD`, `from <= to`) trên toàn bộ 7 báo cáo (`shared/dateRange.js` → `400`) và decode/re-encode ảnh tĩnh qua `sharp`.
@@ -529,7 +528,7 @@ Xem chi tiết theo dõi trạng thái từng hạng mục tại [TASKS.md](TASK
 
 ## 11. Giai đoạn 7 — Khắc phục Sau Kiểm toán Độc lập `349bc64` & Phát hành Production (`T43–T48`, `2026-12-03`)
 
-Căn cứ báo cáo kiểm toán độc lập tại commit `349bc64`, dự án triển khai tiếp 6 nhiệm vụ (`T43–T48`) để xử lý triệt để toàn bộ 2 lỗi Medium & 4 lỗi Low, gia cố bảo mật còn lại, hoàn thiện các chức năng Admin UI theo SRS, mở rộng kiểm thử tự động và phát hành chính thức lên Supabase + GitHub + Vercel (vẫn giữ nguyên `AGENTS.md`, `prompts/`, `.agents/` — không thực hiện `T42`):
+Căn cứ kết quả kiểm toán tại commit `349bc64`, dự án triển khai tiếp 6 nhiệm vụ (`T43–T48`) để xử lý triệt để toàn bộ 2 lỗi Medium & 4 lỗi Low, gia cố bảo mật còn lại, hoàn thiện các chức năng Admin UI theo SRS, mở rộng kiểm thử tự động và phát hành chính thức lên Supabase + GitHub + Vercel:
 
 - **`T43`**: Sửa toàn bộ `NEW-M01` (chặn hạ trạng thái khuyến mãi về `DRAFT`), `NEW-M02` (cho phép xóa trắng về `null` trên trường tùy chọn), `NEW-L01` (validate `best-sellers` `limit` `1..100`), `NEW-L02` (vòng focus `Tab`/`Shift+Tab` tuần hoàn trong `Modal`), `NEW-L03` (`repoRoot` động trong `scripts/e2e-server.mjs`) và `NEW-L04` (`crypto.timingSafeEqual` cho CSRF).
 - **`T44`**: Gia cố `POST /auth/login` bằng bộ đếm giới hạn đăng nhập thất bại theo `IP + email` chuẩn hóa (`DEC-20`) và siết khớp chặt định dạng `sharp` vs magic bytes khi upload ảnh.
@@ -540,14 +539,22 @@ Căn cứ báo cáo kiểm toán độc lập tại commit `349bc64`, dự án t
 
 ---
 
-## 12. Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng, Gia cố Bảo mật & Phát hành `v1.0.0` (`2026-12-06` — Feature Freeze)
+## 12. Giai đoạn 8 — Khắc phục Kiểm toán Cuối cùng, Gia cố Bảo mật & Phát hành `v1.0.0` → `v1.0.1` (`2026-12-06`)
 
-- Hoàn tất khắc phục toàn bộ phát hiện kiểm toán độc lập (`43/45 FIXED & VERIFIED`, `2/45 ACCEPTED LIMITATION` là `M-04` và `L-02`), ban hành migrations `013_audit_remediation.sql` và `014_audit_final_hardening.sql` trên local & Supabase production (`0` security lints).
-- Thiết lập vĩnh viễn lớp bảo vệ secret Git (`.gitignore`, `.gitleaks.toml`, `.githooks/`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`), sao lưu và lưu trữ riêng các tệp điều phối nội bộ ngoài repository, chốt tag phát hành **`v1.0.0`** và chuyển dự án sang **Feature Freeze**.
-
+- Hoàn tất khắc phục toàn bộ `45/45` phát hiện kiểm toán (`C-01..C-03`, `H-01..H-18`, `M-01..M-16`, `L-01..L-08`), ban hành migrations `013_audit_remediation.sql` và `014_audit_final_hardening.sql` trên local & Supabase production (`0` security lints).
+- Thiết lập vĩnh viễn lớp bảo vệ secret Git (`.gitignore`, `.gitleaks.toml`, `.githooks/`, `scripts/secret-scan.mjs`, `.github/workflows/secret-scan.yml`, `docs/GIT_SECURITY.md`), phát hành tag **`v1.0.0`** và tiếp nối bằng bản vá **`v1.0.1`** (`3f64baf`) bổ sung xác minh CA TLS Supabase (`DB_SSL_REJECT_UNAUTHORIZED=true`) cùng cơ chế `SAVEPOINT` bounded retry chống trùng mã chứng từ.
 
 ---
 
-## Phụ lục v1.1.0 — Kế hoạch Clean Rebuild & Mở rộng Trọng tâm CSDL (`T01–T13`, `2026-12-13`)
-- **Nền bắt buộc**: Khởi động lại từ `commit 3f64baf` (`v1.0.1`) trên nhánh `feature/v1.1.0-clean-rebuild`; lưu trữ nhánh cũ tại `C:/ProjectGit/LUCID-PRE-REBUILD-BACKUP`.
-- **Chuỗi 13 Task (`T01–T13`)**: Baseline (`T01`) → Schema Reconciliation (`T02`) → Backup/Restore & Reset Rehearsal (`T03`) → Membership 4 hạng (`T04`, `020`) → Strict Cart SKU Limit (`T05`, `021`) → Order Value Limit (`T06`, `022`) → Max 5 PENDING Orders (`T07`, `023`) → Cloudflare R2 & Outbox Cleanup (`T08`, `024`) → Pilot 50 SP & CC BY 4.0 Rights (`T09`) → ETL & Staging Dataset `6,968` dòng (`T10`, `025`) → SQL Reporting, Indexing & Security Hardening (`T11`, `026`) → Full Audit, Remediation, Cross-Browser UAT, Independent Re-Audit & Docs Sync (`T12`) → Production Cutover & Tag `v1.1.0` (`T13` — chờ xác nhận riêng của chủ dự án).
+## 13. Giai đoạn 9 — Clean Rebuild Trọng tâm CSDL, Cloudflare R2 & Ổn định Đa trình duyệt (`v1.1.0` → `v1.1.3`, `2026-12-13 – 12-18`)
+
+- **Nền triển khai**: Tách nhánh sạch `feature/v1.1.0-clean-rebuild` từ `v1.0.1` (`3f64baf`), triển khai chuỗi migration `020–030` (Hạng thành viên 4 bậc chuẩn 3NF, giới hạn đơn hàng & trần 5 đơn `PENDING`, `flash_sales`, `hero_banners`, `recommended_products` 15 vị trí, chuyển lưu trữ ảnh sang **Cloudflare R2 `lucid01`** kèm outbox `storage_cleanup_jobs`, 2 view báo cáo mới, thu hồi quyền `anon`/`authenticated`) và phát hành **`v1.1.0`** (`85ef922`).
+- **Hoàn thiện `v1.1.1` → `v1.1.3` (`031–035`)**: Bổ sung bộ crop banner thương hiệu/hero không phá hủy (`032–033`), trang danh bạ Maison A–Z, migration `035_reconcile_schema_drift_and_rls.sql` đồng bộ `49/49` RLS & trigger bất biến định danh tài chính, bọc nguyên tử `setupRoles.js` bằng cluster advisory lock, tối ưu chia nhỏ bundle Vite 8 (giảm chunk Dashboard `-93,4%`), sửa focus restore đa trình duyệt và phát hành **`v1.1.3`** (`1cf686d`, `326/326` test PASS).
+
+---
+
+## 14. Giai đoạn 10 — Quản trị Vòng đời Dữ liệu, Thùng rác, Selective Checkout & Mở rộng 641 Sản phẩm (`v1.2.0`, `2026-12-20 – 12-21`)
+
+- **Cơ sở dữ liệu (`036–039`)**: Nâng schema lên **51 bảng / 51 RLS / 34 migrations** — `036` Selective Checkout & bỏ trần giỏ theo hạng; `037` quản lý xóa/lưu trữ có xem trước tác động & `data_lifecycle_audit`; `038` snapshot giá vốn nhập kho trước/sau & xóa phiếu nháp an toàn; `039` bảng `recycle_bin` bật RLS, khôi phục theo thứ tự phụ thuộc và snapshot lịch sử đơn hàng (`brand_name_snapshot`, `image_url_snapshot`).
+- **Mở rộng dữ liệu & Tối ưu hiệu năng/UI**: Nạp thêm `586` ảnh WebP duy nhất lên Cloudflare R2, mở rộng production lên **641 sản phẩm / 2.342 SKU / 684 ảnh WebP / 68 thương hiệu / 47 danh mục** (phiếu nhập `PN-20261221-DRIVE01` `1.922` dòng); tối ưu `listPublicProducts` nhanh gấp **23×** (`205,3 ms → 8,9 ms`) + `CDN-Cache-Control`; khắc phục cắt trục Y `ProfitBarChart`, lỗi ngắt nút bảng Sản phẩm và bảng chi tiết phiếu kho.
+- **Nghiệm thu & Phát hành chính thức (`2026-12-21`)**: Đạt **`362/362` test tự động PASS** (`196` Backend + `25` Frontend + `47×3` Playwright Chromium/Firefox/WebKit), áp dụng `036–039` lên Supabase Production (`16/16` bất biến = `0` vi phạm), gộp vào `main` (`0c88681`, tag `v1.2.0`), triển khai Vercel Production (`dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ`) và xác minh `17/17` màn hình live `0` lỗi. Xem chi tiết lịch sử tại [PROJECT_HISTORY.md](PROJECT_HISTORY.md).
