@@ -176,9 +176,9 @@ export function AdminDashboardPage() {
         {/* Order Status Breakdown */}
         {data.orderStatus && (
           <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-serif text-2xl font-semibold text-ink">Trạng thái đơn hàng</h2>
-              <Link to="/admin/orders" className="text-xs font-medium text-bronze-text hover:underline">
+              <Link to="/admin/orders" className="shrink-0 whitespace-nowrap text-xs font-medium text-bronze-text hover:underline">
                 Xem đơn hàng →
               </Link>
             </div>
@@ -225,9 +225,9 @@ export function AdminDashboardPage() {
         {/* Membership Tier Breakdown (ADMIN) */}
         {hasRole('ADMIN') && data.membership?.tiers && (
           <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-serif text-2xl font-semibold text-ink">Phân bổ hạng thành viên</h2>
-              <Link to="/admin/membership" className="text-xs font-medium text-bronze-text hover:underline">
+              <Link to="/admin/membership" className="shrink-0 whitespace-nowrap text-xs font-medium text-bronze-text hover:underline">
                 Quản lý hạng →
               </Link>
             </div>
@@ -241,16 +241,16 @@ export function AdminDashboardPage() {
                   const spendPct = Math.round((Number(tier.total_net_spend || 0) / maxSpend) * 100);
                   return (
                     <div key={tier.tier_code} className="space-y-1.5 py-3 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <div className="min-w-0">
                           <span className="font-medium text-ink">{tier.tier_name}</span>
-                          <span className="ml-2 text-xs text-muted-strong">
+                          <span className="ml-2 whitespace-nowrap text-xs text-muted-strong">
                             (trần {formatVndExact(tier.order_value_limit)})
                           </span>
                         </div>
-                        <div className="text-right tabular-nums">
+                        <div className="shrink-0 whitespace-nowrap text-right tabular-nums">
                           <span className="font-semibold text-ink">{tier.customer_count} khách</span>
-                          <span className="ml-3 text-xs text-muted-strong">
+                          <span className="ml-2.5 text-xs text-muted-strong">
                             {formatVndExact(tier.total_net_spend)}
                           </span>
                         </div>
@@ -272,12 +272,12 @@ export function AdminDashboardPage() {
         {/* Low Stock Alert */}
         {data.inventory && (
           <section className="lux-editorial-shadow border border-[#ECE9E2] bg-canvas p-5 sm:p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold text-ink">
-                <AlertTriangle className="h-5 w-5 text-amber-700" />
+                <AlertTriangle className="h-5 w-5 shrink-0 text-amber-700" />
                 Cảnh báo sắp hết hàng ({data.inventory.summary.low_stock_count})
               </h2>
-              <Link to="/admin/inventory" className="text-xs font-medium text-bronze-text hover:underline">
+              <Link to="/admin/inventory" className="shrink-0 whitespace-nowrap text-xs font-medium text-bronze-text hover:underline">
                 Quản lý kho →
               </Link>
             </div>
