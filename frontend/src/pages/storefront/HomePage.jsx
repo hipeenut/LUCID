@@ -357,14 +357,14 @@ function BrandBannerSlider({ slides }) {
     >
       {/* Pure solid black 16:9 backdrop when brand has no banner image; 16:9 cropped banner image when provided */}
       {current.img ? (
-        <div className="absolute inset-0">
+        <div className="absolute inset-0 overflow-hidden">
           <img
             key={current.id}
             src={optimizeImageUrl(current.img, { width: 1920, quality: 84 })}
             onError={handleOptimizedImageError(current.img)}
             alt={`Banner thương hiệu ${current.title} tại LUCID`}
             decoding="async"
-            className="h-full w-full object-cover object-center opacity-50 transition-opacity duration-500"
+            className="lux-ken-burns lux-modal-backdrop h-full w-full object-cover object-center opacity-50"
           />
           <div
             aria-hidden="true"
@@ -379,7 +379,7 @@ function BrandBannerSlider({ slides }) {
             type="button"
             onClick={goPrev}
             aria-label="Banner thương hiệu trước"
-            className="absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:left-6"
+            className="absolute top-1/2 left-3 z-20 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:border-bronze hover:bg-black/70 hover:text-bronze active:scale-95 sm:left-6"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -387,26 +387,26 @@ function BrandBannerSlider({ slides }) {
             type="button"
             onClick={goNext}
             aria-label="Banner thương hiệu tiếp theo"
-            className="absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-colors hover:border-bronze hover:bg-black/70 hover:text-bronze sm:right-6"
+            className="absolute top-1/2 right-3 z-20 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center border border-canvas/35 bg-black/40 text-canvas backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:border-bronze hover:bg-black/70 hover:text-bronze active:scale-95 sm:right-6"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </>
       )}
 
-      <div className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col items-center justify-center px-12 py-12 text-center sm:px-20 lg:py-14">
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col items-center justify-center px-14 py-12 text-center sm:px-20 lg:py-14">
         <div key={current.id} className="lux-hero-copy flex flex-col items-center">
-          <p className="text-[10px] font-medium tracking-[0.28em] text-bronze uppercase sm:text-[11px]">
+          <p className="text-[11px] font-medium tracking-[0.28em] text-bronze uppercase">
             {current.eyebrow}
           </p>
-          <h2 className="mt-2.5 flex min-h-[3.25rem] max-w-2xl items-center justify-center font-serif text-3xl font-semibold text-canvas sm:min-h-[3.75rem] sm:text-5xl lg:min-h-[4.25rem] lg:text-6xl">
+          <h2 className="mt-2.5 flex min-h-[3.25rem] max-w-2xl items-center justify-center font-serif text-4xl font-semibold text-canvas sm:min-h-[3.75rem] sm:text-5xl lg:min-h-[4.25rem] lg:text-6xl">
             {current.title}
           </h2>
           <p className="mt-3 flex min-h-[3.25rem] max-w-xl items-center justify-center text-sm leading-relaxed text-neutral-200 sm:min-h-[3.5rem] sm:text-base">
             <span className="line-clamp-2">{current.description}</span>
           </p>
 
-          <div className="mt-6 flex w-full max-w-sm flex-col justify-center gap-3 sm:w-auto sm:max-w-none sm:flex-row">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
             <ButtonLink to={current.primaryCta.to} variant="bronze" size="lg">
               {current.primaryCta.label}
             </ButtonLink>
@@ -421,7 +421,7 @@ function BrandBannerSlider({ slides }) {
           </div>
         </div>
 
-        <div className="no-scrollbar mt-8 flex w-full max-w-4xl flex-nowrap items-center justify-start gap-2 overflow-x-auto pb-1 sm:justify-center">
+        <div className="mt-8 flex w-full max-w-4xl flex-wrap items-center justify-center gap-2">
           {slides.map((slide, idx) => {
             const active = idx === safeIndex;
             return (
@@ -431,7 +431,7 @@ function BrandBannerSlider({ slides }) {
                 aria-label={`Xem banner ${slide.label}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => setActiveIndex(idx)}
-                className={`shrink-0 cursor-pointer border px-2.5 py-1.5 text-[10px] font-medium tracking-[0.12em] uppercase transition-all duration-200 sm:px-3 sm:text-[11px] ${
+                className={`shrink-0 cursor-pointer border px-2.5 py-1 text-[10px] font-medium tracking-[0.12em] uppercase transition-all duration-200 hover:-translate-y-0.5 active:scale-95 sm:px-3 sm:py-1.5 sm:text-[11px] ${
                   active
                     ? 'border-bronze bg-bronze text-ink'
                     : 'border-canvas/30 bg-black/30 text-neutral-200 hover:border-canvas/70 hover:text-canvas'
