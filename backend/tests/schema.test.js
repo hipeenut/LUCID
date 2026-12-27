@@ -3,14 +3,44 @@ import pg from 'pg';
 import { getMigrationDbConfig, runMigrations } from '../src/db/migrate.js';
 
 const EXPECTED_TABLES = [
-  'roles', 'users', 'user_roles', 'addresses', 'categories', 'brands',
-  'products', 'colors', 'sizes', 'product_variants', 'product_images', 'wishlists',
-  'suppliers', 'inventory', 'stock_receipts', 'stock_receipt_items',
-  'stock_issues', 'stock_issue_items', 'stock_movements', 'stock_checks', 'stock_check_items',
-  'carts', 'cart_items', 'orders', 'order_items', 'order_status_history', 'payments',
-  'promotions', 'promotion_products', 'vouchers', 'promotion_gifts', 'promotion_usages',
-  'returns', 'return_items', 'refunds', 'reviews',
-  'schema_migrations', 'return_status_history',
+  'roles',
+  'users',
+  'user_roles',
+  'addresses',
+  'categories',
+  'brands',
+  'products',
+  'colors',
+  'sizes',
+  'product_variants',
+  'product_images',
+  'wishlists',
+  'suppliers',
+  'inventory',
+  'stock_receipts',
+  'stock_receipt_items',
+  'stock_issues',
+  'stock_issue_items',
+  'stock_movements',
+  'stock_checks',
+  'stock_check_items',
+  'carts',
+  'cart_items',
+  'orders',
+  'order_items',
+  'order_status_history',
+  'payments',
+  'promotions',
+  'promotion_products',
+  'vouchers',
+  'promotion_gifts',
+  'promotion_usages',
+  'returns',
+  'return_items',
+  'refunds',
+  'reviews',
+  'schema_migrations',
+  'return_status_history',
 ];
 
 describe('T04 PostgreSQL Schema, Constraints & Idempotent Migration Tests (lucid_test)', () => {
@@ -147,7 +177,9 @@ describe('T04 PostgreSQL Schema, Constraints & Idempotent Migration Tests (lucid
 
       await client.query('SAVEPOINT sp_inv_over_reserve');
       await expect(
-        client.query(`UPDATE inventory SET quantity_reserved = 101 WHERE variant_id = $1`, [variantId])
+        client.query(`UPDATE inventory SET quantity_reserved = 101 WHERE variant_id = $1`, [
+          variantId,
+        ])
       ).rejects.toThrow();
       await client.query('ROLLBACK TO SAVEPOINT sp_inv_over_reserve');
 

@@ -3,2150 +3,1431 @@
 
 export const EXPANSION_BRANDS = [
   [
-    "Nike",
-    "nike",
-    "Biểu tượng thời trang thể thao toàn cầu với dòng sneaker Air Force, Air Max, Dunk và áo khoác N98."
+    'Nike',
+    'nike',
+    'Biểu tượng thời trang thể thao toàn cầu với dòng sneaker Air Force, Air Max, Dunk và áo khoác N98.',
   ],
   [
-    "Adidas",
-    "adidas",
-    "Thương hiệu di sản Ba Sọc với những thiết kế kinh điển Samba, Stan Smith, Gazelle và Superstar."
+    'Adidas',
+    'adidas',
+    'Thương hiệu di sản Ba Sọc với những thiết kế kinh điển Samba, Stan Smith, Gazelle và Superstar.',
   ],
   [
-    "The North Face",
-    "the-north-face",
-    "Trang phục ngoài trời hiệu năng cao, áo khoác giữ ấm Gore-Tex và balo kỹ thuật bền bỉ."
+    'The North Face',
+    'the-north-face',
+    'Trang phục ngoài trời hiệu năng cao, áo khoác giữ ấm Gore-Tex và balo kỹ thuật bền bỉ.',
   ],
   [
-    "New Balance",
-    "new-balance",
-    "Thủ công sneaker cổ điển và hiệu năng đường phố với các mã di sản 550, 574, 1906R và 2002R."
+    'New Balance',
+    'new-balance',
+    'Thủ công sneaker cổ điển và hiệu năng đường phố với các mã di sản 550, 574, 1906R và 2002R.',
   ],
   [
-    "Ralph Lauren",
-    "ralph-lauren",
-    "Tinh thần preppy thanh lịch vượt thời gian với áo polo, sơ mi kẻ madras và len dệt kim thượng hạng."
+    'Ralph Lauren',
+    'ralph-lauren',
+    'Tinh thần preppy thanh lịch vượt thời gian với áo polo, sơ mi kẻ madras và len dệt kim thượng hạng.',
   ],
   [
-    "Lacoste",
-    "lacoste",
-    "Thời trang thể thao Pháp thanh lịch nổi danh với áo polo piqué thoáng khí và phom dáng tinh gọn."
+    'Lacoste',
+    'lacoste',
+    'Thời trang thể thao Pháp thanh lịch nổi danh với áo polo piqué thoáng khí và phom dáng tinh gọn.',
   ],
   [
-    "Carhartt WIP",
-    "carhartt-wip",
-    "Workwear đương đại kết hợp chất liệu canvas bền chắc và ngôn ngữ streetwear tối giản."
+    'Carhartt WIP',
+    'carhartt-wip',
+    'Workwear đương đại kết hợp chất liệu canvas bền chắc và ngôn ngữ streetwear tối giản.',
   ],
   [
-    "Prada",
-    "prada",
-    "Thiết kế Ý cao cấp tối giản với túi da Saffiano, kính mát và đầm may đo tinh xảo."
+    'Prada',
+    'prada',
+    'Thiết kế Ý cao cấp tối giản với túi da Saffiano, kính mát và đầm may đo tinh xảo.',
   ],
   [
-    "Hugo Boss",
-    "hugo-boss",
-    "Âu phục cấu trúc sắc nét, sơ mi công sở, đồng hồ cơ và phụ kiện lịch lãm chuẩn Đức."
+    'Hugo Boss',
+    'hugo-boss',
+    'Âu phục cấu trúc sắc nét, sơ mi công sở, đồng hồ cơ và phụ kiện lịch lãm chuẩn Đức.',
   ],
   [
-    "Burberry",
-    "burberry",
-    "Di sản thời trang Anh Quốc cùng trench coat cấu trúc, họa tiết tartan và len dệt cổ điển."
-  ]
+    'Burberry',
+    'burberry',
+    'Di sản thời trang Anh Quốc cùng trench coat cấu trúc, họa tiết tartan và len dệt cổ điển.',
+  ],
 ];
 
 export const EXPANSION_PRODUCTS = [
   {
-    "slug": "nike-air-jordan-1-red-black",
-    "name": "Giày Nike Air Jordan 1 High Đỏ Đen",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 4850000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
+    slug: 'nike-air-jordan-1-red-black',
+    name: 'Giày Nike Air Jordan 1 High Đỏ Đen',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 4850000,
+    sizeType: 'SHOE',
+    sizes: ['39', '40', '41', '42', '43'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shoes/nike-air-jordan-1-red-and-black/2.webp"
-    ]
   },
   {
-    "slug": "nike-alpha-cleats-white-navy",
-    "name": "Giày Thể Thao Nike Alpha Studio Trắng",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 3290000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43"
+    slug: 'nike-alpha-cleats-white-navy',
+    name: 'Giày Thể Thao Nike Alpha Studio Trắng',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 3290000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/2.webp',
     ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shoes/nike-baseball-cleats/2.webp"
-    ]
   },
   {
-    "slug": "nike-air-max-90-essential",
-    "name": "Giày Nike Air Max 90 Essential Đen Trắng",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3650000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Nike_Air_Max_%2894994097%29.jpg/960px-Nike_Air_Max_%2894994097%29.jpg",
-    "extraImgs": []
+    slug: 'nike-air-max-90-essential',
+    name: 'Giày Nike Air Max 90 Essential Đen Trắng',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3650000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42', '43'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Nike_Air_Max_%2894994097%29.jpg/960px-Nike_Air_Max_%2894994097%29.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-force-1-07-triple-white",
-    "name": "Giày Nike Air Force 1 '07 Triple White",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3150000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Air_Force_1.JPG/960px-Air_Force_1.JPG",
-    "extraImgs": []
+    slug: 'nike-air-force-1-07-triple-white',
+    name: "Giày Nike Air Force 1 '07 Triple White",
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3150000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39', '40', '41', '42', '43'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Air_Force_1.JPG/960px-Air_Force_1.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-max-97-obsidian-reflective",
-    "name": "Giày Nike Air Max 97 Obsidian Phản Quang",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 4590000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43",
-      "44"
-    ],
-    "colors": [
-      "Đen",
-      "Xám tro"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Air_Max_97_flash_photo.jpg/960px-Air_Max_97_flash_photo.jpg",
-    "extraImgs": []
+    slug: 'nike-air-max-97-obsidian-reflective',
+    name: 'Giày Nike Air Max 97 Obsidian Phản Quang',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 4590000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43', '44'],
+    colors: ['Đen', 'Xám tro'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Air_Max_97_flash_photo.jpg/960px-Air_Max_97_flash_photo.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-max-97-silver-bullet",
-    "name": "Giày Nike Air Max 97 Silver Bullet",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 4690000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Xám tro",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Air_Max_97.jpg/960px-Air_Max_97.jpg",
-    "extraImgs": []
+    slug: 'nike-air-max-97-silver-bullet',
+    name: 'Giày Nike Air Max 97 Silver Bullet',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 4690000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Xám tro', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Air_Max_97.jpg/960px-Air_Max_97.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-force-1-low-pure-white",
-    "name": "Giày Da Nike Air Force 1 Low Pure White",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3250000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Nike_air_Force_1_white_on_white.jpg/960px-Nike_air_Force_1_white_on_white.jpg",
-    "extraImgs": []
+    slug: 'nike-air-force-1-low-pure-white',
+    name: 'Giày Da Nike Air Force 1 Low Pure White',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3250000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Nike_air_Force_1_white_on_white.jpg/960px-Nike_air_Force_1_white_on_white.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-force-1-hi-heritage-white",
-    "name": "Giày Cổ Cao Nike Air Force 1 High White",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 3950000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Nike_Air_Force_1_Hi_Just_Don.jpg/960px-Nike_Air_Force_1_Hi_Just_Don.jpg",
-    "extraImgs": []
+    slug: 'nike-air-force-1-hi-heritage-white',
+    name: 'Giày Cổ Cao Nike Air Force 1 High White',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 3950000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Nike_Air_Force_1_Hi_Just_Don.jpg/960px-Nike_Air_Force_1_Hi_Just_Don.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-air-max-crimson-archive",
-    "name": "Giày Nike Air Max 90 Infrared Archive",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3890000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Paar_Nike_sneakers%2C_type_Nike_Air_Max%2C_kleuren_wit%2C_rood_en_roze%2C_maat_40%2C5%2C_objectnr_86986-4.A-B.JPG/960px-Paar_Nike_sneakers%2C_type_Nike_Air_Max%2C_kleuren_wit%2C_rood_en_roze%2C_maat_40%2C5%2C_objectnr_86986-4.A-B.JPG",
-    "extraImgs": []
+    slug: 'nike-air-max-crimson-archive',
+    name: 'Giày Nike Air Max 90 Infrared Archive',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3890000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Paar_Nike_sneakers%2C_type_Nike_Air_Max%2C_kleuren_wit%2C_rood_en_roze%2C_maat_40%2C5%2C_objectnr_86986-4.A-B.JPG/960px-Paar_Nike_sneakers%2C_type_Nike_Air_Max%2C_kleuren_wit%2C_rood_en_roze%2C_maat_40%2C5%2C_objectnr_86986-4.A-B.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-dunk-low-university-red",
-    "name": "Giày Nike Dunk Low University Red",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3490000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Nike_dunk_low.jpg/960px-Nike_dunk_low.jpg",
-    "extraImgs": []
+    slug: 'nike-dunk-low-university-red',
+    name: 'Giày Nike Dunk Low University Red',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3490000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Nike_dunk_low.jpg/960px-Nike_dunk_low.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-dunk-low-retro-varsity-green",
-    "name": "Giày Nike Dunk Low Retro Varsity Green",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3590000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Trắng",
-      "Ô liu"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg/960px-Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg",
-    "extraImgs": []
+    slug: 'nike-dunk-low-retro-varsity-green',
+    name: 'Giày Nike Dunk Low Retro Varsity Green',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3590000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42', '43'],
+    colors: ['Trắng', 'Ô liu'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg/960px-Nike_Dunk_Low_Retro_%22Varsity_Green%22.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-dunk-low-sail-bone",
-    "name": "Giày Nike Dunk Low Sail Bone Minimalist",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "WOMEN",
-    "price": 3390000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
-    ],
-    "colors": [
-      "Kem",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Nike_Dunk_Low.jpg/960px-Nike_Dunk_Low.jpg",
-    "extraImgs": []
+    slug: 'nike-dunk-low-sail-bone',
+    name: 'Giày Nike Dunk Low Sail Bone Minimalist',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'WOMEN',
+    price: 3390000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Kem', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Nike_Dunk_Low.jpg/960px-Nike_Dunk_Low.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-sb-dunk-low-pro-black-gum",
-    "name": "Giày Nike SB Dunk Low Pro Đen Đế Gum",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 3450000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43",
-      "44"
-    ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/2023_Nike_SB_Dunk_Low_Pro_%281%29.jpg/960px-2023_Nike_SB_Dunk_Low_Pro_%281%29.jpg",
-    "extraImgs": []
+    slug: 'nike-sb-dunk-low-pro-black-gum',
+    name: 'Giày Nike SB Dunk Low Pro Đen Đế Gum',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 3450000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43', '44'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/2023_Nike_SB_Dunk_Low_Pro_%281%29.jpg/960px-2023_Nike_SB_Dunk_Low_Pro_%281%29.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-dunk-low-panda-classic",
-    "name": "Giày Nike Dunk Low Retro Panda",
-    "cat": "giay-dep",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 3490000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Panda_Nike_Dunk.jpg/960px-Panda_Nike_Dunk.jpg",
-    "extraImgs": []
+    slug: 'nike-dunk-low-panda-classic',
+    name: 'Giày Nike Dunk Low Retro Panda',
+    cat: 'giay-dep',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 3490000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39', '40', '41', '42'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Panda_Nike_Dunk.jpg/960px-Panda_Nike_Dunk.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-stan-smith-fairway-green",
-    "name": "Giày Adidas Stan Smith Classic Xanh Lá",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 2790000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Adidas_Stan_Smiths_sneaker.jpg/960px-Adidas_Stan_Smiths_sneaker.jpg",
-    "extraImgs": []
+    slug: 'adidas-stan-smith-fairway-green',
+    name: 'Giày Adidas Stan Smith Classic Xanh Lá',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 2790000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Adidas_Stan_Smiths_sneaker.jpg/960px-Adidas_Stan_Smiths_sneaker.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-samba-originals-black",
-    "name": "Giày Adidas Samba Originals Da Đen",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 2950000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Adidas_Samba_sneakers%2C_Originals_branch.JPG/960px-Adidas_Samba_sneakers%2C_Originals_branch.JPG",
-    "extraImgs": []
+    slug: 'adidas-samba-originals-black',
+    name: 'Giày Adidas Samba Originals Da Đen',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 2950000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42', '43'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/Adidas_Samba_sneakers%2C_Originals_branch.JPG/960px-Adidas_Samba_sneakers%2C_Originals_branch.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-stan-smith-comfort-velcro",
-    "name": "Giày Adidas Stan Smith Quai Dán Minimal",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "WOMEN",
-    "price": 2690000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
-    ],
-    "colors": [
-      "Trắng"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Sneakers_velcro.jpg",
-    "extraImgs": []
+    slug: 'adidas-stan-smith-comfort-velcro',
+    name: 'Giày Adidas Stan Smith Quai Dán Minimal',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'WOMEN',
+    price: 2690000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Trắng'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Sneakers_velcro.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-stan-smith-core-black",
-    "name": "Giày Adidas Stan Smith Trắng Gót Đen",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 2750000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Adidas_Stan_Smith_wht-blk.jpg/960px-Adidas_Stan_Smith_wht-blk.jpg",
-    "extraImgs": []
+    slug: 'adidas-stan-smith-core-black',
+    name: 'Giày Adidas Stan Smith Trắng Gót Đen',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 2750000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Adidas_Stan_Smith_wht-blk.jpg/960px-Adidas_Stan_Smith_wht-blk.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-gazelle-suede-ochre",
-    "name": "Giày Adidas Gazelle Da Lộn Vàng Nghệ",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 2890000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Vàng đồng",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Adidas_Gazelle.jpg/960px-Adidas_Gazelle.jpg",
-    "extraImgs": []
+    slug: 'adidas-gazelle-suede-ochre',
+    name: 'Giày Adidas Gazelle Da Lộn Vàng Nghệ',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 2890000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Vàng đồng', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Adidas_Gazelle.jpg/960px-Adidas_Gazelle.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-samba-classic-gum-sole",
-    "name": "Giày Adidas Samba Classic Đế Gum Cổ Điển",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "MEN",
-    "price": 2990000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43",
-      "44"
-    ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Adidas_Samba.jpg/960px-Adidas_Samba.jpg",
-    "extraImgs": []
+    slug: 'adidas-samba-classic-gum-sole',
+    name: 'Giày Adidas Samba Classic Đế Gum Cổ Điển',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'MEN',
+    price: 2990000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43', '44'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/Adidas_Samba.jpg/960px-Adidas_Samba.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-gazelle-indoor-collegiate-blue",
-    "name": "Giày Adidas Gazelle Indoor Xanh Hoàng Gia",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 3090000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Adidas_Gazelle_Indoor.jpg/960px-Adidas_Gazelle_Indoor.jpg",
-    "extraImgs": []
+    slug: 'adidas-gazelle-indoor-collegiate-blue',
+    name: 'Giày Adidas Gazelle Indoor Xanh Hoàng Gia',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 3090000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Xanh navy', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Adidas_Gazelle_Indoor.jpg/960px-Adidas_Gazelle_Indoor.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-superstar-cloud-white",
-    "name": "Giày Adidas Superstar Cloud White Ba Sọc Đen",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "UNISEX",
-    "price": 2850000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Adidas_Superstar_shoes_pair.jpg/960px-Adidas_Superstar_shoes_pair.jpg",
-    "extraImgs": []
+    slug: 'adidas-superstar-cloud-white',
+    name: 'Giày Adidas Superstar Cloud White Ba Sọc Đen',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'UNISEX',
+    price: 2850000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Adidas_Superstar_shoes_pair.jpg/960px-Adidas_Superstar_shoes_pair.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "adidas-superstar-ii-triple-black",
-    "name": "Giày Adidas Superstar II Da Đen Cổ Điển",
-    "cat": "giay-dep",
-    "brand": "adidas",
-    "gender": "MEN",
-    "price": 2950000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/3/36/AdidasSuperstarII.jpg",
-    "extraImgs": []
+    slug: 'adidas-superstar-ii-triple-black',
+    name: 'Giày Adidas Superstar II Da Đen Cổ Điển',
+    cat: 'giay-dep',
+    brand: 'adidas',
+    gender: 'MEN',
+    price: 2950000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/3/36/AdidasSuperstarII.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-2002r-suede-taupe",
-    "name": "Giày New Balance 2002R Da Lộn Nâu Tro",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "UNISEX",
-    "price": 4190000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Nâu espresso",
-      "Xám tro"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/New_Balance_2002R.jpg/960px-New_Balance_2002R.jpg",
-    "extraImgs": []
+    slug: 'new-balance-2002r-suede-taupe',
+    name: 'Giày New Balance 2002R Da Lộn Nâu Tro',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'UNISEX',
+    price: 4190000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42', '43'],
+    colors: ['Nâu espresso', 'Xám tro'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/New_Balance_2002R.jpg/960px-New_Balance_2002R.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-990-charcoal-rose",
-    "name": "Giày New Balance 990 Chạy Bộ Xám Than",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "WOMEN",
-    "price": 4650000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
-    ],
-    "colors": [
-      "Xám tro",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/New_Balance_Women%27s_990_Running_Shoes.jpg/960px-New_Balance_Women%27s_990_Running_Shoes.jpg",
-    "extraImgs": []
+    slug: 'new-balance-990-charcoal-rose',
+    name: 'Giày New Balance 990 Chạy Bộ Xám Than',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'WOMEN',
+    price: 4650000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Xám tro', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/New_Balance_Women%27s_990_Running_Shoes.jpg/960px-New_Balance_Women%27s_990_Running_Shoes.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-550-burgundy-cream",
-    "name": "Giày New Balance 550 Trắng Đỏ Đô",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "UNISEX",
-    "price": 3390000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/New_Balance_550.jpg/960px-New_Balance_550.jpg",
-    "extraImgs": []
+    slug: 'new-balance-550-burgundy-cream',
+    name: 'Giày New Balance 550 Trắng Đỏ Đô',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'UNISEX',
+    price: 3390000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/New_Balance_550.jpg/960px-New_Balance_550.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-numeric-480-gum",
-    "name": "Giày New Balance Numeric 480 Nâu Đế Gum",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "MEN",
-    "price": 3090000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Nâu espresso",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/New_Balance_Numeric_480.jpg/960px-New_Balance_Numeric_480.jpg",
-    "extraImgs": []
+    slug: 'new-balance-numeric-480-gum',
+    name: 'Giày New Balance Numeric 480 Nâu Đế Gum',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'MEN',
+    price: 3090000,
+    sizeType: 'SHOE',
+    sizes: ['40', '41', '42', '43'],
+    colors: ['Nâu espresso', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/New_Balance_Numeric_480.jpg/960px-New_Balance_Numeric_480.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-1906r-metallic-silver",
-    "name": "Giày New Balance 1906R Bạc Ánh Kim",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "UNISEX",
-    "price": 4390000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42",
-      "43"
-    ],
-    "colors": [
-      "Xám tro",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/New_Balance_1906R.jpg/960px-New_Balance_1906R.jpg",
-    "extraImgs": []
+    slug: 'new-balance-1906r-metallic-silver',
+    name: 'Giày New Balance 1906R Bạc Ánh Kim',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'UNISEX',
+    price: 4390000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42', '43'],
+    colors: ['Xám tro', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/New_Balance_1906R.jpg/960px-New_Balance_1906R.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "new-balance-574-core-grey",
-    "name": "Giày New Balance 574 Core Xám Cổ Điển",
-    "cat": "giay-dep",
-    "brand": "new-balance",
-    "gender": "UNISEX",
-    "price": 2790000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "37",
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
-    ],
-    "colors": [
-      "Xám tro",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/New_Balance_574.jpg/960px-New_Balance_574.jpg",
-    "extraImgs": []
+    slug: 'new-balance-574-core-grey',
+    name: 'Giày New Balance 574 Core Xám Cổ Điển',
+    cat: 'giay-dep',
+    brand: 'new-balance',
+    gender: 'UNISEX',
+    price: 2790000,
+    sizeType: 'SHOE',
+    sizes: ['37', '38', '39', '40', '41', '42'],
+    colors: ['Xám tro', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/New_Balance_574.jpg/960px-New_Balance_574.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "kanso-minimalist-sneaker-offwhite",
-    "name": "Giày Sneaker Minimalist Trắng Đỏ Kanso",
-    "cat": "giay-dep",
-    "brand": "kanso-tokyo",
-    "gender": "UNISEX",
-    "price": 2990000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "38",
-      "39",
-      "40",
-      "41",
-      "42"
+    slug: 'kanso-minimalist-sneaker-offwhite',
+    name: 'Giày Sneaker Minimalist Trắng Đỏ Kanso',
+    cat: 'giay-dep',
+    brand: 'kanso-tokyo',
+    gender: 'UNISEX',
+    price: 2990000,
+    sizeType: 'SHOE',
+    sizes: ['38', '39', '40', '41', '42'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/2.webp',
     ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shoes/sports-sneakers-off-white-&-red/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-golden-pointed-pumps",
-    "name": "Giày Cao Gót Da Ánh Vàng Aurelia",
-    "cat": "giay-dep",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 4450000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
+    slug: 'aurelia-golden-pointed-pumps',
+    name: 'Giày Cao Gót Da Ánh Vàng Aurelia',
+    cat: 'giay-dep',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 4450000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Vàng đồng'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/2.webp',
     ],
-    "colors": [
-      "Vàng đồng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-shoes/golden-shoes-woman/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-pointed-leather-mules",
-    "name": "Giày Mules Da Đen Mũi Nhọn Aurelia",
-    "cat": "giay-dep",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 3750000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
+    slug: 'aurelia-pointed-leather-mules',
+    name: 'Giày Mules Da Đen Mũi Nhọn Aurelia',
+    cat: 'giay-dep',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 3750000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-shoes/black-&-brown-slipper/2.webp"
-    ]
   },
   {
-    "slug": "solaire-crimson-slingback-heels",
-    "name": "Giày Slingback Da Đỏ Solaire Paris",
-    "cat": "giay-dep",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 4150000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
+    slug: 'solaire-crimson-slingback-heels',
+    name: 'Giày Slingback Da Đỏ Solaire Paris',
+    cat: 'giay-dep',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 4150000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Đen', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-shoes/red-shoes/2.webp"
-    ]
   },
   {
-    "slug": "noir-patent-ankle-boots",
-    "name": "Bốt Cổ Thấp Da Bóng Noir Studio",
-    "cat": "giay-dep",
-    "brand": "noir-studio",
-    "gender": "WOMEN",
-    "price": 5250000,
-    "sizeType": "SHOE",
-    "sizes": [
-      "36",
-      "37",
-      "38",
-      "39"
+    slug: 'noir-patent-ankle-boots',
+    name: 'Bốt Cổ Thấp Da Bóng Noir Studio',
+    cat: 'giay-dep',
+    brand: 'noir-studio',
+    gender: 'WOMEN',
+    price: 5250000,
+    sizeType: 'SHOE',
+    sizes: ['36', '37', '38', '39'],
+    colors: ['Đen'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/2.webp',
     ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-shoes/calvin-klein-heel-shoes/2.webp"
-    ]
   },
   {
-    "slug": "nike-n98-track-jacket-navy",
-    "name": "Áo Khoác Thể Thao Nike N98 Xanh Navy",
-    "cat": "ao-khoac",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 2450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Trắng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Blue_Nike_US_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Blue_Nike_US_N98_Men%27s_Soccer_Track_Jacket_front.JPG",
-    "extraImgs": []
+    slug: 'nike-n98-track-jacket-navy',
+    name: 'Áo Khoác Thể Thao Nike N98 Xanh Navy',
+    cat: 'ao-khoac',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 2450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy', 'Trắng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Blue_Nike_US_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Blue_Nike_US_N98_Men%27s_Soccer_Track_Jacket_front.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-n98-track-jacket-orange",
-    "name": "Áo Khoác Nike N98 Cam Đất Heritage",
-    "cat": "ao-khoac",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 2450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Vàng đồng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Nike_Holland_N98_Men%27s_Soccer_Track_Jacket_front_1.JPG/960px-Nike_Holland_N98_Men%27s_Soccer_Track_Jacket_front_1.JPG",
-    "extraImgs": []
+    slug: 'nike-n98-track-jacket-orange',
+    name: 'Áo Khoác Nike N98 Cam Đất Heritage',
+    cat: 'ao-khoac',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 2450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Vàng đồng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Nike_Holland_N98_Men%27s_Soccer_Track_Jacket_front_1.JPG/960px-Nike_Holland_N98_Men%27s_Soccer_Track_Jacket_front_1.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-n98-track-jacket-charcoal",
-    "name": "Áo Khoác Nike N98 Xám Than Phối Dây Kéo",
-    "cat": "ao-khoac",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 2550000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xám tro",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Nike_Brazil_CBF_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Nike_Brazil_CBF_N98_Men%27s_Soccer_Track_Jacket_front.JPG",
-    "extraImgs": []
+    slug: 'nike-n98-track-jacket-charcoal',
+    name: 'Áo Khoác Nike N98 Xám Than Phối Dây Kéo',
+    cat: 'ao-khoac',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 2550000,
+    sizeType: 'CLOTHING',
+    sizes: ['M', 'L', 'XL'],
+    colors: ['Xám tro', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Nike_Brazil_CBF_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Nike_Brazil_CBF_N98_Men%27s_Soccer_Track_Jacket_front.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-n98-track-jacket-crimson",
-    "name": "Áo Khoác Nike N98 Đỏ Tươi Cổ Đứng",
-    "cat": "ao-khoac",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 2490000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Đen",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Red_Nike_South_Korea_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Red_Nike_South_Korea_N98_Men%27s_Soccer_Track_Jacket_front.JPG",
-    "extraImgs": []
+    slug: 'nike-n98-track-jacket-crimson',
+    name: 'Áo Khoác Nike N98 Đỏ Tươi Cổ Đứng',
+    cat: 'ao-khoac',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 2490000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Red_Nike_South_Korea_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Red_Nike_South_Korea_N98_Men%27s_Soccer_Track_Jacket_front.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "nike-n98-track-jacket-burgundy",
-    "name": "Áo Khoác Nike N98 Đỏ Rượu Cổ Điển",
-    "cat": "ao-khoac",
-    "brand": "nike",
-    "gender": "MEN",
-    "price": 2590000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Nâu espresso",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Red_Nike_Portugal_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Red_Nike_Portugal_N98_Men%27s_Soccer_Track_Jacket_front.JPG",
-    "extraImgs": []
+    slug: 'nike-n98-track-jacket-burgundy',
+    name: 'Áo Khoác Nike N98 Đỏ Rượu Cổ Điển',
+    cat: 'ao-khoac',
+    brand: 'nike',
+    gender: 'MEN',
+    price: 2590000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Nâu espresso', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Red_Nike_Portugal_N98_Men%27s_Soccer_Track_Jacket_front.JPG/960px-Red_Nike_Portugal_N98_Men%27s_Soccer_Track_Jacket_front.JPG',
+    extraImgs: [],
   },
   {
-    "slug": "tnf-arctic-swirl-down-parka",
-    "name": "Áo Khoác Phao The North Face Arctic Swirl Parka",
-    "cat": "ao-khoac",
-    "brand": "the-north-face",
-    "gender": "WOMEN",
-    "price": 6850000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/The_North_Face_Arctic_Swirl_Down_Parka.jpg/960px-The_North_Face_Arctic_Swirl_Down_Parka.jpg",
-    "extraImgs": []
+    slug: 'tnf-arctic-swirl-down-parka',
+    name: 'Áo Khoác Phao The North Face Arctic Swirl Parka',
+    cat: 'ao-khoac',
+    brand: 'the-north-face',
+    gender: 'WOMEN',
+    price: 6850000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xanh navy', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/The_North_Face_Arctic_Swirl_Down_Parka.jpg/960px-The_North_Face_Arctic_Swirl_Down_Parka.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "tnf-mountain-light-triclimate-black",
-    "name": "Áo Khoác The North Face Mountain Light Triclimate",
-    "cat": "ao-khoac",
-    "brand": "the-north-face",
-    "gender": "MEN",
-    "price": 7450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Đen",
-      "Xám tro"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/The_North_Face_Mountain_Light_Triclimate_Down_Jacket.jpg/960px-The_North_Face_Mountain_Light_Triclimate_Down_Jacket.jpg",
-    "extraImgs": []
+    slug: 'tnf-mountain-light-triclimate-black',
+    name: 'Áo Khoác The North Face Mountain Light Triclimate',
+    cat: 'ao-khoac',
+    brand: 'the-north-face',
+    gender: 'MEN',
+    price: 7450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen', 'Xám tro'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/The_North_Face_Mountain_Light_Triclimate_Down_Jacket.jpg/960px-The_North_Face_Mountain_Light_Triclimate_Down_Jacket.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "tnf-goretex-alpine-shell-series",
-    "name": "Áo Khoác Chống Nước The North Face Gore-Tex Pro",
-    "cat": "ao-khoac",
-    "brand": "the-north-face",
-    "gender": "UNISEX",
-    "price": 7950000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Đen",
-      "Xanh navy",
-      "Xám tro"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/6x_The_North_Face_Mountain_Light_Gore-tex_Triclimate_Down_Jacket.jpg/960px-6x_The_North_Face_Mountain_Light_Gore-tex_Triclimate_Down_Jacket.jpg",
-    "extraImgs": []
+    slug: 'tnf-goretex-alpine-shell-series',
+    name: 'Áo Khoác Chống Nước The North Face Gore-Tex Pro',
+    cat: 'ao-khoac',
+    brand: 'the-north-face',
+    gender: 'UNISEX',
+    price: 7950000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen', 'Xanh navy', 'Xám tro'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/6x_The_North_Face_Mountain_Light_Gore-tex_Triclimate_Down_Jacket.jpg/960px-6x_The_North_Face_Mountain_Light_Gore-tex_Triclimate_Down_Jacket.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "carhartt-wip-canvas-work-jacket-grey",
-    "name": "Áo Khoác Canvas Carhartt WIP Xám Tro",
-    "cat": "ao-khoac",
-    "brand": "carhartt-wip",
-    "gender": "MEN",
-    "price": 4250000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xám tro",
-      "Đen"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/6/60/A_Carhartt_work_jacket_with_grey_fabric.png",
-    "extraImgs": []
+    slug: 'carhartt-wip-canvas-work-jacket-grey',
+    name: 'Áo Khoác Canvas Carhartt WIP Xám Tro',
+    cat: 'ao-khoac',
+    brand: 'carhartt-wip',
+    gender: 'MEN',
+    price: 4250000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xám tro', 'Đen'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/6/60/A_Carhartt_work_jacket_with_grey_fabric.png',
+    extraImgs: [],
   },
   {
-    "slug": "carhartt-wip-hooded-detroit-black",
-    "name": "Áo Khoác Có Mũ Carhartt WIP Detroit Đen",
-    "cat": "ao-khoac",
-    "brand": "carhartt-wip",
-    "gender": "UNISEX",
-    "price": 4490000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Carhartt.jpg/960px-Carhartt.jpg",
-    "extraImgs": []
+    slug: 'carhartt-wip-hooded-detroit-black',
+    name: 'Áo Khoác Có Mũ Carhartt WIP Detroit Đen',
+    cat: 'ao-khoac',
+    brand: 'carhartt-wip',
+    gender: 'UNISEX',
+    price: 4490000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Carhartt.jpg/960px-Carhartt.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "carhartt-wip-zip-hoodie-obsidian",
-    "name": "Áo Hoodie Khóa Kéo Đen Carhartt WIP",
-    "cat": "ao-khoac",
-    "brand": "carhartt-wip",
-    "gender": "UNISEX",
-    "price": 2890000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Black_Zipper_Hoodie_Graphic_T_Shirt.jpg/960px-Black_Zipper_Hoodie_Graphic_T_Shirt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "extraImgs": []
+    slug: 'carhartt-wip-zip-hoodie-obsidian',
+    name: 'Áo Hoodie Khóa Kéo Đen Carhartt WIP',
+    cat: 'ao-khoac',
+    brand: 'carhartt-wip',
+    gender: 'UNISEX',
+    price: 2890000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Black_Zipper_Hoodie_Graphic_T_Shirt.jpg/960px-Black_Zipper_Hoodie_Graphic_T_Shirt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    extraImgs: [],
   },
   {
-    "slug": "burberry-crimson-tailored-trench",
-    "name": "Áo Khoác Trench Coat Đỏ Đô Burberry",
-    "cat": "ao-khoac",
-    "brand": "burberry",
-    "gender": "WOMEN",
-    "price": 11800000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Đen",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Woman_wearing_a_red_Scottevest_trench_coat_at_St_Katherine%27s_Docks_%28Tower_Bridge_behind%29.jpg/960px-Woman_wearing_a_red_Scottevest_trench_coat_at_St_Katherine%27s_Docks_%28Tower_Bridge_behind%29.jpg",
-    "extraImgs": []
+    slug: 'burberry-crimson-tailored-trench',
+    name: 'Áo Khoác Trench Coat Đỏ Đô Burberry',
+    cat: 'ao-khoac',
+    brand: 'burberry',
+    gender: 'WOMEN',
+    price: 11800000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Woman_wearing_a_red_Scottevest_trench_coat_at_St_Katherine%27s_Docks_%28Tower_Bridge_behind%29.jpg/960px-Woman_wearing_a_red_Scottevest_trench_coat_at_St_Katherine%27s_Docks_%28Tower_Bridge_behind%29.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "burberry-heritage-forest-overcoat",
-    "name": "Áo Măng Tô Dạ Rêu Cổ Điển Burberry Heritage",
-    "cat": "ao-khoac",
-    "brand": "burberry",
-    "gender": "MEN",
-    "price": 12900000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Ô liu",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Overcoat_MET_C.I.60.22.5_F.jpg/960px-Overcoat_MET_C.I.60.22.5_F.jpg",
-    "extraImgs": []
+    slug: 'burberry-heritage-forest-overcoat',
+    name: 'Áo Măng Tô Dạ Rêu Cổ Điển Burberry Heritage',
+    cat: 'ao-khoac',
+    brand: 'burberry',
+    gender: 'MEN',
+    price: 12900000,
+    sizeType: 'CLOTHING',
+    sizes: ['M', 'L', 'XL'],
+    colors: ['Ô liu', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Overcoat_MET_C.I.60.22.5_F.jpg/960px-Overcoat_MET_C.I.60.22.5_F.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "noir-studio-moto-leather-jacket",
-    "name": "Áo Khoác Da Biker Cổ Ve Noir Studio",
-    "cat": "ao-khoac",
-    "brand": "noir-studio",
-    "gender": "UNISEX",
-    "price": 8450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Black_leather_biker_jacket.jpg",
-    "extraImgs": []
+    slug: 'noir-studio-moto-leather-jacket',
+    name: 'Áo Khoác Da Biker Cổ Ve Noir Studio',
+    cat: 'ao-khoac',
+    brand: 'noir-studio',
+    gender: 'UNISEX',
+    price: 8450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/3/3c/Black_leather_biker_jacket.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "hugo-boss-checkered-poplin-shirt",
-    "name": "Áo Sơ Mi Kẻ Caro Xanh Trắng Hugo Boss",
-    "cat": "ao-so-mi",
-    "brand": "hugo-boss",
-    "gender": "MEN",
-    "price": 2650000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
+    slug: 'hugo-boss-checkered-poplin-shirt',
+    name: 'Áo Sơ Mi Kẻ Caro Xanh Trắng Hugo Boss',
+    cat: 'ao-so-mi',
+    brand: 'hugo-boss',
+    gender: 'MEN',
+    price: 2650000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/2.webp',
     ],
-    "colors": [
-      "Xanh navy",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shirts/blue-&-black-check-shirt/2.webp"
-    ]
   },
   {
-    "slug": "carhartt-wip-flannel-plaid-shirt",
-    "name": "Áo Sơ Mi Dạ Flannel Kẻ Đỏ Đen Carhartt WIP",
-    "cat": "ao-so-mi",
-    "brand": "carhartt-wip",
-    "gender": "MEN",
-    "price": 2390000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
+    slug: 'carhartt-wip-flannel-plaid-shirt',
+    name: 'Áo Sơ Mi Dạ Flannel Kẻ Đỏ Đen Carhartt WIP',
+    cat: 'ao-so-mi',
+    brand: 'carhartt-wip',
+    gender: 'MEN',
+    price: 2390000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shirts/man-plaid-shirt/2.webp"
-    ]
   },
   {
-    "slug": "kanso-printed-resort-shirt-navy",
-    "name": "Áo Sơ Mi Ngắn Tay Họa Tiết Navy Kanso",
-    "cat": "ao-so-mi",
-    "brand": "kanso-tokyo",
-    "gender": "MEN",
-    "price": 1790000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'kanso-printed-resort-shirt-navy',
+    name: 'Áo Sơ Mi Ngắn Tay Họa Tiết Navy Kanso',
+    cat: 'ao-so-mi',
+    brand: 'kanso-tokyo',
+    gender: 'MEN',
+    price: 1790000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xanh navy', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/2.webp',
     ],
-    "colors": [
-      "Xanh navy",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shirts/man-short-sleeve-shirt/2.webp"
-    ]
   },
   {
-    "slug": "ralph-lauren-olive-tartan-shirt",
-    "name": "Áo Sơ Mi Kẻ Ô Rêu Trầm Ralph Lauren",
-    "cat": "ao-so-mi",
-    "brand": "ralph-lauren",
-    "gender": "MEN",
-    "price": 2790000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
+    slug: 'ralph-lauren-olive-tartan-shirt',
+    name: 'Áo Sơ Mi Kẻ Ô Rêu Trầm Ralph Lauren',
+    cat: 'ao-so-mi',
+    brand: 'ralph-lauren',
+    gender: 'MEN',
+    price: 2790000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Ô liu', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/2.webp',
     ],
-    "colors": [
-      "Ô liu",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-shirts/men-check-shirt/2.webp"
-    ]
   },
   {
-    "slug": "ralph-lauren-madras-plaid-shirt",
-    "name": "Áo Sơ Mi Kẻ Madras Di Sản Ralph Lauren",
-    "cat": "ao-so-mi",
-    "brand": "ralph-lauren",
-    "gender": "MEN",
-    "price": 2950000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Kem"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/3/3b/Polo_Ralph_Lauren_Madras_plaid_shirt.jpg",
-    "extraImgs": []
+    slug: 'ralph-lauren-madras-plaid-shirt',
+    name: 'Áo Sơ Mi Kẻ Madras Di Sản Ralph Lauren',
+    cat: 'ao-so-mi',
+    brand: 'ralph-lauren',
+    gender: 'MEN',
+    price: 2950000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy', 'Kem'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/3/3b/Polo_Ralph_Lauren_Madras_plaid_shirt.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "ralph-lauren-indigo-denim-shirt",
-    "name": "Áo Sơ Mi Denim Dài Tay Classic Ralph Lauren",
-    "cat": "ao-so-mi",
-    "brand": "ralph-lauren",
-    "gender": "MEN",
-    "price": 2890000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/e/ec/Man_wearing_blue_denim_shirt_with_rolled_sleeves%2C_tan_chinos_1.jpg",
-    "extraImgs": []
+    slug: 'ralph-lauren-indigo-denim-shirt',
+    name: 'Áo Sơ Mi Denim Dài Tay Classic Ralph Lauren',
+    cat: 'ao-so-mi',
+    brand: 'ralph-lauren',
+    gender: 'MEN',
+    price: 2890000,
+    sizeType: 'CLOTHING',
+    sizes: ['M', 'L', 'XL'],
+    colors: ['Xanh navy'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/e/ec/Man_wearing_blue_denim_shirt_with_rolled_sleeves%2C_tan_chinos_1.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "lacoste-striped-pique-polo",
-    "name": "Áo Polo Kẻ Ngang Cotton Piqué Lacoste",
-    "cat": "ao-thun",
-    "brand": "lacoste",
-    "gender": "MEN",
-    "price": 2290000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Trắng",
-      "Xanh navy"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/2/23/Tennis-shirt-lacoste.jpg",
-    "extraImgs": []
+    slug: 'lacoste-striped-pique-polo',
+    name: 'Áo Polo Kẻ Ngang Cotton Piqué Lacoste',
+    cat: 'ao-thun',
+    brand: 'lacoste',
+    gender: 'MEN',
+    price: 2290000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Trắng', 'Xanh navy'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/2/23/Tennis-shirt-lacoste.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "ralph-lauren-slim-polo-pastel",
-    "name": "Áo Polo Nữ Dáng Slim Hồng Phấn Ralph Lauren",
-    "cat": "ao-thun",
-    "brand": "ralph-lauren",
-    "gender": "WOMEN",
-    "price": 2190000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Kem",
-      "Trắng"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/2/20/Pinkpolo.jpg",
-    "extraImgs": []
+    slug: 'ralph-lauren-slim-polo-pastel',
+    name: 'Áo Polo Nữ Dáng Slim Hồng Phấn Ralph Lauren',
+    cat: 'ao-thun',
+    brand: 'ralph-lauren',
+    gender: 'WOMEN',
+    price: 2190000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Kem', 'Trắng'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/2/20/Pinkpolo.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "ralph-lauren-colorblock-knit-polo",
-    "name": "Áo Len Dài Tay Đa Sắc Ralph Lauren",
-    "cat": "ao-thun",
-    "brand": "ralph-lauren",
-    "gender": "UNISEX",
-    "price": 3250000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Vàng đồng"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Multi_Color_Polo_Ralph_Lauren_Shirt.jpg/960px-Multi_Color_Polo_Ralph_Lauren_Shirt.jpg",
-    "extraImgs": []
+    slug: 'ralph-lauren-colorblock-knit-polo',
+    name: 'Áo Len Dài Tay Đa Sắc Ralph Lauren',
+    cat: 'ao-thun',
+    brand: 'ralph-lauren',
+    gender: 'UNISEX',
+    price: 3250000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xanh navy', 'Vàng đồng'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Multi_Color_Polo_Ralph_Lauren_Shirt.jpg/960px-Multi_Color_Polo_Ralph_Lauren_Shirt.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "lacoste-vintage-sage-polo",
-    "name": "Áo Polo Piqué Xanh Bạc Hà Cổ Điển Lacoste",
-    "cat": "ao-thun",
-    "brand": "lacoste",
-    "gender": "MEN",
-    "price": 2350000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Ô liu",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Vintage_90%27s_Lacoste_Polo_Shirt.jpg/960px-Vintage_90%27s_Lacoste_Polo_Shirt.jpg",
-    "extraImgs": []
+    slug: 'lacoste-vintage-sage-polo',
+    name: 'Áo Polo Piqué Xanh Bạc Hà Cổ Điển Lacoste',
+    cat: 'ao-thun',
+    brand: 'lacoste',
+    gender: 'MEN',
+    price: 2350000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Ô liu', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Vintage_90%27s_Lacoste_Polo_Shirt.jpg/960px-Vintage_90%27s_Lacoste_Polo_Shirt.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "nike-jordan-23-heritage-tee",
-    "name": "Áo Thun Thể Thao Nike Jordan 23 Trắng Đỏ",
-    "cat": "ao-thun",
-    "brand": "nike",
-    "gender": "UNISEX",
-    "price": 1450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Trắng",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Nike_t-shirt.jpg/960px-Nike_t-shirt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "extraImgs": []
+    slug: 'nike-jordan-23-heritage-tee',
+    name: 'Áo Thun Thể Thao Nike Jordan 23 Trắng Đỏ',
+    cat: 'ao-thun',
+    brand: 'nike',
+    gender: 'UNISEX',
+    price: 1450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Trắng', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Nike_t-shirt.jpg/960px-Nike_t-shirt.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    extraImgs: [],
   },
   {
-    "slug": "maison-verve-minimal-grey-knit",
-    "name": "Áo Len Cổ Tròn Xám Tối Giản Maison Verve",
-    "cat": "ao-thun",
-    "brand": "maison-verve",
-    "gender": "UNISEX",
-    "price": 2450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Xám tro",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Grey_Sweater_1_2019-11-16.jpg/960px-Grey_Sweater_1_2019-11-16.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "extraImgs": []
+    slug: 'maison-verve-minimal-grey-knit',
+    name: 'Áo Len Cổ Tròn Xám Tối Giản Maison Verve',
+    cat: 'ao-thun',
+    brand: 'maison-verve',
+    gender: 'UNISEX',
+    price: 2450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xám tro', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Grey_Sweater_1_2019-11-16.jpg/960px-Grey_Sweater_1_2019-11-16.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    extraImgs: [],
   },
   {
-    "slug": "solaire-brown-wool-cardigan",
-    "name": "Áo Cardigan Len Lông Cừu Nâu Solaire",
-    "cat": "ao-khoac",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 3150000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Nâu espresso",
-      "Kem"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Brown_Wool_Knit_Cardigan_Sweater_of_Charles_Lindbergh_-_DPLA_-_c76bd59b2824736409a2eb2dbbfb58b3_%28page_17%29.jpg/960px-Brown_Wool_Knit_Cardigan_Sweater_of_Charles_Lindbergh_-_DPLA_-_c76bd59b2824736409a2eb2dbbfb58b3_%28page_17%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "extraImgs": []
+    slug: 'solaire-brown-wool-cardigan',
+    name: 'Áo Cardigan Len Lông Cừu Nâu Solaire',
+    cat: 'ao-khoac',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 3150000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Nâu espresso', 'Kem'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Brown_Wool_Knit_Cardigan_Sweater_of_Charles_Lindbergh_-_DPLA_-_c76bd59b2824736409a2eb2dbbfb58b3_%28page_17%29.jpg/960px-Brown_Wool_Knit_Cardigan_Sweater_of_Charles_Lindbergh_-_DPLA_-_c76bd59b2824736409a2eb2dbbfb58b3_%28page_17%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    extraImgs: [],
   },
   {
-    "slug": "burberry-camel-knit-slipover",
-    "name": "Áo Thun Cotton Họa Tiết Burberry Casual",
-    "cat": "ao-thun",
-    "brand": "burberry",
-    "gender": "UNISEX",
-    "price": 2450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Kem",
-      "Vàng đồng"
-    ],
-    "img": "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80",
-    "extraImgs": []
+    slug: 'burberry-camel-knit-slipover',
+    name: 'Áo Thun Cotton Họa Tiết Burberry Casual',
+    cat: 'ao-thun',
+    brand: 'burberry',
+    gender: 'UNISEX',
+    price: 2450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Kem', 'Vàng đồng'],
+    img: 'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80',
+    extraImgs: [],
   },
   {
-    "slug": "noir-floral-evening-gown",
-    "name": "Đầm Dạ Hội Đen Hoa Nhí Noir Studio",
-    "cat": "vay-va-dam",
-    "brand": "noir-studio",
-    "gender": "WOMEN",
-    "price": 5450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-dresses/black-women's-gown/thumbnail.webp",
-    "extraImgs": [
+    slug: 'noir-floral-evening-gown',
+    name: 'Đầm Dạ Hội Đen Hoa Nhí Noir Studio',
+    cat: 'vay-va-dam',
+    brand: 'noir-studio',
+    gender: 'WOMEN',
+    price: 5450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen'],
+    img: "https://cdn.dummyjson.com/product-images/womens-dresses/black-women's-gown/thumbnail.webp",
+    extraImgs: [
       "https://cdn.dummyjson.com/product-images/womens-dresses/black-women's-gown/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-dresses/black-women's-gown/2.webp"
-    ]
+      "https://cdn.dummyjson.com/product-images/womens-dresses/black-women's-gown/2.webp",
+    ],
   },
   {
-    "slug": "solaire-crimson-pleated-gown",
-    "name": "Đầm Xếp Ly Đỏ Quyến Rũ Solaire Paris",
-    "cat": "vay-va-dam",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 5950000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'solaire-crimson-pleated-gown',
+    name: 'Đầm Xếp Ly Đỏ Quyến Rũ Solaire Paris',
+    cat: 'vay-va-dam',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 5950000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-dresses/corset-leather-with-skirt/2.webp"
-    ]
   },
   {
-    "slug": "solaire-sage-pleated-mini-dress",
-    "name": "Váy Ngắn Xếp Ly Xanh Xô Thơm Solaire",
-    "cat": "vay-va-dam",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 2650000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'solaire-sage-pleated-mini-dress',
+    name: 'Váy Ngắn Xếp Ly Xanh Xô Thơm Solaire',
+    cat: 'vay-va-dam',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 2650000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Ô liu', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/tops/short-frock/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/tops/short-frock/1.webp',
+      'https://cdn.dummyjson.com/product-images/tops/short-frock/2.webp',
     ],
-    "colors": [
-      "Ô liu",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/tops/short-frock/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/tops/short-frock/1.webp",
-      "https://cdn.dummyjson.com/product-images/tops/short-frock/2.webp"
-    ]
   },
   {
-    "slug": "solaire-azure-printed-midi-dress",
-    "name": "Đầm Midi Họa Tiết Xanh Solaire Paris",
-    "cat": "vay-va-dam",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 2890000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'solaire-azure-printed-midi-dress',
+    name: 'Đầm Midi Họa Tiết Xanh Solaire Paris',
+    cat: 'vay-va-dam',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 2890000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Trắng', 'Xanh navy'],
+    img: 'https://cdn.dummyjson.com/product-images/tops/blue-frock/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/tops/blue-frock/1.webp',
+      'https://cdn.dummyjson.com/product-images/tops/blue-frock/2.webp',
     ],
-    "colors": [
-      "Trắng",
-      "Xanh navy"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/tops/blue-frock/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/tops/blue-frock/1.webp",
-      "https://cdn.dummyjson.com/product-images/tops/blue-frock/2.webp"
-    ]
   },
   {
-    "slug": "noir-corset-black-maxi-dress",
-    "name": "Đầm Dài Cúp Ngực Đen Tuyền Noir Studio",
-    "cat": "vay-va-dam",
-    "brand": "noir-studio",
-    "gender": "WOMEN",
-    "price": 4950000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'noir-corset-black-maxi-dress',
+    name: 'Đầm Dài Cúp Ngực Đen Tuyền Noir Studio',
+    cat: 'vay-va-dam',
+    brand: 'noir-studio',
+    gender: 'WOMEN',
+    price: 4950000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/2.webp',
     ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-dresses/corset-with-black-skirt/2.webp"
-    ]
   },
   {
-    "slug": "kanso-ribbed-knit-column-dress",
-    "name": "Đầm Suông Len Gân Xám Kanso Tokyo",
-    "cat": "vay-va-dam",
-    "brand": "kanso-tokyo",
-    "gender": "WOMEN",
-    "price": 2790000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'kanso-ribbed-knit-column-dress',
+    name: 'Đầm Suông Len Gân Xám Kanso Tokyo',
+    cat: 'vay-va-dam',
+    brand: 'kanso-tokyo',
+    gender: 'WOMEN',
+    price: 2790000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xám tro', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/tops/gray-dress/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/tops/gray-dress/1.webp',
+      'https://cdn.dummyjson.com/product-images/tops/gray-dress/2.webp',
     ],
-    "colors": [
-      "Xám tro",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/tops/gray-dress/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/tops/gray-dress/1.webp",
-      "https://cdn.dummyjson.com/product-images/tops/gray-dress/2.webp"
-    ]
   },
   {
-    "slug": "burberry-heritage-tartan-dress",
-    "name": "Đầm Xòe Kẻ Tartan Di Sản Burberry",
-    "cat": "vay-va-dam",
-    "brand": "burberry",
-    "gender": "WOMEN",
-    "price": 6450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'burberry-heritage-tartan-dress',
+    name: 'Đầm Xòe Kẻ Tartan Di Sản Burberry',
+    cat: 'vay-va-dam',
+    brand: 'burberry',
+    gender: 'WOMEN',
+    price: 6450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/tops/tartan-dress/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/tops/tartan-dress/1.webp',
+      'https://cdn.dummyjson.com/product-images/tops/tartan-dress/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/tops/tartan-dress/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/tops/tartan-dress/1.webp",
-      "https://cdn.dummyjson.com/product-images/tops/tartan-dress/2.webp"
-    ]
   },
   {
-    "slug": "prada-burgundy-tailored-dress-suit",
-    "name": "Đầm Suit Đỏ Đô Phối Đen Prada",
-    "cat": "vay-va-dam",
-    "brand": "prada",
-    "gender": "WOMEN",
-    "price": 9850000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'prada-burgundy-tailored-dress-suit',
+    name: 'Đầm Suit Đỏ Đô Phối Đen Prada',
+    cat: 'vay-va-dam',
+    brand: 'prada',
+    gender: 'WOMEN',
+    price: 9850000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-dresses/marni-red-&-black-suit/2.webp"
-    ]
   },
   {
-    "slug": "maison-verve-ivory-lace-dress",
-    "name": "Đầm Ren Trắng Thanh Lịch Maison Verve",
-    "cat": "vay-va-dam",
-    "brand": "maison-verve",
-    "gender": "WOMEN",
-    "price": 4250000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'maison-verve-ivory-lace-dress',
+    name: 'Đầm Ren Trắng Thanh Lịch Maison Verve',
+    cat: 'vay-va-dam',
+    brand: 'maison-verve',
+    gender: 'WOMEN',
+    price: 4250000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/2.webp',
     ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-dresses/dress-pea/2.webp"
-    ]
   },
   {
-    "slug": "lucid-monochrome-summer-dress",
-    "name": "Đầm Hè Họa Tiết Đen Trắng LUCID Atelier",
-    "cat": "vay-va-dam",
-    "brand": "lucid-atelier",
-    "gender": "WOMEN",
-    "price": 2550000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
+    slug: 'lucid-monochrome-summer-dress',
+    name: 'Đầm Hè Họa Tiết Đen Trắng LUCID Atelier',
+    cat: 'vay-va-dam',
+    brand: 'lucid-atelier',
+    gender: 'WOMEN',
+    price: 2550000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Đen', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/1.webp',
+      'https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/1.webp",
-      "https://cdn.dummyjson.com/product-images/tops/girl-summer-dress/2.webp"
-    ]
   },
   {
-    "slug": "prada-cobalt-structured-tote",
-    "name": "Túi Xách Tay Da Xanh Cobalt Prada",
-    "cat": "tui-xach",
-    "brand": "prada",
-    "gender": "WOMEN",
-    "price": 14500000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-bags/blue-women's-handbag/thumbnail.webp",
-    "extraImgs": [
+    slug: 'prada-cobalt-structured-tote',
+    name: 'Túi Xách Tay Da Xanh Cobalt Prada',
+    cat: 'tui-xach',
+    brand: 'prada',
+    gender: 'WOMEN',
+    price: 14500000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Xanh navy', 'Đen'],
+    img: "https://cdn.dummyjson.com/product-images/womens-bags/blue-women's-handbag/thumbnail.webp",
+    extraImgs: [
       "https://cdn.dummyjson.com/product-images/womens-bags/blue-women's-handbag/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-bags/blue-women's-handbag/2.webp"
-    ]
+      "https://cdn.dummyjson.com/product-images/womens-bags/blue-women's-handbag/2.webp",
+    ],
   },
   {
-    "slug": "maison-verve-cognac-leather-satchel",
-    "name": "Túi Xách Da Bò Nâu Công Sở Maison Verve",
-    "cat": "tui-xach",
-    "brand": "maison-verve",
-    "gender": "WOMEN",
-    "price": 5650000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
-    ],
-    "colors": [
-      "Nâu espresso"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women's-leather-bag/thumbnail.webp",
-    "extraImgs": [
+    slug: 'maison-verve-cognac-leather-satchel',
+    name: 'Túi Xách Da Bò Nâu Công Sở Maison Verve',
+    cat: 'tui-xach',
+    brand: 'maison-verve',
+    gender: 'WOMEN',
+    price: 5650000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Nâu espresso'],
+    img: "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women's-leather-bag/thumbnail.webp",
+    extraImgs: [
       "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women's-leather-bag/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women's-leather-bag/2.webp"
-    ]
+      "https://cdn.dummyjson.com/product-images/womens-bags/heshe-women's-leather-bag/2.webp",
+    ],
   },
   {
-    "slug": "prada-saffiano-galleria-pastel",
-    "name": "Túi Xách Prada Galleria Da Saffiano",
-    "cat": "tui-xach",
-    "brand": "prada",
-    "gender": "WOMEN",
-    "price": 16800000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'prada-saffiano-galleria-pastel',
+    name: 'Túi Xách Prada Galleria Da Saffiano',
+    cat: 'tui-xach',
+    brand: 'prada',
+    gender: 'WOMEN',
+    price: 16800000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Kem', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/2.webp',
     ],
-    "colors": [
-      "Kem",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-bags/prada-women-bag/2.webp"
-    ]
   },
   {
-    "slug": "kanso-minimalist-white-backpack",
-    "name": "Balo Da Tối Giản Trắng Kem Kanso",
-    "cat": "tui-xach",
-    "brand": "kanso-tokyo",
-    "gender": "UNISEX",
-    "price": 3250000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'kanso-minimalist-white-backpack',
+    name: 'Balo Da Tối Giản Trắng Kem Kanso',
+    cat: 'tui-xach',
+    brand: 'kanso-tokyo',
+    gender: 'UNISEX',
+    price: 3250000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Trắng', 'Kem'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/2.webp',
     ],
-    "colors": [
-      "Trắng",
-      "Kem"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-bags/white-faux-leather-backpack/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-noir-structured-handbag",
-    "name": "Túi Xách Cấu Trúc Da Đen Aurelia",
-    "cat": "tui-xach",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 7250000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'aurelia-noir-structured-handbag',
+    name: 'Túi Xách Cấu Trúc Da Đen Aurelia',
+    cat: 'tui-xach',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 7250000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/2.webp',
     ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-bags/women-handbag-black/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-artisan-woven-tote",
-    "name": "Túi Tote Thủ Công Cấu Trúc Aurelia",
-    "cat": "tui-xach",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 6150000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
-    ],
-    "colors": [
-      "Kem",
-      "Nâu espresso"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Adele_Dejak_Tote_Bag_h014.jpg/960px-Adele_Dejak_Tote_Bag_h014.jpg",
-    "extraImgs": []
+    slug: 'aurelia-artisan-woven-tote',
+    name: 'Túi Tote Thủ Công Cấu Trúc Aurelia',
+    cat: 'tui-xach',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 6150000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Kem', 'Nâu espresso'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Adele_Dejak_Tote_Bag_h014.jpg/960px-Adele_Dejak_Tote_Bag_h014.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "tnf-bc-fuse-box-ii-30l-pack",
-    "name": "Balo Kỹ Thuật The North Face BC Fuse Box II 30L",
-    "cat": "tui-xach",
-    "brand": "the-north-face",
-    "gender": "UNISEX",
-    "price": 3450000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
-    ],
-    "colors": [
-      "Kem",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/SAKURAKO%27s_new_schoolbag._-_The_North_Face_%22BC_Fuse_Box_II_NM82000_%2830L%29_Evening_sandpink%22._%2851008353503%29.jpg/960px-SAKURAKO%27s_new_schoolbag._-_The_North_Face_%22BC_Fuse_Box_II_NM82000_%2830L%29_Evening_sandpink%22._%2851008353503%29.jpg",
-    "extraImgs": []
+    slug: 'tnf-bc-fuse-box-ii-30l-pack',
+    name: 'Balo Kỹ Thuật The North Face BC Fuse Box II 30L',
+    cat: 'tui-xach',
+    brand: 'the-north-face',
+    gender: 'UNISEX',
+    price: 3450000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Kem', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/SAKURAKO%27s_new_schoolbag._-_The_North_Face_%22BC_Fuse_Box_II_NM82000_%2830L%29_Evening_sandpink%22._%2851008353503%29.jpg/960px-SAKURAKO%27s_new_schoolbag._-_The_North_Face_%22BC_Fuse_Box_II_NM82000_%2830L%29_Evening_sandpink%22._%2851008353503%29.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "ralph-lauren-khaki-chino-trousers",
-    "name": "Quần Chino Khaki Ống Đứng Ralph Lauren",
-    "cat": "quan-dai",
-    "brand": "ralph-lauren",
-    "gender": "MEN",
-    "price": 2450000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Kem",
-      "Ô liu"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Chino_pants.jpg/960px-Chino_pants.jpg",
-    "extraImgs": []
+    slug: 'ralph-lauren-khaki-chino-trousers',
+    name: 'Quần Chino Khaki Ống Đứng Ralph Lauren',
+    cat: 'quan-dai',
+    brand: 'ralph-lauren',
+    gender: 'MEN',
+    price: 2450000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Kem', 'Ô liu'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Chino_pants.jpg/960px-Chino_pants.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "hugo-boss-tailored-cotton-trousers",
-    "name": "Quần Tây Cotton Dáng Đứng Hugo Boss",
-    "cat": "quan-dai",
-    "brand": "hugo-boss",
-    "gender": "MEN",
-    "price": 3150000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Xám tro",
-      "Đen"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Chino_Pant_Stack.jpg/960px-Chino_Pant_Stack.jpg",
-    "extraImgs": []
+    slug: 'hugo-boss-tailored-cotton-trousers',
+    name: 'Quần Tây Cotton Dáng Đứng Hugo Boss',
+    cat: 'quan-dai',
+    brand: 'hugo-boss',
+    gender: 'MEN',
+    price: 3150000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy', 'Xám tro', 'Đen'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Chino_Pant_Stack.jpg/960px-Chino_Pant_Stack.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "maison-verve-high-waist-denim",
-    "name": "Quần Jean Nữ Cạp Cao Xanh Indigo Maison Verve",
-    "cat": "quan-dai",
-    "brand": "maison-verve",
-    "gender": "WOMEN",
-    "price": 2290000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Xanh navy"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Women_wearing_a_black_tank_top_and_blue_jeans_15.jpg/960px-Women_wearing_a_black_tank_top_and_blue_jeans_15.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-    "extraImgs": []
+    slug: 'maison-verve-high-waist-denim',
+    name: 'Quần Jean Nữ Cạp Cao Xanh Indigo Maison Verve',
+    cat: 'quan-dai',
+    brand: 'maison-verve',
+    gender: 'WOMEN',
+    price: 2290000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xanh navy'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Women_wearing_a_black_tank_top_and_blue_jeans_15.jpg/960px-Women_wearing_a_black_tank_top_and_blue_jeans_15.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    extraImgs: [],
   },
   {
-    "slug": "hugo-boss-virgin-wool-trousers",
-    "name": "Quần Tây Len Dệt Navy Cổ Điển Hugo Boss",
-    "cat": "quan-dai",
-    "brand": "hugo-boss",
-    "gender": "MEN",
-    "price": 3550000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Đen"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/8/82/Long_Trousers.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-    "extraImgs": []
+    slug: 'hugo-boss-virgin-wool-trousers',
+    name: 'Quần Tây Len Dệt Navy Cổ Điển Hugo Boss',
+    cat: 'quan-dai',
+    brand: 'hugo-boss',
+    gender: 'MEN',
+    price: 3550000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy', 'Đen'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/8/82/Long_Trousers.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled',
+    extraImgs: [],
   },
   {
-    "slug": "carhartt-wip-denim-work-shorts",
-    "name": "Quần Short Denim Wash Xanh Carhartt WIP",
-    "cat": "quan-short",
-    "brand": "carhartt-wip",
-    "gender": "UNISEX",
-    "price": 1750000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L",
-      "XL"
-    ],
-    "colors": [
-      "Xanh navy"
-    ],
-    "img": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Denim_Shorts.jpg/960px-Denim_Shorts.jpg",
-    "extraImgs": []
+    slug: 'carhartt-wip-denim-work-shorts',
+    name: 'Quần Short Denim Wash Xanh Carhartt WIP',
+    cat: 'quan-short',
+    brand: 'carhartt-wip',
+    gender: 'UNISEX',
+    price: 1750000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L', 'XL'],
+    colors: ['Xanh navy'],
+    img: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Denim_Shorts.jpg/960px-Denim_Shorts.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "lucid-artisan-embroidered-denim-shorts",
-    "name": "Quần Short Denim Thêu Thủ Công LUCID",
-    "cat": "quan-short",
-    "brand": "lucid-atelier",
-    "gender": "UNISEX",
-    "price": 1950000,
-    "sizeType": "CLOTHING",
-    "sizes": [
-      "S",
-      "M",
-      "L"
-    ],
-    "colors": [
-      "Xanh navy",
-      "Kem"
-    ],
-    "img": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Customised_cut-off_denim_shorts_with_peace_symbols_and_slogans%2C_American%2C_1990s.jpg",
-    "extraImgs": []
+    slug: 'lucid-artisan-embroidered-denim-shorts',
+    name: 'Quần Short Denim Thêu Thủ Công LUCID',
+    cat: 'quan-short',
+    brand: 'lucid-atelier',
+    gender: 'UNISEX',
+    price: 1950000,
+    sizeType: 'CLOTHING',
+    sizes: ['S', 'M', 'L'],
+    colors: ['Xanh navy', 'Kem'],
+    img: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Customised_cut-off_denim_shorts_with_peace_symbols_and_slogans%2C_American%2C_1990s.jpg',
+    extraImgs: [],
   },
   {
-    "slug": "hugo-boss-minimal-black-strap-watch",
-    "name": "Đồng Hồ Da Đen Mặt Số Tối Giản Hugo Boss",
-    "cat": "phu-kien",
-    "brand": "hugo-boss",
-    "gender": "MEN",
-    "price": 6950000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'hugo-boss-minimal-black-strap-watch',
+    name: 'Đồng Hồ Da Đen Mặt Số Tối Giản Hugo Boss',
+    cat: 'phu-kien',
+    brand: 'hugo-boss',
+    gender: 'MEN',
+    price: 6950000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen', 'Nâu espresso'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Nâu espresso"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-date-black-dial/2.webp"
-    ]
   },
   {
-    "slug": "hugo-boss-moonphase-chronograph",
-    "name": "Đồng Hồ Moonphase Lịch Tuần Trăng Hugo Boss",
-    "cat": "phu-kien",
-    "brand": "hugo-boss",
-    "gender": "MEN",
-    "price": 11200000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'hugo-boss-moonphase-chronograph',
+    name: 'Đồng Hồ Moonphase Lịch Tuần Trăng Hugo Boss',
+    cat: 'phu-kien',
+    brand: 'hugo-boss',
+    gender: 'MEN',
+    price: 11200000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Nâu espresso', 'Vàng đồng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/2.webp',
     ],
-    "colors": [
-      "Nâu espresso",
-      "Vàng đồng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-cellini-moonphase/2.webp"
-    ]
   },
   {
-    "slug": "noir-studio-chronos-steel-watch",
-    "name": "Đồng Hồ Thể Thao Thép Đen Chronos Noir",
-    "cat": "phu-kien",
-    "brand": "noir-studio",
-    "gender": "MEN",
-    "price": 8950000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'noir-studio-chronos-steel-watch',
+    name: 'Đồng Hồ Thể Thao Thép Đen Chronos Noir',
+    cat: 'phu-kien',
+    brand: 'noir-studio',
+    gender: 'MEN',
+    price: 8950000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen', 'Vàng đồng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Vàng đồng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-watches/rolex-submariner-watch/2.webp"
-    ]
   },
   {
-    "slug": "kanso-automatic-steel-watch",
-    "name": "Đồng Hồ Cơ Thép Không Gỉ Kanso Studio",
-    "cat": "phu-kien",
-    "brand": "kanso-tokyo",
-    "gender": "UNISEX",
-    "price": 7850000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'kanso-automatic-steel-watch',
+    name: 'Đồng Hồ Cơ Thép Không Gỉ Kanso Studio',
+    cat: 'phu-kien',
+    brand: 'kanso-tokyo',
+    gender: 'UNISEX',
+    price: 7850000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Xám tro'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/2.webp',
     ],
-    "colors": [
-      "Xám tro"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-watches/iwc-ingenieur-automatic-steel/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-two-tone-heritage-watch",
-    "name": "Đồng Hồ Nữ Dây Hai Tông Vàng Bạc Aurelia",
-    "cat": "phu-kien",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 8450000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'aurelia-two-tone-heritage-watch',
+    name: 'Đồng Hồ Nữ Dây Hai Tông Vàng Bạc Aurelia',
+    cat: 'phu-kien',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 8450000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Vàng đồng', 'Xám tro'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/2.webp',
     ],
-    "colors": [
-      "Vàng đồng",
-      "Xám tro"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-watches/rolex-datejust-women/2.webp"
-    ]
   },
   {
-    "slug": "burberry-classic-tan-leather-watch",
-    "name": "Đồng Hồ Dây Da Nâu Mặt Vàng Burberry",
-    "cat": "phu-kien",
-    "brand": "burberry",
-    "gender": "UNISEX",
-    "price": 7450000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'burberry-classic-tan-leather-watch',
+    name: 'Đồng Hồ Dây Da Nâu Mặt Vàng Burberry',
+    cat: 'phu-kien',
+    brand: 'burberry',
+    gender: 'UNISEX',
+    price: 7450000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Nâu espresso', 'Vàng đồng'],
+    img: 'https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/1.webp',
+      'https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/2.webp',
     ],
-    "colors": [
-      "Nâu espresso",
-      "Vàng đồng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/1.webp",
-      "https://cdn.dummyjson.com/product-images/mens-watches/brown-leather-belt-watch/2.webp"
-    ]
   },
   {
-    "slug": "solaire-emerald-emerald-earring",
-    "name": "Hoa Tai Pha Lê Xanh Ngọc Solaire Paris",
-    "cat": "phu-kien",
-    "brand": "solaire-paris",
-    "gender": "WOMEN",
-    "price": 1850000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'solaire-emerald-emerald-earring',
+    name: 'Hoa Tai Pha Lê Xanh Ngọc Solaire Paris',
+    cat: 'phu-kien',
+    brand: 'solaire-paris',
+    gender: 'WOMEN',
+    price: 1850000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Vàng đồng', 'Ô liu'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/2.webp',
     ],
-    "colors": [
-      "Vàng đồng",
-      "Ô liu"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/2.webp"
-    ]
   },
   {
-    "slug": "aurelia-monstera-gold-earring",
-    "name": "Hoa Tai Lá Vàng Ánh Kim Aurelia",
-    "cat": "phu-kien",
-    "brand": "aurelia-milano",
-    "gender": "WOMEN",
-    "price": 1650000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'aurelia-monstera-gold-earring',
+    name: 'Hoa Tai Lá Vàng Ánh Kim Aurelia',
+    cat: 'phu-kien',
+    brand: 'aurelia-milano',
+    gender: 'WOMEN',
+    price: 1650000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Vàng đồng'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/2.webp',
     ],
-    "colors": [
-      "Vàng đồng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/tropical-earring/2.webp"
-    ]
   },
   {
-    "slug": "kanso-checkered-enamel-earring",
-    "name": "Hoa Tai Tráng Men Kẻ Caro Kanso",
-    "cat": "phu-kien",
-    "brand": "kanso-tokyo",
-    "gender": "WOMEN",
-    "price": 1390000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'kanso-checkered-enamel-earring',
+    name: 'Hoa Tai Tráng Men Kẻ Caro Kanso',
+    cat: 'phu-kien',
+    brand: 'kanso-tokyo',
+    gender: 'WOMEN',
+    price: 1390000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Ô liu', 'Trắng'],
+    img: 'https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/1.webp',
+      'https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/2.webp',
     ],
-    "colors": [
-      "Ô liu",
-      "Trắng"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/1.webp",
-      "https://cdn.dummyjson.com/product-images/womens-jewellery/green-oval-earring/2.webp"
-    ]
   },
   {
-    "slug": "hugo-boss-aviator-sunglasses",
-    "name": "Kính Mát Phi Công Gọng Mảnh Hugo Boss",
-    "cat": "phu-kien",
-    "brand": "hugo-boss",
-    "gender": "UNISEX",
-    "price": 3250000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'hugo-boss-aviator-sunglasses',
+    name: 'Kính Mát Phi Công Gọng Mảnh Hugo Boss',
+    cat: 'phu-kien',
+    brand: 'hugo-boss',
+    gender: 'UNISEX',
+    price: 3250000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen', 'Xám tro'],
+    img: 'https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/1.webp',
+      'https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Xám tro"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/1.webp",
-      "https://cdn.dummyjson.com/product-images/sunglasses/classic-sun-glasses/2.webp"
-    ]
   },
   {
-    "slug": "prada-clubmaster-emerald-sunglasses",
-    "name": "Kính Mát Gọng Clubmaster Tròng Xanh Prada",
-    "cat": "phu-kien",
-    "brand": "prada",
-    "gender": "UNISEX",
-    "price": 5450000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'prada-clubmaster-emerald-sunglasses',
+    name: 'Kính Mát Gọng Clubmaster Tròng Xanh Prada',
+    cat: 'phu-kien',
+    brand: 'prada',
+    gender: 'UNISEX',
+    price: 5450000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen', 'Ô liu'],
+    img: 'https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/1.webp',
+      'https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/2.webp',
     ],
-    "colors": [
-      "Đen",
-      "Ô liu"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/1.webp",
-      "https://cdn.dummyjson.com/product-images/sunglasses/green-and-black-glasses/2.webp"
-    ]
   },
   {
-    "slug": "prada-classic-noir-wayfarer",
-    "name": "Kính Mát Wayfarer Cổ Điển Đen Prada",
-    "cat": "phu-kien",
-    "brand": "prada",
-    "gender": "UNISEX",
-    "price": 5250000,
-    "sizeType": "ONE_SIZE",
-    "sizes": [
-      "ONE_SIZE"
+    slug: 'prada-classic-noir-wayfarer',
+    name: 'Kính Mát Wayfarer Cổ Điển Đen Prada',
+    cat: 'phu-kien',
+    brand: 'prada',
+    gender: 'UNISEX',
+    price: 5250000,
+    sizeType: 'ONE_SIZE',
+    sizes: ['ONE_SIZE'],
+    colors: ['Đen'],
+    img: 'https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/thumbnail.webp',
+    extraImgs: [
+      'https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/1.webp',
+      'https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/2.webp',
     ],
-    "colors": [
-      "Đen"
-    ],
-    "img": "https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/thumbnail.webp",
-    "extraImgs": [
-      "https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/1.webp",
-      "https://cdn.dummyjson.com/product-images/sunglasses/black-sun-glasses/2.webp"
-    ]
-  }
+  },
 ];

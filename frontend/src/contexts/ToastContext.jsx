@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -24,19 +32,16 @@ export function ToastProvider({ children }) {
     [clearTimer]
   );
 
-  const push = useCallback(
-    (type, message, title = null) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, type, title, message }]);
-      const timer = window.setTimeout(() => {
-        timersRef.current.delete(id);
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4500);
-      timersRef.current.set(id, timer);
-      return id;
-    },
-    []
-  );
+  const push = useCallback((type, message, title = null) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev, { id, type, title, message }]);
+    const timer = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+    timersRef.current.set(id, timer);
+    return id;
+  }, []);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -96,9 +101,18 @@ export function ToastProvider({ children }) {
                   : 'border-border border-l-bronze'
             }`}
           >
-            {t.type === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />}
-            {t.type === 'error' && <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />}
-            {t.type === 'info' && <Info className="mt-0.5 h-4 w-4 shrink-0 text-bronze-text" aria-hidden="true" />}
+            {t.type === 'success' && (
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                aria-hidden="true"
+              />
+            )}
+            {t.type === 'error' && (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+            )}
+            {t.type === 'info' && (
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-bronze-text" aria-hidden="true" />
+            )}
             <div className="min-w-0 flex-1 text-sm">
               {t.title && <p className="font-medium text-ink">{t.title}</p>}
               <p className="text-muted-strong">{t.message}</p>

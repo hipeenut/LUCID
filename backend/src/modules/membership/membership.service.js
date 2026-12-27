@@ -28,16 +28,19 @@ export async function getMembership(userId) {
     [userId]
   );
   const member = rows[0];
-  if (!member) throw AppError.notFound('MEMBERSHIP_NOT_FOUND', 'Không tìm thấy thông tin hạng thành viên.');
+  if (!member)
+    throw AppError.notFound('MEMBERSHIP_NOT_FOUND', 'Không tìm thấy thông tin hạng thành viên.');
   return {
     tier: serializeTier(member),
     spending: member.spending,
-    nextTier: member.next_code ? {
-      code: member.next_code,
-      name: member.next_name,
-      minimumSpend: member.next_minimum,
-      remaining: member.remaining,
-    } : null,
+    nextTier: member.next_code
+      ? {
+          code: member.next_code,
+          name: member.next_name,
+          minimumSpend: member.next_minimum,
+          remaining: member.remaining,
+        }
+      : null,
   };
 }
 
@@ -53,7 +56,9 @@ export async function getMembershipHistory(userId, { page, limit, offset }) {
        ORDER BY h.history_id DESC LIMIT $2 OFFSET $3`,
       [userId, limit, offset]
     ),
-    pool.query('SELECT count(*) AS total FROM public.membership_history WHERE user_id = $1', [userId]),
+    pool.query('SELECT count(*) AS total FROM public.membership_history WHERE user_id = $1', [
+      userId,
+    ]),
   ]);
   return formatPaginated(history.rows, count.rows[0].total, page, limit);
 }
@@ -76,10 +81,13 @@ export async function listTiers() {
 }
 
 export async function updateTier(actorId, code, { minimumSpend, orderValueLimit }) {
-  await pool.query(
-    'SELECT public.fn_update_membership_policy($1, $2, $3, $4, $5)',
-    [actorId, code, minimumSpend, null, orderValueLimit]
-  );
+  await pool.query('SELECT public.fn_update_membership_policy($1, $2, $3, $4, $5)', [
+    actorId,
+    code,
+    minimumSpend,
+    null,
+    orderValueLimit,
+  ]);
 }
 
 export async function listCustomers({ search, tier, page, limit, offset }) {

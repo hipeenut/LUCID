@@ -196,6 +196,10 @@ BEGIN
     GRANT USAGE, SELECT ON SEQUENCE public.hero_banners_banner_id_seq TO lucid_app;
     GRANT SELECT ON public.hero_banners TO lucid_report_reader;
   END IF;
+  IF to_regclass('public.refresh_sessions') IS NOT NULL THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.refresh_sessions TO lucid_app;
+    REVOKE ALL ON public.refresh_sessions FROM PUBLIC, lucid_report_reader;
+  END IF;
   FOREACH provenance_table IN ARRAY ARRAY[
     'public.fn_enforce_cart_sku_growth()',
     'public.fn_enforce_cart_reactivation_limit()',
@@ -206,11 +210,23 @@ BEGIN
     'public.fn_enforce_hero_banners_max_10()',
     'public.fn_membership_financial_identity()',
     'public.fn_membership_payment_identity()',
-    'public.fn_membership_refund_identity()'
+    'public.fn_membership_refund_identity()',
+    'public.fn_purge_variant_internal(bigint,bigint,text)',
+    'public.fn_purge_product_internal(bigint,bigint,text)',
+    'public.fn_sku_purge_blocker(bigint)',
+    'public.fn_lifecycle_sku_safe(bigint)',
+    'public.fn_snapshot_stock_receipt_supplier()',
+    'public.fn_snapshot_stock_item_catalog()',
+    'public.fn_snapshot_stock_movement_catalog()',
+    'public.fn_snapshot_promotion_usage()',
+    'public.fn_snapshot_return_exchange()'
   ]
   LOOP
     IF to_regprocedure(provenance_table) IS NOT NULL THEN
       EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, lucid_app, lucid_report_reader', provenance_table);
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lucid_vercel') THEN
+        EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM lucid_vercel', provenance_table);
+      END IF;
     END IF;
   END LOOP;
 END;
@@ -353,6 +369,35 @@ BEGIN
                    desired.pol, desired.tbl_name, desired.command, desired.grantee,
                    CASE WHEN desired.command = 'ALL' THEN ' WITH CHECK (true)' ELSE '' END);
   END LOOP;
+  IF to_regclass('public.refresh_sessions') IS NOT NULL THEN
+    REVOKE ALL ON TABLE public.refresh_sessions FROM PUBLIC;
+    DROP POLICY IF EXISTS lucid_report_read ON public.refresh_sessions;
+    FOR r_name IN
+      SELECT rolname FROM pg_catalog.pg_roles
+      WHERE rolname IN ('anon', 'authenticated', 'service_role', 'lucid_report_reader')
+    LOOP
+      EXECUTE format('REVOKE ALL ON TABLE public.refresh_sessions FROM %I', r_name);
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'lucid_app') THEN
+      GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.refresh_sessions TO lucid_app;
+      DROP POLICY IF EXISTS lucid_app_access ON public.refresh_sessions;
+      CREATE POLICY lucid_app_access ON public.refresh_sessions
+        AS PERMISSIVE FOR ALL TO lucid_app USING (true) WITH CHECK (true);
+    END IF;
+  END IF;
+
+  -- v1.3.0: ensure fn_vi_search_norm is readable by report reader too & extensions schema usage
+  IF to_regprocedure('public.fn_vi_search_norm(text)') IS NOT NULL AND has_report THEN
+    GRANT EXECUTE ON FUNCTION public.fn_vi_search_norm(text) TO lucid_report_reader;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'extensions') THEN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'lucid_app') THEN
+      GRANT USAGE ON SCHEMA extensions TO lucid_app;
+    END IF;
+    IF has_report THEN
+      GRANT USAGE ON SCHEMA extensions TO lucid_report_reader;
+    END IF;
+  END IF;
 END;
 $$;
 
@@ -387,6 +432,9 @@ BEGIN
       EXECUTE format('DROP POLICY IF EXISTS %I ON recycle_bin',r||'_recycle_read');
       EXECUTE format('CREATE POLICY %I ON recycle_bin FOR SELECT TO %I USING(true)',r||'_recycle_read',r);
       EXECUTE format('GRANT EXECUTE ON FUNCTION fn_recycle(text,bigint,bigint,text,text,boolean),fn_recycle_reason(text,bigint,text) TO %I',r);
+      IF to_regprocedure('public.fn_recycle_purge_impact(text,bigint)') IS NOT NULL THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION fn_recycle_purge_impact(text,bigint) TO %I',r);
+      END IF;
       EXECUTE format('REVOKE DELETE ON products,brands,categories,product_variants,colors,sizes,suppliers,promotions,vouchers,flash_sales,hero_banners FROM %I',r);
     END IF;
   END LOOP;

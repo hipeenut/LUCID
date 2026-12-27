@@ -22,9 +22,7 @@ export function setCsrfToken(token) {
 
 export function readCsrfCookie() {
   if (typeof document === 'undefined') return inMemoryCsrfToken;
-  const match = document.cookie
-    .split('; ')
-    .find((row) => row.startsWith('lucid_csrf_token='));
+  const match = document.cookie.split('; ').find((row) => row.startsWith('lucid_csrf_token='));
   if (match) {
     const raw = match.slice(match.indexOf('=') + 1);
     try {
@@ -104,7 +102,8 @@ export async function apiRequest(
   let response;
   try {
     response = await fetch(url, {
-      method, signal,
+      method,
+      signal,
       credentials: 'include',
       headers: finalHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
@@ -201,7 +200,7 @@ export async function fetchApiStatus(endpoint) {
 // cookie signals a prior session, keeping the initial auth loading state intact.
 export async function restoreSession() {
   let session = await api.get('/auth/session', { skipAuthRefresh: true });
-  if (!session?.authenticated && readCsrfCookie() && await tryRefreshSession()) {
+  if (!session?.authenticated && readCsrfCookie() && (await tryRefreshSession())) {
     session = await api.get('/auth/session', { skipAuthRefresh: true });
   }
   return session?.authenticated ? session.user : null;

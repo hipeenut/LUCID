@@ -28,7 +28,9 @@ export class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center bg-cream px-4 text-center text-ink">
-          <p className="text-[11px] font-semibold tracking-[0.26em] text-bronze-text uppercase">LUCID</p>
+          <p className="text-[11px] font-semibold tracking-[0.26em] text-bronze-text uppercase">
+            LUCID
+          </p>
           <h1 className="mt-3 font-serif text-3xl font-semibold">Đã xảy ra lỗi hiển thị</h1>
           <p className="mt-2 max-w-md text-sm text-muted-strong">{this.state.message}</p>
           <button

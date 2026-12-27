@@ -128,7 +128,10 @@ export function mapPgError(err) {
           return new AppError(status, code, message);
         }
       }
-      if ((code === 'CART_VALUE_LIMIT_REACHED' || code === 'CART_SKU_LIMIT_REACHED') && err.detail) {
+      if (
+        (code === 'CART_VALUE_LIMIT_REACHED' || code === 'CART_SKU_LIMIT_REACHED') &&
+        err.detail
+      ) {
         try {
           return new AppError(status, code, message, JSON.parse(err.detail));
         } catch {
@@ -149,7 +152,10 @@ export function mapPgError(err) {
       return AppError.conflict('DUPLICATE_SKU', 'Mã SKU đã tồn tại trong hệ thống.');
     }
     if (constraint.includes('product_variants_product_id_color_id_size_id')) {
-      return AppError.conflict('DUPLICATE_VARIANT', 'Biến thể cùng sản phẩm, màu và kích cỡ đã tồn tại.');
+      return AppError.conflict(
+        'DUPLICATE_VARIANT',
+        'Biến thể cùng sản phẩm, màu và kích cỡ đã tồn tại.'
+      );
     }
     if (constraint.includes('vouchers_code')) {
       return AppError.conflict('DUPLICATE_VOUCHER_CODE', 'Mã voucher đã tồn tại.');
@@ -160,7 +166,10 @@ export function mapPgError(err) {
     if (constraint.includes('stock_issues_order_posted')) {
       return AppError.conflict('ORDER_ALREADY_ISSUED', 'Đơn hàng này đã được xuất kho trước đó.');
     }
-    if (constraint.includes('refunds_return') || constraint.includes('refunds_cancelled_replacement')) {
+    if (
+      constraint.includes('refunds_return') ||
+      constraint.includes('refunds_cancelled_replacement')
+    ) {
       return AppError.conflict('ALREADY_REFUNDED', 'Yêu cầu trả hàng này đã được hoàn tiền.');
     }
     return AppError.conflict('DUPLICATE_RESOURCE', 'Dữ liệu đã tồn tại (trùng khóa duy nhất).');
@@ -183,16 +192,27 @@ export function mapPgError(err) {
   if (err.code === '23514') {
     const constraint = err.constraint || '';
     if (constraint.includes('reserved_le_on_hand') || constraint.includes('inventory')) {
-      return AppError.conflict('INSUFFICIENT_STOCK', 'Tồn kho không đủ hoặc vi phạm ràng buộc 0 <= reserved <= on_hand.');
+      return AppError.conflict(
+        'INSUFFICIENT_STOCK',
+        'Tồn kho không đủ hoặc vi phạm ràng buộc 0 <= reserved <= on_hand.'
+      );
     }
     return AppError.unprocessable('CONSTRAINT_VIOLATION', 'Dữ liệu vi phạm ràng buộc nghiệp vụ.');
   }
 
   if (err.code === '22001') {
-    return AppError.badRequest('VALUE_TOO_LONG', 'Dữ liệu gửi lên vượt quá độ dài tối đa cho phép.');
+    return AppError.badRequest(
+      'VALUE_TOO_LONG',
+      'Dữ liệu gửi lên vượt quá độ dài tối đa cho phép.'
+    );
   }
 
-  if (err.code === '22P02' || err.code === '22007' || err.code === '22008' || err.code === '22003') {
+  if (
+    err.code === '22P02' ||
+    err.code === '22007' ||
+    err.code === '22008' ||
+    err.code === '22003'
+  ) {
     return AppError.badRequest('INVALID_INPUT', 'Tham số đầu vào không đúng định dạng hợp lệ.');
   }
 

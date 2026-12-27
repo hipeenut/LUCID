@@ -13,8 +13,17 @@ import {
 import { api } from '../../services/apiClient.js';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { Button, ButtonLink, ErrorState, Input, LoadingSkeleton, Select, StatusBadge } from '../../components/ui/UIKit.jsx';
+import {
+  Button,
+  ButtonLink,
+  ErrorState,
+  Input,
+  LoadingSkeleton,
+  Select,
+  StatusBadge,
+} from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
+import { formatVoucherBenefit, formatVoucherReason } from '../../utils/constants.js';
 
 function createIdempotencyKey() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -24,14 +33,16 @@ function createIdempotencyKey() {
 }
 
 const orderLimitCurrency = new Intl.NumberFormat('vi-VN', {
-  style: 'currency', currency: 'VND', maximumFractionDigits: 2,
+  style: 'currency',
+  currency: 'VND',
+  maximumFractionDigits: 2,
 });
 
 export function CheckoutPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { refreshCart } = useCart();
-  const selectedKey = searchParams.get("items");
+  const selectedKey = searchParams.get('items');
   const toast = useToast();
 
   const [addresses, setAddresses] = useState([]);
@@ -62,6 +73,7 @@ export function CheckoutPage() {
 
   // Khóa Idempotency-Key ổn định cho mỗi phiên đặt đơn (chỉ làm mới khi nội dung/tổng tiền thay đổi)
   const idempotencyKeyRef = useRef(createIdempotencyKey());
+  const lastPendingSyncRef = useRef(0);
 
   const refreshPendingCapacity = useCallback(async () => {
     setCheckingPending(true);
@@ -74,33 +86,45 @@ export function CheckoutPage() {
     }
   }, []);
 
-  const loadPreview = useCallback(async (vCode = '') => {
-    setPreviewing(true);
-    setError(null);
-    try {
-      const data = await api.post('/checkout/preview', {
-        voucherCode: vCode.trim() || null,
-        selectedCartItemIds: selectedKey.split(',').map((s) => s.trim()).filter(Boolean),
-      });
-      setPreview(data);
-      idempotencyKeyRef.current = createIdempotencyKey();
-      return data;
-    } catch (err) {
-      setPreview(null);
-      setError(err);
-      return null;
-    } finally {
-      setPreviewing(false);
-    }
-  }, [selectedKey]);
+  const loadPreview = useCallback(
+    async (vCode = '') => {
+      setPreviewing(true);
+      setError(null);
+      try {
+        const data = await api.post('/checkout/preview', {
+          voucherCode: vCode.trim() || null,
+          selectedCartItemIds: selectedKey
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        });
+        setPreview(data);
+        idempotencyKeyRef.current = createIdempotencyKey();
+        return data;
+      } catch (err) {
+        setPreview(null);
+        setError(err);
+        return null;
+      } finally {
+        setPreviewing(false);
+      }
+    },
+    [selectedKey]
+  );
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
+    const initialCode = (searchParams.get('voucher') || '').trim().toUpperCase();
+    if (initialCode) {
+      setVoucherInput(initialCode);
+      setAppliedVoucherCode(initialCode);
+    }
     try {
       const [addrRes, savedRes] = await Promise.all([
         api.get('/addresses'),
         api.get('/vouchers/saved').catch(() => ({ data: [] })),
         refreshPendingCapacity(),
+        loadPreview(initialCode),
       ]);
       const list = addrRes?.data || [];
       setAddresses(list);
@@ -108,15 +132,6 @@ export function CheckoutPage() {
       const def = list.find((a) => a.isDefault) || list[0];
       if (def) setSelectedAddressId(String(def.addressId));
       else setShowAddAddress(true);
-
-      const initialCode = (searchParams.get('voucher') || '').trim().toUpperCase();
-      if (initialCode) {
-        setVoucherInput(initialCode);
-        setAppliedVoucherCode(initialCode);
-        await loadPreview(initialCode);
-      } else {
-        await loadPreview('');
-      }
     } catch (err) {
       setError(err);
     } finally {
@@ -130,6 +145,9 @@ export function CheckoutPage() {
 
   useEffect(() => {
     const syncOnFocus = () => {
+      const now = Date.now();
+      if (now - lastPendingSyncRef.current < 2000) return;
+      lastPendingSyncRef.current = now;
       refreshPendingCapacity();
     };
     const onVisible = () => {
@@ -143,31 +161,12 @@ export function CheckoutPage() {
     };
   }, [refreshPendingCapacity]);
 
-const VOUCHER_REASON_LABELS = {
-  VOUCHER_NOT_FOUND: 'Mã voucher không tồn tại',
-  VOUCHER_INACTIVE: 'Mã voucher đang tạm ngưng',
-  VOUCHER_EXPIRED: 'Mã voucher đã hết hạn hoặc chưa đến thời gian áp dụng',
-  VOUCHER_LIMIT_EXCEEDED: 'Mã voucher đã hết lượt sử dụng',
-  VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt áp dụng cho mã này',
-  VOUCHER_PER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt áp dụng cho mã này',
-  VOUCHER_MIN_ORDER_NOT_MET: 'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng mã',
-};
-
-function formatVoucherReason(reason) {
-  return VOUCHER_REASON_LABELS[reason] || reason || 'Không đủ điều kiện áp dụng';
-}
-
-function formatSavedVoucherOption(v) {
-  const benefit =
-    v.discountType === 'PERCENT'
-      ? `Giảm ${Number(v.discountValue)}%${v.maxDiscount ? ` (tối đa ${formatVnd(v.maxDiscount)})` : ''}`
-      : v.discountType === 'FREE_SHIP' || v.discountType === 'FREE_SHIPPING'
-        ? 'Miễn phí vận chuyển'
-        : `Giảm ${formatVnd(v.discountValue)}`;
-  const minNote = Number(v.minOrderValue) > 0 ? ` — Đơn từ ${formatVnd(v.minOrderValue)}` : '';
-  const statusNote = !v.isUsable ? ` [${formatVoucherReason(v.unavailableReason)}]` : '';
-  return `${v.code} • ${benefit}${minNote}${statusNote}`;
-}
+  const formatSavedVoucherOption = (v) => {
+    const benefit = formatVoucherBenefit(v);
+    const minNote = Number(v.minOrderValue) > 0 ? ` — Đơn từ ${formatVnd(v.minOrderValue)}` : '';
+    const statusNote = !v.isUsable ? ` [${formatVoucherReason(v.unavailableReason)}]` : '';
+    return `${v.code} • ${benefit}${minNote}${statusNote}`;
+  };
 
   const applyVoucherCode = async (rawCode) => {
     const code = rawCode.trim().toUpperCase();
@@ -179,7 +178,9 @@ function formatSavedVoucherOption(v) {
         if (res.voucherStatus.applied) {
           toast.success(`Đã áp dụng mã ${res.voucherStatus.code}.`);
         } else {
-          toast.error(`Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`);
+          toast.error(
+            `Mã ${res.voucherStatus.code} không áp dụng được: ${formatVoucherReason(res.voucherStatus.reason)}.`
+          );
         }
       }
     } else if (code) {
@@ -205,7 +206,10 @@ function formatSavedVoucherOption(v) {
     setSavingAddr(true);
     try {
       const created = await api.post('/addresses', addrForm);
-      setAddresses((prev) => [created, ...prev.map((a) => (created.isDefault ? { ...a, isDefault: false } : a))]);
+      setAddresses((prev) => [
+        created,
+        ...prev.map((a) => (created.isDefault ? { ...a, isDefault: false } : a)),
+      ]);
       setSelectedAddressId(String(created.addressId));
       setShowAddAddress(false);
       setAddrForm({
@@ -237,7 +241,10 @@ function formatSavedVoucherOption(v) {
     }
     setSubmitting(true);
     try {
-      const expectedGiftCount = (preview.gifts || []).reduce((sum, g) => sum + Number(g.quantity || 0), 0);
+      const expectedGiftCount = (preview.gifts || []).reduce(
+        (sum, g) => sum + Number(g.quantity || 0),
+        0
+      );
       const order = await api.post(
         '/orders',
         {
@@ -285,7 +292,10 @@ function formatSavedVoucherOption(v) {
         'INSUFFICIENT_STOCK',
       ];
       if (refreshableCodes.includes(err.code)) {
-        toast.error(err.message || 'Giá, tồn kho hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.');
+        toast.error(
+          err.message ||
+            'Giá, tồn kho hoặc ưu đãi vừa thay đổi. Hệ thống đang cập nhật lại bảng tính mới nhất.'
+        );
         await loadPreview(appliedVoucherCode);
       } else {
         toast.error(err.message);
@@ -297,7 +307,9 @@ function formatSavedVoucherOption(v) {
 
   if (!selectedKey) {
     const voucher = searchParams.get('voucher');
-    return <Navigate replace to={voucher ? '/cart?voucher=' + encodeURIComponent(voucher) : '/cart'} />;
+    return (
+      <Navigate replace to={voucher ? '/cart?voucher=' + encodeURIComponent(voucher) : '/cart'} />
+    );
   }
   if (loading) {
     return (
@@ -308,7 +320,8 @@ function formatSavedVoucherOption(v) {
   }
 
   const orderLimitExceeded = error?.code === 'ORDER_VALUE_LIMIT_EXCEEDED';
-  const pendingFull = pendingCapacity && pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit;
+  const pendingFull =
+    pendingCapacity && pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit;
   if (error && !preview && !orderLimitExceeded) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-14">
@@ -325,7 +338,9 @@ function formatSavedVoucherOption(v) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="border-b border-border pb-5">
-        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Thanh toán COD</p>
+        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">
+          Thanh toán COD
+        </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">Xác nhận đặt hàng</h1>
       </div>
 
@@ -366,7 +381,8 @@ function formatSavedVoucherOption(v) {
                       />
                       <div className="text-sm">
                         <p className="font-medium text-ink">
-                          {addr.recipientName} <span className="font-normal text-muted-strong">• {addr.phone}</span>
+                          {addr.recipientName}{' '}
+                          <span className="font-normal text-muted-strong">• {addr.phone}</span>
                           {addr.isDefault && (
                             <span className="ml-2 border border-bronze px-1.5 py-0.5 text-[10px] text-bronze-text uppercase">
                               Mặc định
@@ -384,7 +400,10 @@ function formatSavedVoucherOption(v) {
             )}
 
             {showAddAddress && (
-              <form onSubmit={handleCreateAddress} className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-5 sm:grid-cols-2">
+              <form
+                onSubmit={handleCreateAddress}
+                className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-5 sm:grid-cols-2"
+              >
                 <Input
                   label="Họ tên người nhận"
                   required
@@ -437,7 +456,10 @@ function formatSavedVoucherOption(v) {
                 <Tag className="h-5 w-5 text-bronze-text" />
                 Mã giảm giá
               </h2>
-              <Link to="/account/vouchers" className="text-xs font-medium text-bronze-text hover:underline">
+              <Link
+                to="/account/vouchers"
+                className="text-xs font-medium text-bronze-text hover:underline"
+              >
                 Quản lý voucher đã lưu →
               </Link>
             </div>
@@ -445,7 +467,9 @@ function formatSavedVoucherOption(v) {
             <div className="mt-4">
               <Select
                 label="Chọn voucher đã lưu"
-                value={savedVouchers.some((v) => v.code === appliedVoucherCode) ? appliedVoucherCode : ''}
+                value={
+                  savedVouchers.some((v) => v.code === appliedVoucherCode) ? appliedVoucherCode : ''
+                }
                 onChange={handleSelectSavedVoucher}
                 disabled={previewing || savedVouchers.length === 0}
               >
@@ -511,7 +535,8 @@ function formatSavedVoucherOption(v) {
               <div className="text-sm">
                 <p className="font-medium text-ink">Thanh toán tiền mặt khi nhận hàng (COD)</p>
                 <p className="text-xs text-muted-strong">
-                  LUCID hiện chỉ hỗ trợ COD. Quý khách thanh toán trực tiếp cho nhân viên giao hàng khi nhận kiện hàng.
+                  LUCID hiện chỉ hỗ trợ COD. Quý khách thanh toán trực tiếp cho nhân viên giao hàng
+                  khi nhận kiện hàng.
                 </p>
               </div>
             </div>
@@ -526,7 +551,10 @@ function formatSavedVoucherOption(v) {
             </h2>
 
             {orderLimitExceeded && (
-              <div role="alert" className="mt-4 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+              <div
+                role="alert"
+                className="mt-4 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+              >
                 <p>{error.message}</p>
                 {error.details && (
                   <dl className="space-y-1 tabular-nums">
@@ -541,8 +569,17 @@ function formatSavedVoucherOption(v) {
                   </dl>
                 )}
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link to="/cart" className="inline-block font-medium underline">Quay lại giỏ hàng</Link>
-                  <Button variant="ghost" size="xs" loading={previewing} onClick={() => loadPreview(appliedVoucherCode)}>Kiểm tra lại</Button>
+                  <Link to="/cart" className="inline-block font-medium underline">
+                    Quay lại giỏ hàng
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    loading={previewing}
+                    onClick={() => loadPreview(appliedVoucherCode)}
+                  >
+                    Kiểm tra lại
+                  </Button>
                 </div>
               </div>
             )}
@@ -551,7 +588,10 @@ function formatSavedVoucherOption(v) {
             {preview?.warnings?.length > 0 && (
               <div className="mt-4 space-y-2">
                 {preview.warnings.map((w, idx) => (
-                  <div key={idx} className="flex items-start gap-2 border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  <div
+                    key={idx}
+                    className="flex items-start gap-2 border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+                  >
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{w.message}</span>
                   </div>
@@ -570,8 +610,10 @@ function formatSavedVoucherOption(v) {
                     </p>
                     {Number(it.directDiscountAmount) > 0 && (
                       <p className="text-[11px] text-bronze-text">
-                        {it.appliedPromotionType === 'FLASH_SALE' ? 'Giảm Flash Sale' : 'Giảm trực tiếp'}: −
-                        {formatVnd(it.directDiscountAmount)}
+                        {it.appliedPromotionType === 'FLASH_SALE'
+                          ? 'Giảm Flash Sale'
+                          : 'Giảm trực tiếp'}
+                        : −{formatVnd(it.directDiscountAmount)}
                       </p>
                     )}
                     {Number(it.voucherDiscountAmount) > 0 && (
@@ -583,7 +625,9 @@ function formatSavedVoucherOption(v) {
                   <p className="font-medium text-ink tabular-nums">
                     {formatVnd(it.lineTotal)}
                     {it.priceBasis === 'SIMULATED_VND' && (
-                      <span className="block text-right text-xs font-normal text-muted-strong">Giá mô phỏng</span>
+                      <span className="block text-right text-xs font-normal text-muted-strong">
+                        Giá mô phỏng
+                      </span>
                     )}
                   </p>
                 </div>
@@ -591,7 +635,10 @@ function formatSavedVoucherOption(v) {
 
               {/* Auto-attached Gifts */}
               {(preview?.gifts || []).map((g, idx) => (
-                <div key={`gift-${g.variantId}-${idx}`} className="flex justify-between gap-3 bg-cream/60 px-2 py-3 text-sm">
+                <div
+                  key={`gift-${g.variantId}-${idx}`}
+                  className="flex justify-between gap-3 bg-cream/60 px-2 py-3 text-sm"
+                >
                   <div className="flex items-start gap-2">
                     <Gift className="mt-0.5 h-4 w-4 shrink-0 text-bronze-text" />
                     <div>
@@ -645,15 +692,32 @@ function formatSavedVoucherOption(v) {
             {pendingCapacity && (
               <p className="mt-5 flex justify-between gap-3 text-sm" aria-live="polite">
                 <span>Đơn chờ xác nhận</span>
-                <strong className="tabular-nums">{pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}</strong>
+                <strong className="tabular-nums">
+                  {pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}
+                </strong>
               </p>
             )}
             {pendingFull && (
-              <div className="mt-3 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="alert">
-                <p>Bạn đang có 5 đơn hàng chờ xác nhận. Vui lòng chờ nhân viên xác nhận đơn hàng hiện tại trước khi đặt thêm.</p>
+              <div
+                className="mt-3 space-y-2 border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+                role="alert"
+              >
+                <p>
+                  Bạn đang có 5 đơn hàng chờ xác nhận. Vui lòng chờ nhân viên xác nhận đơn hàng hiện
+                  tại trước khi đặt thêm.
+                </p>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link to="/account/orders" className="font-medium underline">Xem đơn hàng</Link>
-                  <Button variant="ghost" size="xs" loading={checkingPending} onClick={refreshPendingCapacity}>Kiểm tra lại</Button>
+                  <Link to="/account/orders" className="font-medium underline">
+                    Xem đơn hàng
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    loading={checkingPending}
+                    onClick={refreshPendingCapacity}
+                  >
+                    Kiểm tra lại
+                  </Button>
                 </div>
               </div>
             )}
@@ -661,7 +725,13 @@ function formatSavedVoucherOption(v) {
               size="lg"
               className="mt-6 w-full"
               loading={submitting}
-              disabled={!selectedAddressId || !preview || previewing || pendingFull || preview.voucherStatus?.applied === false}
+              disabled={
+                !selectedAddressId ||
+                !preview ||
+                previewing ||
+                pendingFull ||
+                preview.voucherStatus?.applied === false
+              }
               onClick={handlePlaceOrder}
             >
               Xác nhận đặt hàng COD
@@ -709,8 +779,12 @@ export function OrderSuccessPage() {
     <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6">
       <div className="border border-ink bg-canvas p-8 text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 stroke-[1.3] text-emerald-700" />
-        <p className="mt-4 text-xs font-medium tracking-[0.2em] text-bronze-text uppercase">Đặt hàng thành công</p>
-        <h1 className="mt-2 font-serif text-4xl font-semibold text-ink">Cảm ơn quý khách đã lựa chọn LUCID</h1>
+        <p className="mt-4 text-xs font-medium tracking-[0.2em] text-bronze-text uppercase">
+          Đặt hàng thành công
+        </p>
+        <h1 className="mt-2 font-serif text-4xl font-semibold text-ink">
+          Cảm ơn quý khách đã lựa chọn LUCID
+        </h1>
         <p className="mt-3 text-sm text-muted-strong">
           Mã đơn hàng: <strong className="font-mono text-ink">{order.order_code}</strong> • Đặt lúc{' '}
           {formatDateTime(order.created_at)}
@@ -730,7 +804,9 @@ export function OrderSuccessPage() {
               <p className="mt-1 text-muted-strong">{order.shipping_address_snapshot}</p>
             </div>
             <div className="sm:text-right">
-              <p className="text-xs font-medium tracking-wider text-muted uppercase">Số tiền thanh toán COD</p>
+              <p className="text-xs font-medium tracking-wider text-muted uppercase">
+                Số tiền thanh toán COD
+              </p>
               <p className="mt-1 font-serif text-3xl font-semibold text-ink tabular-nums">
                 {formatVnd(order.total_amount)}
               </p>

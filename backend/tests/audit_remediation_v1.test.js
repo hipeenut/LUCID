@@ -21,7 +21,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   let brandId;
 
   async function loginAs(email) {
-    const res = await request(app).post('/api/v1/auth/login').send({ email, password: demoPassword });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email, password: demoPassword });
     expect(res.status).toBe(200);
     return res.body.accessToken;
   }
@@ -29,11 +31,22 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   async function clearCart(token) {
     const cart = await request(app).get('/api/v1/cart').set('Authorization', `Bearer ${token}`);
     for (const it of cart.body.items || []) {
-      await request(app).delete(`/api/v1/cart/items/${it.cartItemId}`).set('Authorization', `Bearer ${token}`);
+      await request(app)
+        .delete(`/api/v1/cart/items/${it.cartItemId}`)
+        .set('Authorization', `Bearer ${token}`);
     }
   }
 
-  async function createVariantWithStock({ price, qty, unitCost, tag, categoryId = catId, brandIdArg = brandId, colorIdx = 0, sizeIdx = 0 }) {
+  async function createVariantWithStock({
+    price,
+    qty,
+    unitCost,
+    tag,
+    categoryId = catId,
+    brandIdArg = brandId,
+    colorIdx = 0,
+    sizeIdx = 0,
+  }) {
     const stamp = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
     const pRes = await request(app)
       .post('/api/v1/admin/products')
@@ -119,7 +132,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     return res;
   }
 
-  async function processReturnToResolved(returnId, { isStoreFault = false, condition = 'GOOD', acceptedQty, restockQty } = {}) {
+  async function processReturnToResolved(
+    returnId,
+    { isStoreFault = false, condition = 'GOOD', acceptedQty, restockQty } = {}
+  ) {
     const appRes = await request(app)
       .post(`/api/v1/admin/returns/${returnId}/approve`)
       .set('Authorization', `Bearer ${tokens.order}`)
@@ -164,17 +180,49 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     tokens.warehouse = await loginAs('warehouse@lucid.local');
     tokens.order = await loginAs('orders@lucid.local');
     tokens.promo = await loginAs('promo@lucid.local');
-    tokens.cust1 = await loginAs('customer1@lucid.local');
-    tokens.cust2 = await loginAs('customer2@lucid.local');
 
-    supplierId = (await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' ORDER BY supplier_id ASC LIMIT 1")).rows[0].supplier_id;
-    colorIds = (await pool.query('SELECT color_id FROM colors ORDER BY color_id ASC LIMIT 5')).rows.map((r) => r.color_id);
-    sizeIds = (await pool.query('SELECT size_id FROM sizes ORDER BY size_id ASC LIMIT 5')).rows.map((r) => r.size_id);
-    catId = (await pool.query("SELECT category_id FROM categories WHERE status = 'ACTIVE' ORDER BY category_id ASC LIMIT 1")).rows[0].category_id;
-    brandId = (await pool.query("SELECT brand_id FROM brands WHERE status = 'ACTIVE' ORDER BY brand_id ASC LIMIT 1")).rows[0].brand_id;
+    // Audit M-02: Isolate customer fixtures per suite run so shared customer1@lucid.local never hits the 5-PENDING cap
+    const registerFresh = async (label) => {
+      const email = `audit-rem-${label}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}@lucid.test`;
+      const reg = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          email,
+          fullName: `Audit Regression ${label}`,
+          password: demoPassword,
+        });
+      expect(reg.status).toBe(201);
+      return reg.body.accessToken;
+    };
+    tokens.cust1 = await registerFresh('c1');
+    tokens.cust2 = await registerFresh('c2');
+
+    supplierId = (
+      await pool.query(
+        "SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' ORDER BY supplier_id ASC LIMIT 1"
+      )
+    ).rows[0].supplier_id;
+    colorIds = (
+      await pool.query('SELECT color_id FROM colors ORDER BY color_id ASC LIMIT 5')
+    ).rows.map((r) => r.color_id);
+    sizeIds = (await pool.query('SELECT size_id FROM sizes ORDER BY size_id ASC LIMIT 5')).rows.map(
+      (r) => r.size_id
+    );
+    catId = (
+      await pool.query(
+        "SELECT category_id FROM categories WHERE status = 'ACTIVE' ORDER BY category_id ASC LIMIT 1"
+      )
+    ).rows[0].category_id;
+    brandId = (
+      await pool.query(
+        "SELECT brand_id FROM brands WHERE status = 'ACTIVE' ORDER BY brand_id ASC LIMIT 1"
+      )
+    ).rows[0].brand_id;
 
     const ensureAddr = async (token, label) => {
-      const list = await request(app).get('/api/v1/addresses').set('Authorization', `Bearer ${token}`);
+      const list = await request(app)
+        .get('/api/v1/addresses')
+        .set('Authorization', `Bearer ${token}`);
       if (list.body.data?.length) return list.body.data[0].addressId;
       const created = await request(app)
         .post('/api/v1/addresses')
@@ -198,7 +246,12 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   // ==================== P0: C-01, C-02, C-03 ====================
   it('C-01: 3 sequential partial returns on an indivisible line_total never over-refund and reconcile return_items with refunds', async () => {
     // 3 units × 333,333 = 999,999. Wait: use 100,000 fixed voucher on 3 × 200,000 = 600,000 -> line_total = 500,000 (not divisible by 3: 166,666.67)
-    const { variantId } = await createVariantWithStock({ price: '200000', qty: 10, unitCost: '80000', tag: 'C01' });
+    const { variantId } = await createVariantWithStock({
+      price: '200000',
+      qty: 10,
+      unitCost: '80000',
+      tag: 'C01',
+    });
     const vCode = `C01V${Date.now()}`;
     const promo = await request(app)
       .post('/api/v1/admin/promotions')
@@ -216,7 +269,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       });
     expect(promo.status).toBe(201);
 
-    const ordRes = await placeOrder(tokens.cust1, addrCust1, [{ variantId, quantity: 3 }], { voucherCode: vCode });
+    const ordRes = await placeOrder(tokens.cust1, addrCust1, [{ variantId, quantity: 3 }], {
+      voucherCode: vCode,
+    });
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
     const orderItem = ordRes.body.items.find((i) => !i.is_gift);
@@ -248,8 +303,18 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   });
 
   it('C-02: BUY_X_GET_Y return without returning free gift automatically deducts gift value in fn_calculate_refund & inspect', async () => {
-    const buy = await createVariantWithStock({ price: '1000000', qty: 10, unitCost: '400000', tag: 'C02BUY' });
-    const gift = await createVariantWithStock({ price: '300000', qty: 10, unitCost: '100000', tag: 'C02GIFT' });
+    const buy = await createVariantWithStock({
+      price: '1000000',
+      qty: 10,
+      unitCost: '400000',
+      tag: 'C02BUY',
+    });
+    const gift = await createVariantWithStock({
+      price: '300000',
+      qty: 10,
+      unitCost: '100000',
+      tag: 'C02GIFT',
+    });
 
     const promo = await request(app)
       .post('/api/v1/admin/promotions')
@@ -262,11 +327,21 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         startAt: new Date(Date.now() - 3600_000).toISOString(),
         endAt: new Date(Date.now() + 86400_000).toISOString(),
         status: 'ACTIVE',
-        gifts: [{ buyVariantId: buy.variantId, giftVariantId: gift.variantId, buyQty: 1, giftQty: 1, maxGiftPerOrder: 1 }],
+        gifts: [
+          {
+            buyVariantId: buy.variantId,
+            giftVariantId: gift.variantId,
+            buyQty: 1,
+            giftQty: 1,
+            maxGiftPerOrder: 1,
+          },
+        ],
       });
     expect(promo.status).toBe(201);
 
-    const ordRes = await placeOrder(tokens.cust1, addrCust1, [{ variantId: buy.variantId, quantity: 1 }]);
+    const ordRes = await placeOrder(tokens.cust1, addrCust1, [
+      { variantId: buy.variantId, quantity: 1 },
+    ]);
     expect(ordRes.status).toBe(201);
     const paidItem = ordRes.body.items.find((i) => !i.is_gift);
     const giftItem = ordRes.body.items.find((i) => i.is_gift);
@@ -295,8 +370,15 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   });
 
   it('C-03a: Blocks return/exchange on DELIVERED order before COD is collected (PAYMENT_NOT_COLLECTED)', async () => {
-    const sku = await createVariantWithStock({ price: '500000', qty: 5, unitCost: '200000', tag: 'C03A' });
-    const ordRes = await placeOrder(tokens.cust1, addrCust1, [{ variantId: sku.variantId, quantity: 1 }]);
+    const sku = await createVariantWithStock({
+      price: '500000',
+      qty: 5,
+      unitCost: '200000',
+      tag: 'C03A',
+    });
+    const ordRes = await placeOrder(tokens.cust1, addrCust1, [
+      { variantId: sku.variantId, quantity: 1 },
+    ]);
     expect(ordRes.status).toBe(201);
     await fulfillOrder(ordRes.body.order_id, { confirmCod: false });
 
@@ -315,10 +397,22 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   });
 
   it('C-03b: Upgrade-exchange replacement order return splits refund cleanly across replacement + original collected payments', async () => {
-    const skuA = await createVariantWithStock({ price: '500000', qty: 5, unitCost: '200000', tag: 'C03B1' });
-    const skuB = await createVariantWithStock({ price: '700000', qty: 5, unitCost: '250000', tag: 'C03B2' });
+    const skuA = await createVariantWithStock({
+      price: '500000',
+      qty: 5,
+      unitCost: '200000',
+      tag: 'C03B1',
+    });
+    const skuB = await createVariantWithStock({
+      price: '700000',
+      qty: 5,
+      unitCost: '250000',
+      tag: 'C03B2',
+    });
 
-    const ord1 = await placeOrder(tokens.cust1, addrCust1, [{ variantId: skuA.variantId, quantity: 1 }]);
+    const ord1 = await placeOrder(tokens.cust1, addrCust1, [
+      { variantId: skuA.variantId, quantity: 1 },
+    ]);
     expect(ord1.status).toBe(201);
     await fulfillOrder(ord1.body.order_id, { confirmCod: true });
 
@@ -330,7 +424,13 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         orderId: ord1.body.order_id,
         type: 'EXCHANGE',
         reason: 'Upgrade to skuB',
-        items: [{ orderItemId: ord1.body.items[0].order_item_id, quantity: 1, exchangeVariantId: skuB.variantId }],
+        items: [
+          {
+            orderItemId: ord1.body.items[0].order_item_id,
+            quantity: 1,
+            exchangeVariantId: skuB.variantId,
+          },
+        ],
       });
     expect(exReq.status).toBe(201);
     const { resolved: exResolved } = await processReturnToResolved(exReq.body.return_id);
@@ -339,7 +439,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
 
     // Fulfill & collect COD on replacement order
     await fulfillOrder(replOrderId, { confirmCod: true });
-    const replDetail = await request(app).get(`/api/v1/orders/${replOrderId}`).set('Authorization', `Bearer ${tokens.cust1}`);
+    const replDetail = await request(app)
+      .get(`/api/v1/orders/${replOrderId}`)
+      .set('Authorization', `Bearer ${tokens.cust1}`);
     const replItem = replDetail.body.items[0];
 
     // Now return the replacement order item (line_total = 700,000, paid 230k on repl + 500k on orig!)
@@ -357,21 +459,40 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     expect(Number(retResolved.refund.amount)).toBe(700000);
 
     // Verify refunds table split across 2 payments and GET /admin/returns has NO duplicate rows for this return_id
-    const dbRefunds = (await pool.query('SELECT payment_id, amount FROM refunds WHERE return_id = $1 ORDER BY refund_id', [retRepl.body.return_id])).rows;
+    const dbRefunds = (
+      await pool.query(
+        'SELECT payment_id, amount FROM refunds WHERE return_id = $1 ORDER BY refund_id',
+        [retRepl.body.return_id]
+      )
+    ).rows;
     expect(dbRefunds.length).toBe(2);
     expect(dbRefunds.reduce((s, r) => s + Number(r.amount), 0)).toBe(700000);
 
-    const adminList = await request(app).get('/api/v1/admin/returns?limit=50').set('Authorization', `Bearer ${tokens.order}`);
+    const adminList = await request(app)
+      .get('/api/v1/admin/returns?limit=50')
+      .set('Authorization', `Bearer ${tokens.order}`);
     const matchingRows = adminList.body.data.filter((r) => r.return_id === retRepl.body.return_id);
     expect(matchingRows).toHaveLength(1);
     expect(Number(matchingRows[0].refunded_amount)).toBe(700000);
   });
 
   it('C-03c: Customer self-cancel of replacement order is blocked; Staff cancel auto-refunds exchange credit to original payment', async () => {
-    const skuA = await createVariantWithStock({ price: '600000', qty: 5, unitCost: '220000', tag: 'C03C1' });
-    const skuB = await createVariantWithStock({ price: '600000', qty: 5, unitCost: '220000', tag: 'C03C2' });
+    const skuA = await createVariantWithStock({
+      price: '600000',
+      qty: 5,
+      unitCost: '220000',
+      tag: 'C03C1',
+    });
+    const skuB = await createVariantWithStock({
+      price: '600000',
+      qty: 5,
+      unitCost: '220000',
+      tag: 'C03C2',
+    });
 
-    const ord1 = await placeOrder(tokens.cust1, addrCust1, [{ variantId: skuA.variantId, quantity: 1 }]);
+    const ord1 = await placeOrder(tokens.cust1, addrCust1, [
+      { variantId: skuA.variantId, quantity: 1 },
+    ]);
     await fulfillOrder(ord1.body.order_id, { confirmCod: true });
 
     const exReq = await request(app)
@@ -381,7 +502,13 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         orderId: ord1.body.order_id,
         type: 'EXCHANGE',
         reason: 'Even exchange to skuB',
-        items: [{ orderItemId: ord1.body.items[0].order_item_id, quantity: 1, exchangeVariantId: skuB.variantId }],
+        items: [
+          {
+            orderItemId: ord1.body.items[0].order_item_id,
+            quantity: 1,
+            exchangeVariantId: skuB.variantId,
+          },
+        ],
       });
     const { resolved } = await processReturnToResolved(exReq.body.return_id);
     const replOrderId = resolved.replacementOrder.order_id;
@@ -403,7 +530,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     expect(staffCancel.body.status).toBe('CANCELLED');
 
     const creditRefund = (
-      await pool.query('SELECT amount, merchandise_amount FROM refunds WHERE cancelled_replacement_order_id = $1', [replOrderId])
+      await pool.query(
+        'SELECT amount, merchandise_amount FROM refunds WHERE cancelled_replacement_order_id = $1',
+        [replOrderId]
+      )
     ).rows;
     expect(creditRefund).toHaveLength(1);
     expect(Number(creditRefund[0].amount)).toBe(600000);
@@ -418,7 +548,12 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   });
 
   it('H-02: Concurrent checkout and cancel on same SKU & promotion completes with zero deadlocks', async () => {
-    const sku = await createVariantWithStock({ price: '400000', qty: 10, unitCost: '150000', tag: 'H02' });
+    const sku = await createVariantWithStock({
+      price: '400000',
+      qty: 10,
+      unitCost: '150000',
+      tag: 'H02',
+    });
     const vCode = `H02V${Date.now()}`;
     await request(app)
       .post('/api/v1/admin/promotions')
@@ -434,11 +569,19 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         voucherCode: vCode,
       });
 
-    const ord1 = await placeOrder(tokens.cust1, addrCust1, [{ variantId: sku.variantId, quantity: 1 }], { voucherCode: vCode });
+    const ord1 = await placeOrder(
+      tokens.cust1,
+      addrCust1,
+      [{ variantId: sku.variantId, quantity: 1 }],
+      { voucherCode: vCode }
+    );
     expect(ord1.status).toBe(201);
 
     await clearCart(tokens.cust2);
-    await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust2}`).send({ variantId: sku.variantId, quantity: 1 });
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust2}`)
+      .send({ variantId: sku.variantId, quantity: 1 });
 
     // Run cancel (cust1) and create (cust2) simultaneously — canonical lock order prevents 40P01 deadlock
     const [cancelRes, createRes] = await Promise.all([
@@ -449,31 +592,65 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2, voucherCode: vCode }),
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust2),
+          addressId: addrCust2,
+          voucherCode: vCode,
+        }),
     ]);
 
     expect(cancelRes.status).toBe(200);
     expect(createRes.status).toBe(201);
-    const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = $1', [sku.variantId])).rows[0];
+    const inv = (
+      await pool.query(
+        'SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = $1',
+        [sku.variantId]
+      )
+    ).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 10, quantity_reserved: 1 });
   });
 
   it('H-03: Idempotency-Key rejects >100 chars with 400 and coalesces concurrent identical POST /orders into one order', async () => {
-    const sku = await createVariantWithStock({ price: '300000', qty: 5, unitCost: '100000', tag: 'H03' });
+    const sku = await createVariantWithStock({
+      price: '300000',
+      qty: 5,
+      unitCost: '100000',
+      tag: 'H03',
+    });
     await clearCart(tokens.cust1);
-    await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: sku.variantId, quantity: 1 });
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ variantId: sku.variantId, quantity: 1 });
 
     const tooLong = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', 'x'.repeat(120))
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
     expect(tooLong.status).toBe(400);
 
     const idemKey = crypto.randomUUID();
     const [r1, r2] = await Promise.all([
-      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
-      request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).set('Idempotency-Key', idemKey).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
+      request(app)
+        .post('/api/v1/orders')
+        .set('Authorization', `Bearer ${tokens.cust1}`)
+        .set('Idempotency-Key', idemKey)
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+          addressId: addrCust1,
+        }),
+      request(app)
+        .post('/api/v1/orders')
+        .set('Authorization', `Bearer ${tokens.cust1}`)
+        .set('Idempotency-Key', idemKey)
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+          addressId: addrCust1,
+        }),
     ]);
     const statuses = [r1.status, r2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 201]);
@@ -481,8 +658,18 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   });
 
   it('H-04: POST /orders with expectedGiftCount returns 409 GIFT_OUT_OF_STOCK instead of silently dropping gift', async () => {
-    const buy = await createVariantWithStock({ price: '900000', qty: 5, unitCost: '300000', tag: 'H04B' });
-    const gift = await createVariantWithStock({ price: '200000', qty: 0, unitCost: '80000', tag: 'H04G' });
+    const buy = await createVariantWithStock({
+      price: '900000',
+      qty: 5,
+      unitCost: '300000',
+      tag: 'H04B',
+    });
+    const gift = await createVariantWithStock({
+      price: '200000',
+      qty: 0,
+      unitCost: '80000',
+      tag: 'H04G',
+    });
 
     await request(app)
       .post('/api/v1/admin/promotions')
@@ -495,26 +682,55 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         startAt: new Date(Date.now() - 3600_000).toISOString(),
         endAt: new Date(Date.now() + 86400_000).toISOString(),
         status: 'ACTIVE',
-        gifts: [{ buyVariantId: buy.variantId, giftVariantId: gift.variantId, buyQty: 1, giftQty: 1, maxGiftPerOrder: 1 }],
+        gifts: [
+          {
+            buyVariantId: buy.variantId,
+            giftVariantId: gift.variantId,
+            buyQty: 1,
+            giftQty: 1,
+            maxGiftPerOrder: 1,
+          },
+        ],
       });
 
-    const res = await placeOrder(tokens.cust1, addrCust1, [{ variantId: buy.variantId, quantity: 1 }], { expectedGiftCount: 1 });
+    const res = await placeOrder(
+      tokens.cust1,
+      addrCust1,
+      [{ variantId: buy.variantId, quantity: 1 }],
+      { expectedGiftCount: 1 }
+    );
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('GIFT_OUT_OF_STOCK');
   });
 
   it('H-05 & H-12: reconcile-return rejects items:[] and accurately splits restockQty vs damagedQty via sp_reconcile_failed_delivery', async () => {
-    const sku = await createVariantWithStock({ price: '450000', qty: 10, unitCost: '180000', tag: 'H05' });
-    const ordRes = await placeOrder(tokens.cust1, addrCust1, [{ variantId: sku.variantId, quantity: 2 }]);
+    const sku = await createVariantWithStock({
+      price: '450000',
+      qty: 10,
+      unitCost: '180000',
+      tag: 'H05',
+    });
+    const ordRes = await placeOrder(tokens.cust1, addrCust1, [
+      { variantId: sku.variantId, quantity: 2 },
+    ]);
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
     const orderItemId = ordRes.body.items[0].order_item_id;
 
     for (const st of ['CONFIRMED', 'PACKING']) {
-      await request(app).patch(`/api/v1/admin/orders/${orderId}/status`).set('Authorization', `Bearer ${tokens.order}`).send({ status: st });
+      await request(app)
+        .patch(`/api/v1/admin/orders/${orderId}/status`)
+        .set('Authorization', `Bearer ${tokens.order}`)
+        .send({ status: st });
     }
-    await request(app).post(`/api/v1/admin/orders/${orderId}/issue-stock`).set('Authorization', `Bearer ${tokens.warehouse}`).send({});
-    await request(app).patch(`/api/v1/admin/orders/${orderId}/status`).set('Authorization', `Bearer ${tokens.order}`).send({ status: 'SHIPPING' });
+    await request(app)
+      .post(`/api/v1/admin/orders/${orderId}/issue-stock`)
+      .set('Authorization', `Bearer ${tokens.warehouse}`)
+      .send({});
+    await request(app)
+      .patch(`/api/v1/admin/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${tokens.order}`)
+      .send({ status: 'SHIPPING' });
     await request(app)
       .patch(`/api/v1/admin/orders/${orderId}/status`)
       .set('Authorization', `Bearer ${tokens.order}`)
@@ -538,7 +754,12 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     expect(recRes.status).toBe(200);
     expect(recRes.body.return_reconciled_at).toBeTruthy();
 
-    const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = $1', [sku.variantId])).rows[0];
+    const inv = (
+      await pool.query(
+        'SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = $1',
+        [sku.variantId]
+      )
+    ).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 9, quantity_reserved: 0 });
   });
 
@@ -558,8 +779,18 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       });
     expect(badPromo.status).toBe(400);
 
-    const sku1 = await createVariantWithStock({ price: '400000', qty: 5, unitCost: '150000', tag: 'H06A' });
-    const sku2 = await createVariantWithStock({ price: '400000', qty: 5, unitCost: '150000', tag: 'H06B' });
+    const sku1 = await createVariantWithStock({
+      price: '400000',
+      qty: 5,
+      unitCost: '150000',
+      tag: 'H06A',
+    });
+    const sku2 = await createVariantWithStock({
+      price: '400000',
+      qty: 5,
+      unitCost: '150000',
+      tag: 'H06B',
+    });
 
     const promo = await request(app)
       .post('/api/v1/admin/promotions')
@@ -581,14 +812,26 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
 
     // Cart subtotal 400k < minOrderValue 600k -> 0 direct discount
     await clearCart(tokens.cust1);
-    await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: sku1.variantId, quantity: 1 });
-    const prev1 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1),});
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ variantId: sku1.variantId, quantity: 1 });
+    const prev1 = await request(app)
+      .post('/api/v1/checkout/preview')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1) });
     expect(prev1.status).toBe(200);
     expect(Number(prev1.body.directDiscountAmount)).toBe(0);
 
     // Cart subtotal 800k >= 600k -> 25% of 800k = 200k, capped at per-order maxDiscount 120k!
-    await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: sku2.variantId, quantity: 1 });
-    const prev2 = await request(app).post('/api/v1/checkout/preview').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1),});
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ variantId: sku2.variantId, quantity: 1 });
+    const prev2 = await request(app)
+      .post('/api/v1/checkout/preview')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1) });
     expect(prev2.status).toBe(200);
     expect(Number(prev2.body.directDiscountAmount)).toBe(120000);
   });
@@ -607,7 +850,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       const res = await request(app).get(path).set('Authorization', `Bearer ${tokens.admin}`);
       expect(res.status, path).toBe(200);
       if (res.body.summary) {
-        expect(Number(res.body.summary.netMerchandiseRevenue ?? res.body.summary.grossProfit ?? 0), path).toBe(0);
+        expect(
+          Number(res.body.summary.netMerchandiseRevenue ?? res.body.summary.grossProfit ?? 0),
+          path
+        ).toBe(0);
       } else if (path.includes('best-sellers')) {
         expect(res.body.data).toEqual([]);
       } else if (path.includes('customers')) {
@@ -622,9 +868,13 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     }
 
     // M-08 RBAC alignment with ACCESS_MATRIX.md
-    const orderBest = await request(app).get('/api/v1/admin/reports/best-sellers').set('Authorization', `Bearer ${tokens.order}`);
+    const orderBest = await request(app)
+      .get('/api/v1/admin/reports/best-sellers')
+      .set('Authorization', `Bearer ${tokens.order}`);
     expect(orderBest.status).toBe(403);
-    const whOrderStatus = await request(app).get('/api/v1/admin/reports/order-status').set('Authorization', `Bearer ${tokens.warehouse}`);
+    const whOrderStatus = await request(app)
+      .get('/api/v1/admin/reports/order-status')
+      .set('Authorization', `Bearer ${tokens.warehouse}`);
     expect(whOrderStatus.status).toBe(403);
   });
 
@@ -647,7 +897,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   it('H-09: Deactivating category/brand blocks adding to cart and placing orders immediately', async () => {
     const stamp = Date.now();
     // 1. Test category deactivation (using seeded category restored in finally so seeded count stays exact)
-    const targetCat = (await pool.query("SELECT category_id FROM categories WHERE slug = 'quan-short' LIMIT 1")).rows[0];
+    const targetCat = (
+      await pool.query("SELECT category_id FROM categories WHERE slug = 'quan-short' LIMIT 1")
+    ).rows[0];
     expect(targetCat).toBeTruthy();
     const skuCat = await createVariantWithStock({
       price: '350000',
@@ -659,7 +911,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
 
     try {
       await clearCart(tokens.cust1);
-      const addOk = await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: skuCat.variantId, quantity: 1 });
+      const addOk = await request(app)
+        .post('/api/v1/cart/items')
+        .set('Authorization', `Bearer ${tokens.cust1}`)
+        .send({ variantId: skuCat.variantId, quantity: 1 });
       expect(addOk.status).toBe(200);
 
       const deact = await request(app)
@@ -671,7 +926,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       const ordBlocked = await request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+          addressId: addrCust1,
+        });
       expect([404, 409]).toContain(ordBlocked.status);
 
       const addBlocked = await request(app)
@@ -700,34 +958,68 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       brandIdArg: br.body.brandId,
     });
     await clearCart(tokens.cust1);
-    await request(app).post('/api/v1/cart/items').set('Authorization', `Bearer ${tokens.cust1}`).send({ variantId: skuBr.variantId, quantity: 1 });
-    await request(app).patch(`/api/v1/admin/brands/${br.body.brandId}`).set('Authorization', `Bearer ${tokens.admin}`).send({ status: 'INACTIVE' });
-    const ordBrBlocked = await request(app).post('/api/v1/orders').set('Authorization', `Bearer ${tokens.cust1}`).send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+    await request(app)
+      .post('/api/v1/cart/items')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({ variantId: skuBr.variantId, quantity: 1 });
+    await request(app)
+      .patch(`/api/v1/admin/brands/${br.body.brandId}`)
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .send({ status: 'INACTIVE' });
+    const ordBrBlocked = await request(app)
+      .post('/api/v1/orders')
+      .set('Authorization', `Bearer ${tokens.cust1}`)
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
     expect([404, 409]).toContain(ordBrBlocked.status);
   });
 
   it('H-10 & H-11: Enforces finalized warehouse doc immutability triggers and least-privilege DB role grants', async () => {
     const baseCfg = getMigrationDbConfig('test');
-    const appClient = new pg.Client({ ...baseCfg, user: 'lucid_app', password: process.env.DB_APP_PASSWORD });
-    const reader = new pg.Client({ ...baseCfg, user: 'lucid_report_reader', password: process.env.DB_REPORT_PASSWORD });
+    const appClient = new pg.Client({
+      ...baseCfg,
+      user: 'lucid_app',
+      password: process.env.DB_APP_PASSWORD,
+    });
+    const reader = new pg.Client({
+      ...baseCfg,
+      user: 'lucid_report_reader',
+      password: process.env.DB_REPORT_PASSWORD,
+    });
     await appClient.connect();
     await reader.connect();
     try {
       // H-10: lucid_app cannot mutate finalized stock_receipts (immutability trigger)
-      const postedRcp = (await pool.query("SELECT receipt_id FROM stock_receipts WHERE status = 'POSTED' LIMIT 1")).rows[0];
+      const postedRcp = (
+        await pool.query("SELECT receipt_id FROM stock_receipts WHERE status = 'POSTED' LIMIT 1")
+      ).rows[0];
       expect(postedRcp).toBeTruthy();
       await expect(
-        appClient.query("UPDATE stock_receipts SET note = 'tampered' WHERE receipt_id = $1", [postedRcp.receipt_id])
+        appClient.query("UPDATE stock_receipts SET note = 'tampered' WHERE receipt_id = $1", [
+          postedRcp.receipt_id,
+        ])
       ).rejects.toThrow(/RECEIPT_IMMUTABLE|permission denied/i);
 
       // H-10: lucid_app cannot UPDATE/DELETE refunds or DELETE order_items
-      await expect(appClient.query('DELETE FROM refunds WHERE refund_id = -1')).rejects.toThrow(/permission denied/i);
-      await expect(appClient.query("UPDATE refunds SET note = 'tampered' WHERE refund_id = -1")).rejects.toThrow(/permission denied/i);
-      await expect(appClient.query('DELETE FROM order_items WHERE order_item_id = -1')).rejects.toThrow(/permission denied/i);
+      await expect(appClient.query('DELETE FROM refunds WHERE refund_id = -1')).rejects.toThrow(
+        /permission denied/i
+      );
+      await expect(
+        appClient.query("UPDATE refunds SET note = 'tampered' WHERE refund_id = -1")
+      ).rejects.toThrow(/permission denied/i);
+      await expect(
+        appClient.query('DELETE FROM order_items WHERE order_item_id = -1')
+      ).rejects.toThrow(/permission denied/i);
 
       // H-11: lucid_report_reader cannot execute procedures or read password_hash
-      await expect(reader.query("CALL sp_cancel_order(-1, -1, 'hack')")).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(/permission denied/i);
+      await expect(reader.query("CALL sp_cancel_order(-1, -1, 'hack')")).rejects.toThrow(
+        /permission denied/i
+      );
+      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
       // Views still work under security_invoker = true
       const vw = await reader.query('SELECT COUNT(*)::int AS cnt FROM vw_monthly_profit');
       expect(vw.rows[0].cnt).toBeGreaterThanOrEqual(0);
@@ -740,7 +1032,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
   // ==================== P2: M-01, M-02, M-05, M-07 ====================
   it('M-01 & M-04: Cookie /auth/refresh omits accessToken from JSON and /auth/logout validates body', async () => {
     const agent = request.agent(app);
-    const loginRes = await agent.post('/api/v1/auth/login').send({ email: 'customer1@lucid.local', password: demoPassword });
+    const loginRes = await agent
+      .post('/api/v1/auth/login')
+      .send({ email: 'customer1@lucid.local', password: demoPassword });
     expect(loginRes.status).toBe(200);
     const csrf = loginRes.body.csrfToken;
 
@@ -749,7 +1043,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     expect(refreshRes.body.accessToken).toBeUndefined();
     expect(refreshRes.body.csrfToken).toBeTruthy();
 
-    const badLogout = await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', refreshRes.body.csrfToken).send({ allDevices: 'invalid' });
+    const badLogout = await agent
+      .post('/api/v1/auth/logout')
+      .set('X-CSRF-Token', refreshRes.body.csrfToken)
+      .send({ allDevices: 'invalid' });
     expect(badLogout.status).toBe(400);
   });
 
@@ -821,7 +1118,9 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
         voucherCode: expCode,
       });
     expect(expPromo.status).toBe(201);
-    const voucherId = (await pool.query('SELECT voucher_id FROM vouchers WHERE code = $1', [expCode])).rows[0].voucher_id;
+    const voucherId = (
+      await pool.query('SELECT voucher_id FROM vouchers WHERE code = $1', [expCode])
+    ).rows[0].voucher_id;
 
     const saveExp = await request(app)
       .post('/api/v1/vouchers/saved')
@@ -861,11 +1160,15 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       .set('Authorization', `Bearer ${tokens.warehouse}`)
       .send({ status: 'INACTIVE' });
 
-    const anyVar = (await pool.query('SELECT variant_id FROM product_variants LIMIT 1')).rows[0].variant_id;
+    const anyVar = (await pool.query('SELECT variant_id FROM product_variants LIMIT 1')).rows[0]
+      .variant_id;
     const badRcp = await request(app)
       .post('/api/v1/admin/stock-receipts')
       .set('Authorization', `Bearer ${tokens.warehouse}`)
-      .send({ supplierId: sup.body.supplierId, items: [{ variantId: anyVar, quantity: 2, unitCost: '100000' }] });
+      .send({
+        supplierId: sup.body.supplierId,
+        items: [{ variantId: anyVar, quantity: 2, unitCost: '100000' }],
+      });
     expect(badRcp.status).toBe(409);
   });
 
@@ -875,15 +1178,24 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     const created2 = await request(app)
       .post('/api/v1/admin/users')
       .set('Authorization', `Bearer ${tokens.admin}`)
-      .send({ fullName: 'Concurrent Admin 2', email: email2, password: demoPassword, roles: ['ADMIN'] });
+      .send({
+        fullName: 'Concurrent Admin 2',
+        email: email2,
+        password: demoPassword,
+        roles: ['ADMIN'],
+      });
     expect(created2.status).toBe(201);
     const admin2Id = created2.body.userId;
 
-    const login2 = await request(app).post('/api/v1/auth/login').send({ email: email2, password: demoPassword });
+    const login2 = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: email2, password: demoPassword });
     expect(login2.status).toBe(200);
     const tokenAdmin2 = login2.body.accessToken;
 
-    const admin1Id = (await pool.query("SELECT user_id FROM users WHERE email = 'admin@lucid.local'")).rows[0].user_id;
+    const admin1Id = (
+      await pool.query("SELECT user_id FROM users WHERE email = 'admin@lucid.local'")
+    ).rows[0].user_id;
 
     try {
       const [r1, r2] = await Promise.all([
@@ -910,21 +1222,30 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
       expect(activeAdmins.length).toBeGreaterThanOrEqual(1);
     } finally {
       // Restore seeded admin@lucid.local as ADMIN and clean up temp admin so subsequent tests stay deterministic
-      const adminRoleId = (await pool.query("SELECT role_id FROM roles WHERE role_code = 'ADMIN'")).rows[0].role_id;
-      await pool.query('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
-        admin1Id,
+      const adminRoleId = (await pool.query("SELECT role_id FROM roles WHERE role_code = 'ADMIN'"))
+        .rows[0].role_id;
+      await pool.query(
+        'INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [admin1Id, adminRoleId]
+      );
+      await pool.query("UPDATE users SET status = 'ACTIVE' WHERE user_id = $1", [admin1Id]);
+      await pool.query('DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2', [
+        admin2Id,
         adminRoleId,
       ]);
-      await pool.query("UPDATE users SET status = 'ACTIVE' WHERE user_id = $1", [admin1Id]);
-      await pool.query('DELETE FROM user_roles WHERE user_id = $1 AND role_id = $2', [admin2Id, adminRoleId]);
-      tokens.admin = (await request(app).post('/api/v1/auth/login').send({ email: 'admin@lucid.local', password: demoPassword }))
-        .body.accessToken;
+      tokens.admin = (
+        await request(app)
+          .post('/api/v1/auth/login')
+          .send({ email: 'admin@lucid.local', password: demoPassword })
+      ).body.accessToken;
     }
 
     // 2. H-10 (014): Re-parenting a POSTED stock_receipt_item into a DRAFT stock_receipt must fail with RECEIPT_IMMUTABLE
-    const supId = (await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' LIMIT 1")).rows[0]
-      .supplier_id;
-    const vId = (await pool.query('SELECT variant_id FROM product_variants LIMIT 1')).rows[0].variant_id;
+    const supId = (
+      await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' LIMIT 1")
+    ).rows[0].supplier_id;
+    const vId = (await pool.query('SELECT variant_id FROM product_variants LIMIT 1')).rows[0]
+      .variant_id;
     const rcpPosted = await request(app)
       .post('/api/v1/admin/stock-receipts')
       .set('Authorization', `Bearer ${tokens.warehouse}`)
@@ -942,9 +1263,10 @@ describe('Final Audit Remediation Regression Suite (C-01..C-03, H-01..H-12, M-01
     expect(rcpDraft.status).toBe(201);
 
     const postedItemId = (
-      await pool.query('SELECT receipt_item_id FROM stock_receipt_items WHERE receipt_id = $1 LIMIT 1', [
-        rcpPosted.body.receiptId,
-      ])
+      await pool.query(
+        'SELECT receipt_item_id FROM stock_receipt_items WHERE receipt_id = $1 LIMIT 1',
+        [rcpPosted.body.receiptId]
+      )
     ).rows[0].receipt_item_id;
 
     await expect(

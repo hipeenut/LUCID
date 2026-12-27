@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, validate } from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as reviewsService from './reviews.service.js';
@@ -16,6 +16,7 @@ export function createReviewsRouter() {
     '/reviews',
     authenticate,
     requireRoles('CUSTOMER'),
+    writeRateLimiter,
     validate({
       body: z.object({
         orderItemId: bigIntIdSchema,
@@ -40,9 +41,15 @@ export function createReviewsRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await reviewsService.updateReview(req.user.userId, req.validatedParams.reviewId, req.validatedBody)
-      );
+      res
+        .status(200)
+        .json(
+          await reviewsService.updateReview(
+            req.user.userId,
+            req.validatedParams.reviewId,
+            req.validatedBody
+          )
+        );
     }
   );
 

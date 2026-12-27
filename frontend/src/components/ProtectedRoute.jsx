@@ -21,10 +21,15 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
   if (allowedRoles && allowedRoles.length > 0 && !hasRole(...allowedRoles)) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center px-6 py-24 text-center">
-        <p className="text-xs font-medium tracking-[0.2em] text-bronze-text uppercase">403 Forbidden</p>
-        <h1 className="mt-3 font-serif text-4xl font-semibold text-ink">Bạn không có quyền truy cập</h1>
+        <p className="text-xs font-medium tracking-[0.2em] text-bronze-text uppercase">
+          403 Forbidden
+        </p>
+        <h1 className="mt-3 font-serif text-4xl font-semibold text-ink">
+          Bạn không có quyền truy cập
+        </h1>
         <p className="mt-3 text-sm text-muted-strong">
-          Tài khoản hiện tại không được phân quyền cho chức năng này. Vui lòng quay lại trang phù hợp với vai trò của bạn.
+          Tài khoản hiện tại không được phân quyền cho chức năng này. Vui lòng quay lại trang phù
+          hợp với vai trò của bạn.
         </p>
         <div className="mt-6 flex gap-3">
           <Button onClick={() => window.history.back()} variant="secondary">

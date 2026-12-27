@@ -15,7 +15,12 @@ export function createApp({ dbHealthCheck = checkDatabaseHealth } = {}) {
     app.set('trust proxy', 1);
   }
 
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: { action: 'deny' },
+    })
+  );
   app.use(
     cors({
       origin(origin, callback) {

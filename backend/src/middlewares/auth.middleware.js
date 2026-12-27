@@ -30,6 +30,18 @@ export const writeRateLimiter = rateLimit({
   },
 });
 
+export const publicReadRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.isTest ? 10000 : 240,
+  skip: () => env.isTest,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    code: 'TOO_MANY_REQUESTS',
+    message: 'Lưu lượng truy vấn vượt quá giới hạn tạm thời. Vui lòng thử lại sau ít giây.',
+  },
+});
+
 export function createLoginAccountRateLimiter({ limit = env.isTest ? 500 : 10 } = {}) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -84,7 +96,9 @@ export async function authenticate(req, _res, next) {
     try {
       payload = verifyAccessToken(token);
     } catch {
-      return next(AppError.unauthorized('INVALID_TOKEN', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.'));
+      return next(
+        AppError.unauthorized('INVALID_TOKEN', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.')
+      );
     }
 
     // Kiểm tra CSRF Double-Submit cho các request thay đổi dữ liệu dùng Cookie (DEC-20)
@@ -105,7 +119,10 @@ export async function authenticate(req, _res, next) {
     }
     if (user.token_version !== payload.tokenVersion) {
       return next(
-        AppError.unauthorized('TOKEN_REVOKED', 'Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.')
+        AppError.unauthorized(
+          'TOKEN_REVOKED',
+          'Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.'
+        )
       );
     }
 
@@ -125,7 +142,8 @@ export async function authenticate(req, _res, next) {
 
 export async function optionalAuthenticate(req, _res, next) {
   const authHeader = req.headers.authorization;
-  const hasToken = (authHeader && authHeader.startsWith('Bearer ')) || Boolean(req.cookies?.[ACCESS_COOKIE]);
+  const hasToken =
+    (authHeader && authHeader.startsWith('Bearer ')) || Boolean(req.cookies?.[ACCESS_COOKIE]);
   if (!hasToken) {
     req.user = null;
     return next();
@@ -145,7 +163,9 @@ export function requireRoles(...allowedRoles) {
     }
     const hasRole = req.user.roles.some((r) => allowedRoles.includes(r));
     if (!hasRole) {
-      return next(AppError.forbidden('FORBIDDEN', 'Vai trò của bạn không được phép truy cập chức năng này.'));
+      return next(
+        AppError.forbidden('FORBIDDEN', 'Vai trò của bạn không được phép truy cập chức năng này.')
+      );
     }
     return next();
   };

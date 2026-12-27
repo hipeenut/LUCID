@@ -1,8 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setCsrfToken, setSessionExpiredHandler, restoreSession } from '../services/apiClient.js';
+import {
+  api,
+  setCsrfToken,
+  setSessionExpiredHandler,
+  restoreSession,
+} from '../services/apiClient.js';
+import { STAFF_ROLES } from '../utils/constants.js';
 
 const AuthContext = createContext(null);
-const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
 function sanitizeUser(raw) {
   if (!raw || typeof raw !== 'object') return null;

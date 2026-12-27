@@ -16,22 +16,30 @@ let db;
 let admin;
 
 async function register() {
-  const result = await request(app).post(path + '/auth/register').send({
-    email: `member-${code()}@lucid.test`,
-    fullName: 'Khách kiểm thử thành viên',
-    password: process.env.SEED_DEMO_PASSWORD,
-  });
+  const result = await request(app)
+    .post(path + '/auth/register')
+    .send({
+      email: `member-${code()}@lucid.test`,
+      fullName: 'Khách kiểm thử thành viên',
+      password: process.env.SEED_DEMO_PASSWORD,
+    });
   expect(result.status, JSON.stringify(result.body)).toBe(201);
   return result.body;
 }
 
 async function membership(customer) {
-  const response = await request(app).get(path + '/membership/me').set(bearer(customer.accessToken));
+  const response = await request(app)
+    .get(path + '/membership/me')
+    .set(bearer(customer.accessToken));
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   return response.body;
 }
 
-async function order(customer, subtotal, { status = 'COMPLETED', paid = true, discount = 0, credit = 0, parent = null } = {}) {
+async function order(
+  customer,
+  subtotal,
+  { status = 'COMPLETED', paid = true, discount = 0, credit = 0, parent = null } = {}
+) {
   const result = await db.query(
     `INSERT INTO orders (order_code, user_id, replacement_for_order_id, recipient_name, recipient_phone,
        shipping_address_snapshot, subtotal, direct_discount_amount, exchange_credit_amount, shipping_fee,
@@ -51,7 +59,9 @@ async function order(customer, subtotal, { status = 'COMPLETED', paid = true, di
 }
 
 async function history(customer) {
-  const res = await request(app).get(path + '/membership/me/history').set(bearer(customer.accessToken));
+  const res = await request(app)
+    .get(path + '/membership/me/history')
+    .set(bearer(customer.accessToken));
   expect(res.status).toBe(200);
   return res.body.data;
 }
@@ -66,9 +76,12 @@ describe('T04 membership and net COD', () => {
     await runSeed({ target: 'test' });
     db = testOwnerClient();
     await db.connect();
-    const res = await request(app).post(path + '/auth/login').send({
-      email: 'admin@lucid.local', password: process.env.SEED_DEMO_PASSWORD,
-    });
+    const res = await request(app)
+      .post(path + '/auth/login')
+      .send({
+        email: 'admin@lucid.local',
+        password: process.env.SEED_DEMO_PASSWORD,
+      });
     expect(res.status).toBe(200);
     admin = res.body;
   });
@@ -96,16 +109,29 @@ describe('T04 membership and net COD', () => {
     await order(customer, 80000000, { status: 'CANCELLED', paid: false });
     await order(customer, 25000000, { status: 'PENDING' });
     await order(customer, 80000000, { status: 'COMPLETED', paid: false });
-    const delivered = await order(customer, 10100000, { status: 'DELIVERED', paid: false, discount: 100000 });
+    const delivered = await order(customer, 10100000, {
+      status: 'DELIVERED',
+      paid: false,
+      discount: 100000,
+    });
     expect((await membership(customer)).spending).toBe('0.00');
 
-    const confirmed = await request(app).post(`${path}/admin/orders/${delivered.orderId}/confirm-cod`).set(bearer(admin.accessToken));
+    const confirmed = await request(app)
+      .post(`${path}/admin/orders/${delivered.orderId}/confirm-cod`)
+      .set(bearer(admin.accessToken));
     expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
-    expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER' }, spending: '10000000.00' });
+    expect(await membership(customer)).toMatchObject({
+      tier: { code: 'SILVER' },
+      spending: '10000000.00',
+    });
     await order(customer, 20000000);
     expect((await membership(customer)).tier.code).toBe('GOLD');
     await order(customer, 40000000);
-    expect(await membership(customer)).toMatchObject({ tier: { code: 'DIAMOND' }, spending: '70000000.00', nextTier: null });
+    expect(await membership(customer)).toMatchObject({
+      tier: { code: 'DIAMOND' },
+      spending: '70000000.00',
+      nextTier: null,
+    });
     expect(await history(customer)).toHaveLength(4);
   });
 
@@ -123,9 +149,18 @@ describe('T04 membership and net COD', () => {
       [ret.rows[0].return_id, purchase.paymentId, admin.userId]
     );
     expect((await membership(customer)).spending).toBe('10000000.00');
-    await db.query("UPDATE refunds SET status = 'COMPLETED' WHERE refund_id = $1", [refund.rows[0].refund_id]);
-    expect(await membership(customer)).toMatchObject({ tier: { code: 'MEMBER' }, spending: '9999998.75' });
-    expect((await history(customer))[0]).toMatchObject({ oldTier: 'Bạc', newTier: 'Thành viên', reason: 'FINANCIAL_CHANGE' });
+    await db.query("UPDATE refunds SET status = 'COMPLETED' WHERE refund_id = $1", [
+      refund.rows[0].refund_id,
+    ]);
+    expect(await membership(customer)).toMatchObject({
+      tier: { code: 'MEMBER' },
+      spending: '9999998.75',
+    });
+    expect((await history(customer))[0]).toMatchObject({
+      oldTier: 'Bạc',
+      newTier: 'Thành viên',
+      reason: 'FINANCIAL_CHANGE',
+    });
   });
 
   it('counts only additional paid merchandise across replacement orders', async () => {
@@ -133,7 +168,10 @@ describe('T04 membership and net COD', () => {
     const original = await order(customer, 10000000);
     const upgrade = await order(customer, 14000000, { credit: 10000000, parent: original.orderId });
     await order(customer, 14000000, { credit: 14000000, parent: upgrade.orderId });
-    expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER' }, spending: '14000000.00' });
+    expect(await membership(customer)).toMatchObject({
+      tier: { code: 'SILVER' },
+      spending: '14000000.00',
+    });
     expect(await history(customer)).toHaveLength(2);
   });
 
@@ -145,13 +183,22 @@ describe('T04 membership and net COD', () => {
     try {
       await Promise.all(clients.map((c) => c.connect()));
       await Promise.all(clients.map((c) => c.query("BEGIN; SET LOCAL lock_timeout = '5s'")));
-      await Promise.all(clients.map((c, i) => c.query('CALL sp_confirm_delivery($1, $2)',
-        [i === 0 ? first.orderId : second.orderId, admin.userId])));
+      await Promise.all(
+        clients.map((c, i) =>
+          c.query('CALL sp_confirm_delivery($1, $2)', [
+            i === 0 ? first.orderId : second.orderId,
+            admin.userId,
+          ])
+        )
+      );
       await Promise.all(clients.map((c) => c.query('COMMIT')));
     } finally {
       await Promise.all(clients.map((c) => c.end()));
     }
-    expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER' }, spending: '10000000.00' });
+    expect(await membership(customer)).toMatchObject({
+      tier: { code: 'SILVER' },
+      spending: '10000000.00',
+    });
     expect(await history(customer)).toHaveLength(2);
   });
 
@@ -160,20 +207,45 @@ describe('T04 membership and net COD', () => {
     await order(customer, 9000000);
     expect((await membership(customer)).tier.code).toBe('MEMBER');
     await request(app).patch(silver).set(bearer(customer.accessToken)).send(policy).expect(403);
-    await request(app).patch(silver).set(bearer(admin.accessToken)).send({ ...policy, minimumSpend: '40000000' }).expect(400);
+    await request(app)
+      .patch(silver)
+      .set(bearer(admin.accessToken))
+      .send({ ...policy, minimumSpend: '40000000' })
+      .expect(400);
     try {
       await request(app).patch(silver).set(bearer(admin.accessToken)).send(policy).expect(204);
-      expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER', orderValueLimit: '41000000.00' }, spending: '9000000.00' });
-      const filtered = await request(app).get(path + '/admin/membership/customers')
-        .set(bearer(admin.accessToken)).query({ tier: 'SILVER', search: customer.email }).expect(200);
+      expect(await membership(customer)).toMatchObject({
+        tier: { code: 'SILVER', orderValueLimit: '41000000.00' },
+        spending: '9000000.00',
+      });
+      const filtered = await request(app)
+        .get(path + '/admin/membership/customers')
+        .set(bearer(admin.accessToken))
+        .query({ tier: 'SILVER', search: customer.email })
+        .expect(200);
       expect(filtered.body.data.map(({ userId }) => userId)).toEqual([customer.userId]);
-      const log = await request(app).get(`${path}/admin/membership/customers/${customer.userId}/history`)
-        .set(bearer(admin.accessToken)).expect(200);
-      expect(log.body.data[0]).toMatchObject({ actorId: admin.userId, reason: 'POLICY_CHANGE', newTier: 'Bạc' });
-      const tiers = await request(app).get(path + '/admin/membership/tiers').set(bearer(admin.accessToken)).expect(200);
-      expect(tiers.body.data.find((entry) => entry.code === 'SILVER').customerCount).toBeGreaterThan(0);
+      const log = await request(app)
+        .get(`${path}/admin/membership/customers/${customer.userId}/history`)
+        .set(bearer(admin.accessToken))
+        .expect(200);
+      expect(log.body.data[0]).toMatchObject({
+        actorId: admin.userId,
+        reason: 'POLICY_CHANGE',
+        newTier: 'Bạc',
+      });
+      const tiers = await request(app)
+        .get(path + '/admin/membership/tiers')
+        .set(bearer(admin.accessToken))
+        .expect(200);
+      expect(
+        tiers.body.data.find((entry) => entry.code === 'SILVER').customerCount
+      ).toBeGreaterThan(0);
     } finally {
-      await request(app).patch(silver).set(bearer(admin.accessToken)).send(defaultPolicy).expect(204);
+      await request(app)
+        .patch(silver)
+        .set(bearer(admin.accessToken))
+        .send(defaultPolicy)
+        .expect(204);
     }
     expect((await membership(customer)).tier.code).toBe('MEMBER');
   });
@@ -185,38 +257,63 @@ describe('T04 membership and net COD', () => {
     const settings = testOwnerClient();
     try {
       await Promise.all([finance.connect(), settings.connect()]);
-      await Promise.all([finance, settings].map((client) => client.query("BEGIN; SET LOCAL lock_timeout = '5s'")));
+      await Promise.all(
+        [finance, settings].map((client) => client.query("BEGIN; SET LOCAL lock_timeout = '5s'"))
+      );
       await finance.query('CALL sp_confirm_delivery($1, $2)', [purchase.orderId, admin.userId]);
-      await settings.query("SELECT fn_update_membership_policy($1, 'SILVER', 8000000, 41, 41000000)", [admin.userId]);
+      await settings.query(
+        "SELECT fn_update_membership_policy($1, 'SILVER', 8000000, 41, 41000000)",
+        [admin.userId]
+      );
       await Promise.all([finance.query('COMMIT'), settings.query('COMMIT')]);
-      expect(await membership(customer)).toMatchObject({ tier: { code: 'SILVER' }, spending: '9000000.00' });
+      expect(await membership(customer)).toMatchObject({
+        tier: { code: 'SILVER' },
+        spending: '9000000.00',
+      });
     } finally {
       await Promise.all([finance.end(), settings.end()]);
-      await request(app).patch(silver).set(bearer(admin.accessToken)).send(defaultPolicy).expect(204);
+      await request(app)
+        .patch(silver)
+        .set(bearer(admin.accessToken))
+        .send(defaultPolicy)
+        .expect(204);
     }
   });
 
   it('enforces cookie CSRF and scoped SQL privileges after role provisioning', async () => {
     const customer = await register();
     const agent = request.agent(app);
-    await agent.post(path + '/auth/login').send({ email: 'admin@lucid.local', password: process.env.SEED_DEMO_PASSWORD }).expect(200);
+    await agent
+      .post(path + '/auth/login')
+      .send({ email: 'admin@lucid.local', password: process.env.SEED_DEMO_PASSWORD })
+      .expect(200);
     const blocked = await agent.patch(silver).send(policy).expect(403);
     expect(blocked.body.code).toBe('CSRF_TOKEN_INVALID');
-    await request(app).get(path + '/membership/me').expect(401);
+    await request(app)
+      .get(path + '/membership/me')
+      .expect(401);
 
     const runtime = new pg.Client({
-      ...getMigrationDbConfig('test'), user: 'lucid_app', password: process.env.DB_APP_PASSWORD,
+      ...getMigrationDbConfig('test'),
+      user: 'lucid_app',
+      password: process.env.DB_APP_PASSWORD,
     });
     await runtime.connect();
     try {
-      await expect(runtime.query('UPDATE membership_tiers SET minimum_spend = 1 WHERE tier_id = 1'))
-        .rejects.toMatchObject({ code: '42501' });
-      await expect(runtime.query("SELECT fn_sync_membership($1, 'tamper')", [customer.userId]))
-        .rejects.toMatchObject({ code: '42501' });
-      await expect(runtime.query("SELECT fn_initialize_membership('tamper')"))
-        .rejects.toMatchObject({ code: '42501' });
-      await expect(runtime.query("SELECT fn_update_membership_policy($1,'SILVER',8000000,41,41000000)", [customer.userId]))
-        .rejects.toThrow(/FORBIDDEN/);
+      await expect(
+        runtime.query('UPDATE membership_tiers SET minimum_spend = 1 WHERE tier_id = 1')
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        runtime.query("SELECT fn_sync_membership($1, 'tamper')", [customer.userId])
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        runtime.query("SELECT fn_initialize_membership('tamper')")
+      ).rejects.toMatchObject({ code: '42501' });
+      await expect(
+        runtime.query("SELECT fn_update_membership_policy($1,'SILVER',8000000,41,41000000)", [
+          customer.userId,
+        ])
+      ).rejects.toThrow(/FORBIDDEN/);
     } finally {
       await runtime.end();
     }
@@ -226,7 +323,9 @@ describe('T04 membership and net COD', () => {
     const customer = await register();
     await db.query('BEGIN');
     try {
-      await db.query(`TRUNCATE membership_history, customer_memberships, membership_tiers CONTINUE IDENTITY RESTRICT`);
+      await db.query(
+        `TRUNCATE membership_history, customer_memberships, membership_tiers CONTINUE IDENTITY RESTRICT`
+      );
       await db.query("SELECT fn_initialize_membership('BUSINESS_RESET')");
       const { rows } = await db.query(
         `SELECT t.code, fn_membership_spending(m.user_id) AS spending, h.reason

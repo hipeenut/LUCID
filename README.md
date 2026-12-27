@@ -1,16 +1,22 @@
 # LUCID — Website Thương Mại Điện Tử Thời Trang Luxury & Minimalism
 
-**v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout** (đã phát hành chính thức ngày `2026-12-21` trên nhánh `main`, commit `0c88681`, tag `v1.2.0`). Phiên bản hoàn thiện Thùng rác & Khôi phục tập trung, bảo toàn snapshot lịch sử mua hàng, xem chi tiết phiếu kho kèm snapshot giá vốn, thanh toán theo sản phẩm được chọn trong giỏ hàng (giới hạn 30/40/50/70 triệu đồng tiền hàng trước khuyến mãi mỗi đơn, tối đa 5 đơn `PENDING`) và mở rộng danh mục lên **641 sản phẩm / 2.342 SKU / 684 ảnh WebP trên Cloudflare R2**. Xem [hành trình phát triển dự án](docs/PROJECT_HISTORY.md), [hướng dẫn vận hành & nâng cấp](docs/DEPLOYMENT.md) và [ghi chú phiên bản](RELEASE_NOTES.md).
+**v1.3.0 — Security Hardening, DB Optimization & Core Web Vitals Upgrade** (phát hành chính thức ngày `2026-12-27` trên nhánh `main`, tag `v1.3.0`). Phiên bản nâng cấp toàn diện bảo mật (Refresh Token Rotation & phát hiện replay, khóa chặt `SECURITY DEFINER`, Vercel Firewall WAF, kiểm tra `linkUrl` nội bộ), tối ưu PostgreSQL (bao phủ 43/43 FK index, 5 GIN trigram tiếng Việt không dấu, tối ưu `vw_monthly_profit` & `fn_update_membership_policy` set-based), tự động dọn Cloudflare R2 qua Vercel Schedules, tối ưu Core Web Vitals (CLS `< 0.01`, `0 ms` ForcedReflow, `/products/featured` + `CDN-Cache-Control`), chuẩn hóa CI/CD GitHub Actions và OpenAPI `1.3.0`. Xem [hành trình phát triển dự án](docs/PROJECT_HISTORY.md), [hướng dẫn vận hành & nâng cấp](docs/DEPLOYMENT.md) và [ghi chú phiên bản](RELEASE_NOTES.md).
 
 Website thương mại điện tử thời trang nam/nữ đa thương hiệu theo mô hình **một cửa hàng, một kho, thanh toán COD (phí ship 30.000 VND)**, tích hợp quản lý kho, 5 loại khuyến mãi, xử lý đơn hàng, đổi trả 7 ngày, đánh giá và báo cáo kinh doanh — xây dựng theo kiến trúc **Modular Monolith**.
 
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 + React Router 7 (JavaScript)
 - **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM) + `sharp` (decode & tái mã hóa ảnh upload)
-- **Database**: PostgreSQL 16/17. Schema **v1.2.0** đang vận hành trên Production và local gồm **51 bảng**, 463 cột, 349 cột `NOT NULL`, **34 migrations (`001–014`, `020–039`)**, 12 views (`security_invoker = true`), 58 functions, 9 procedures, 72 triggers, 149 indexes, 355 constraints, 39 sequences và **51/51 bảng bật RLS**.
-- **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs`, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, 684 ảnh WebP + cơ chế outbox `storage_cleanup_jobs`) + Supabase PostgreSQL 17 (`lucid-fashion`)
+- **Database**: PostgreSQL 16/17. Schema **v1.3.0** đang vận hành trên Production và local gồm **52 bảng**, **36 migrations (`001–014`, `020–041`)**, 12 views (`security_invoker = true`), `pg_trgm` (schema `extensions`) + GIN trigram search, bao phủ toàn bộ khóa ngoại và **52/52 bảng bật RLS**.
+- **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs` + `api/storage-cleanup.mjs` Schedule + Vercel Firewall WAF, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, outbox `storage_cleanup_jobs`) + Supabase PostgreSQL 17 (`lucid-fashion`)
 - **Tài liệu nguồn**: [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md) · [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md)
 
 ---
+
+## Điểm nổi bật bản v1.3.0
+
+- **An ninh & Phiên đăng nhập**: Refresh Token Rotation lưu hash SHA-256 trong `refresh_sessions` (RLS) kèm phát hiện replay theo `family_id`, đăng xuất từng thiết bị phía server, thu hồi quyền gọi trực tiếp hàm purge nội bộ `SECURITY DEFINER`, cô lập `STORAGE_DRIVER=local` khi test, kiểm soát `linkUrl` nội bộ và bật Vercel Firewall WAF rate-limiting.
+- **Tối ưu PostgreSQL & API**: Bổ sung 43 FK index + 4 partial covering index + 5 GIN trigram index tiếng Việt (`fn_vi_search_norm`), tối ưu `vw_monthly_profit` một lượt quét & `fn_update_membership_policy` set-based, cung cấp `/products/featured` và `/products/variants/search`, bật `CDN-Cache-Control` và chạy tự động `api/storage-cleanup.mjs` mỗi giờ qua Vercel Schedules.
+- **Core Web Vitals, UX & CI/CD**: Triệt tiêu CLS trang chủ và ForcedReflow, chuyển shimmer sang GPU `transform`, bổ sung skip-to-content/a11y/debounce toàn diện, `sitemap.xml` & `llms.txt`, hoàn thiện OpenAPI `1.3.0` và pipeline `.github/workflows/ci.yml`.
 
 ## Điểm nổi bật bản v1.2.0
 

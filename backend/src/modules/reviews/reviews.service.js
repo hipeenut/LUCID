@@ -13,7 +13,10 @@ export async function createReview(userId, { orderItemId, rating, content = null
   );
 
   if (oiRes.rowCount === 0) {
-    throw AppError.notFound('ORDER_ITEM_NOT_FOUND', 'Không tìm thấy chi tiết đơn hàng cần đánh giá.');
+    throw AppError.notFound(
+      'ORDER_ITEM_NOT_FOUND',
+      'Không tìm thấy chi tiết đơn hàng cần đánh giá.'
+    );
   }
   if (oiRes.rows[0].user_id !== userId) {
     throw AppError.forbidden('FORBIDDEN', 'Bạn không có quyền đánh giá đơn hàng của người khác.');
@@ -41,7 +44,10 @@ export async function updateReview(userId, reviewId, { rating, content }) {
     throw AppError.forbidden('FORBIDDEN', 'Bạn chỉ có thể chỉnh sửa đánh giá của chính mình.');
   }
   if (existing.rows[0].status !== 'VISIBLE') {
-    throw AppError.conflict('REVIEW_HIDDEN', 'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.');
+    throw AppError.conflict(
+      'REVIEW_HIDDEN',
+      'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.'
+    );
   }
 
   const hasContent = content !== undefined;
@@ -56,7 +62,10 @@ export async function updateReview(userId, reviewId, { rating, content }) {
     [rating ?? null, hasContent, normalizedContent, reviewId, userId]
   );
   if (res.rowCount === 0) {
-    throw AppError.conflict('REVIEW_HIDDEN', 'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.');
+    throw AppError.conflict(
+      'REVIEW_HIDDEN',
+      'Đánh giá đã bị ẩn bởi quản trị viên nên không thể chỉnh sửa.'
+    );
   }
   return res.rows[0];
 }
@@ -73,7 +82,8 @@ export async function listMyReviews(userId) {
        LEFT JOIN products p ON p.product_id = r.product_id
        JOIN order_items oi ON oi.order_item_id = r.order_item_id
        WHERE r.user_id = $1
-       ORDER BY r.review_id DESC`,
+       ORDER BY r.review_id DESC
+       LIMIT 200`,
       [userId]
     ),
     pool.query(
@@ -88,7 +98,8 @@ export async function listMyReviews(userId) {
          AND o.status IN ('DELIVERED', 'COMPLETED')
          AND oi.is_gift = FALSE
          AND r.review_id IS NULL
-       ORDER BY o.delivered_at DESC, oi.order_item_id DESC`,
+       ORDER BY o.delivered_at DESC, oi.order_item_id DESC
+       LIMIT 200`,
       [userId]
     ),
   ]);

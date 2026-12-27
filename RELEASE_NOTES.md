@@ -1,4 +1,27 @@
-# LUCID v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout
+# LUCID v1.3.0 — Security Hardening, DB Optimization & Core Web Vitals Upgrade
+
+- **Ngày phát hành chính thức**: `2026-12-27`
+- **Nhánh / Tag**: `main`, tag `v1.3.0`
+- **Production URL**: `https://lucid-fashion-boutique.vercel.app` (Vercel Full-Stack + Vercel Firewall WAF + Vercel Schedules · Supabase PostgreSQL 17.12 migration `041` · Cloudflare R2 `lucid01`)
+
+### Điểm nổi bật của bản phát hành `v1.3.0`
+
+- **An ninh Toàn diện (P0/P1)**:
+  - **Refresh Token Rotation & Reuse Detection**: Lưu phiên làm mới tại `public.refresh_sessions` (RLS enabled), tự động phát hiện và thu hồi cả chuỗi phiên khi phát hiện replay token cũ (`401 REFRESH_TOKEN_REUSED`), hỗ trợ đăng xuất từng thiết bị phía server hoặc toàn bộ thiết bị (`allDevices: true`).
+  - **Khóa chặt `SECURITY DEFINER` PostgreSQL (Migration `041`)**: Thu hồi quyền thực thi trực tiếp các hàm xóa vĩnh viễn nội bộ (`fn_purge_*_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe`) khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`, bổ sung chốt `lucid.purge_in_progress` và cố định `search_path` cho toàn bộ routine vòng đời.
+  - **Bảo vệ Edge & Ứng dụng**: Kích hoạt Vercel Firewall WAF rate-limiting cho `/api/v1/auth`, `/api/v1/orders`, `/api/v1/products`; xác thực chặt đường dẫn nội bộ `hero_banners.linkUrl` (`isSafeInternalPath`) chống XSS/Open Redirect; cô lập `storage.driver = 'local'` trong môi trường test; chặn ghi đè tắt SSL trên production nếu thiếu cờ tường minh.
+- **Tối ưu Cơ sở dữ liệu & Hiệu năng Toàn hệ thống (Migration `041`)**:
+  - Bao phủ **43/43 khóa ngoại** chưa có index (`0` cảnh báo `unindexed_foreign_keys` trên Supabase Performance Advisor) + **4 partial covering indexes** (`INCLUDE`) + **5 GIN trigram indexes** tiếng Việt không dấu (`pg_trgm` cô lập trong schema `extensions` + `public.fn_vi_search_norm`).
+  - Tối ưu `vw_monthly_profit` thành 1 lượt quét `MATERIALIZED` CTE; viết lại `fn_update_membership_policy` theo tập hợp set-based; chạy song song toàn bộ truy vấn `getDashboardOverview`.
+  - Tối ưu trang chủ từ `limit=100` xuống `GET /api/v1/products/featured?limit=12`, thêm `GET /api/v1/products/variants/search` loại bỏ N+1 20 request ở modal đổi hàng, bật `CDN-Cache-Control` cho catalog công khai và cấu hình **Vercel Schedule `r2-storage-cleanup`** (`0 * * * *`) tự động dọn ảnh R2 mồ côi.
+- **Core Web Vitals, UX/Accessibility & Bảo trì (P1/P2)**:
+  - Khắc phục triệt để CLS trang chủ (`0.12 → < 0.01`), loại bỏ ForcedReflow (`43 ms → 0 ms`) trong `Motion.jsx` và chuyển `.lux-shimmer` sang GPU-composited `transform`.
+  - Bổ sung skip-to-content, `<Suspense>` bên trong layout, đóng tìm kiếm bằng `Escape`/click ngoài, `aria-pressed` & thông báo lý do vô hiệu nút mua/thanh toán, bản dịch tiếng Việt cho biểu đồ `OrderStatusDonut`, xem trước tổng hợp tác động xóa hàng loạt Thùng rác và debounce + `AbortController` cho tìm kiếm quản trị.
+  - Tách module gọn sạch (`lifecycle.service.js`, `merchandising.service.js`, `SuggestionsManager.jsx`, `AccountProfileAndAddresses.jsx`, `utils/constants.js`), sửa hợp đồng `docs/openapi.yaml` (`1.3.0`), bổ sung `sitemap.xml`, `llms.txt`, `.prettierignore` và GitHub Actions CI (`.github/workflows/ci.yml`).
+
+---
+
+## LUCID v1.2.0 — Advanced Data Management, Warehouse & Selective Checkout
 
 - **Ngày phát hành chính thức**: `2026-12-21`
 - **Commit / Tag**: `0c88681cbf68e7bc53d4ffd01376acdf8137b0a6` (`main`, tag `v1.2.0`, merge `--no-ff` từ `feature/v1.2.0`)

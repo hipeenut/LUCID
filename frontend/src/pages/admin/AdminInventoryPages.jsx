@@ -56,35 +56,47 @@ export function AdminInventoryPage() {
   const [loadError, setLoadError] = useState(null);
   const [thresholdDrafts, setThresholdDrafts] = useState({});
 
-  const load = useCallback(async ({ signal } = {}) => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      if (tab === 'stock') {
-        const res = await api.get('/admin/inventory', {
-          signal,
-          query: { search, lowStockOnly: lowStockOnly ? 'true' : '', page, limit: 20 },
-        });
-        if (signal?.aborted) return;
-        setItems(res?.data || []);
-        setPagination(res?.pagination || null);
-      } else {
-        const res = await api.get('/admin/inventory/movements', { signal, query: { page, limit: 25 } });
-        if (signal?.aborted) return;
-        setMovements(res?.data || []);
-        setPagination(res?.pagination || null);
+  const load = useCallback(
+    async ({ signal } = {}) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        if (tab === 'stock') {
+          const res = await api.get('/admin/inventory', {
+            signal,
+            query: { search, lowStockOnly: lowStockOnly ? 'true' : '', page, limit: 20 },
+          });
+          if (signal?.aborted) return;
+          setItems(res?.data || []);
+          setPagination(res?.pagination || null);
+        } else {
+          const res = await api.get('/admin/inventory/movements', {
+            signal,
+            query: { page, limit: 25 },
+          });
+          if (signal?.aborted) return;
+          setMovements(res?.data || []);
+          setPagination(res?.pagination || null);
+        }
+      } catch (err) {
+        if (!signal?.aborted) setLoadError(err.message || 'Không thể tải dữ liệu tồn kho.');
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } catch (err) {
-      if (!signal?.aborted) setLoadError(err.message || 'Không thể tải dữ liệu tồn kho.');
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [tab, search, lowStockOnly, page]);
+    },
+    [tab, search, lowStockOnly, page]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => load({ signal: controller.signal }), tab === 'stock' && search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    const timer = setTimeout(
+      () => load({ signal: controller.signal }),
+      tab === 'stock' && search ? 250 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [load, tab, search]);
 
   const saveThreshold = async (variantId, currentVal) => {
@@ -105,13 +117,29 @@ export function AdminInventoryPage() {
           <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
             Quản lý kho hàng
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Tồn kho SKU &amp; Lịch sử Biến động</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">
+            Tồn kho SKU &amp; Lịch sử Biến động
+          </h1>
         </div>
         <div className="flex gap-2">
-          <Button variant={tab === 'stock' ? 'primary' : 'secondary'} size="sm" onClick={() => { setTab('stock'); setPage(1); }}>
+          <Button
+            variant={tab === 'stock' ? 'primary' : 'secondary'}
+            size="sm"
+            onClick={() => {
+              setTab('stock');
+              setPage(1);
+            }}
+          >
             Bảng tồn kho
           </Button>
-          <Button variant={tab === 'movements' ? 'primary' : 'secondary'} size="sm" onClick={() => { setTab('movements'); setPage(1); }}>
+          <Button
+            variant={tab === 'movements' ? 'primary' : 'secondary'}
+            size="sm"
+            onClick={() => {
+              setTab('movements');
+              setPage(1);
+            }}
+          >
             Lịch sử biến động
           </Button>
         </div>
@@ -153,57 +181,75 @@ export function AdminInventoryPage() {
         items.length === 0 ? (
           <EmptyState title="Không tìm thấy SKU phù hợp" />
         ) : (
-        <div className="overflow-x-auto border border-border bg-canvas">
-          <table className="w-full min-w-[840px] text-left text-xs">
-            <thead className="border-b border-border bg-cream/60 uppercase">
-              <tr>
-                <th className="px-4 py-3">SKU</th>
-                <th className="px-4 py-3">Sản phẩm</th>
-                <th className="px-4 py-3 text-right">Tồn thực</th>
-                <th className="px-4 py-3 text-right">Đang giữ</th>
-                <th className="px-4 py-3 text-right">Khả dụng</th>
-                <th className="px-4 py-3 text-right">Giá vốn BQ</th>
-                <th className="px-4 py-3">Ngưỡng cảnh báo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border tabular-nums">
-              {items.map((it) => (
-                <tr key={it.variantId} className={it.isLowStock ? 'bg-amber-50/40' : ''}>
-                  <td data-label="SKU" className="px-4 py-3 font-mono font-medium">{it.sku}</td>
-                  <td data-label="Sản phẩm" className="px-4 py-3">
-                    <p className="font-medium text-ink">{it.productName}</p>
-                    <p className="text-[11px] text-muted-strong">
-                      {it.colorName} / {it.sizeCode}
-                    </p>
-                  </td>
-                  <td data-label="Tồn thực" className="px-4 py-3 text-right">{it.quantityOnHand}</td>
-                  <td data-label="Đang giữ" className="px-4 py-3 text-right text-amber-800">{it.quantityReserved}</td>
-                  <td data-label="Khả dụng" className={`px-4 py-3 text-right font-semibold ${it.isLowStock ? 'text-red-700' : 'text-emerald-800'}`}>
-                    {it.quantityAvailable}
-                  </td>
-                  <td data-label="Giá vốn BQ" className="px-4 py-3 text-right">{formatVnd(it.averageCost)}</td>
-                  <td data-label="Ngưỡng cảnh báo" className="px-4 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={0}
-                        aria-label={`Ngưỡng cảnh báo ${it.sku}`}
-                        value={thresholdDrafts[it.variantId] ?? it.lowStockThreshold}
-                        onChange={(e) =>
-                          setThresholdDrafts({ ...thresholdDrafts, [it.variantId]: e.target.value })
-                        }
-                        className="w-16 border border-border px-2 py-1 text-center text-xs"
-                      />
-                      <Button variant="subtle" size="xs" onClick={() => saveThreshold(it.variantId, it.lowStockThreshold)}>
-                        Lưu
-                      </Button>
-                    </div>
-                  </td>
+          <div className="overflow-x-auto border border-border bg-canvas">
+            <table className="w-full min-w-[840px] text-left text-xs">
+              <thead className="border-b border-border bg-cream/60 uppercase">
+                <tr>
+                  <th className="px-4 py-3">SKU</th>
+                  <th className="px-4 py-3">Sản phẩm</th>
+                  <th className="px-4 py-3 text-right">Tồn thực</th>
+                  <th className="px-4 py-3 text-right">Đang giữ</th>
+                  <th className="px-4 py-3 text-right">Khả dụng</th>
+                  <th className="px-4 py-3 text-right">Giá vốn BQ</th>
+                  <th className="px-4 py-3">Ngưỡng cảnh báo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {items.map((it) => (
+                  <tr key={it.variantId} className={it.isLowStock ? 'bg-amber-50/40' : ''}>
+                    <td data-label="SKU" className="px-4 py-3 font-mono font-medium">
+                      {it.sku}
+                    </td>
+                    <td data-label="Sản phẩm" className="px-4 py-3">
+                      <p className="font-medium text-ink">{it.productName}</p>
+                      <p className="text-[11px] text-muted-strong">
+                        {it.colorName} / {it.sizeCode}
+                      </p>
+                    </td>
+                    <td data-label="Tồn thực" className="px-4 py-3 text-right">
+                      {it.quantityOnHand}
+                    </td>
+                    <td data-label="Đang giữ" className="px-4 py-3 text-right text-amber-800">
+                      {it.quantityReserved}
+                    </td>
+                    <td
+                      data-label="Khả dụng"
+                      className={`px-4 py-3 text-right font-semibold ${it.isLowStock ? 'text-red-700' : 'text-emerald-800'}`}
+                    >
+                      {it.quantityAvailable}
+                    </td>
+                    <td data-label="Giá vốn BQ" className="px-4 py-3 text-right">
+                      {formatVnd(it.averageCost)}
+                    </td>
+                    <td data-label="Ngưỡng cảnh báo" className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          aria-label={`Ngưỡng cảnh báo ${it.sku}`}
+                          value={thresholdDrafts[it.variantId] ?? it.lowStockThreshold}
+                          onChange={(e) =>
+                            setThresholdDrafts({
+                              ...thresholdDrafts,
+                              [it.variantId]: e.target.value,
+                            })
+                          }
+                          className="w-16 border border-border px-2 py-1 text-center text-xs"
+                        />
+                        <Button
+                          variant="subtle"
+                          size="xs"
+                          onClick={() => saveThreshold(it.variantId, it.lowStockThreshold)}
+                        >
+                          Lưu
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )
       ) : movements.length === 0 ? (
         <EmptyState title="Chưa có lịch sử biến động tồn kho" />
@@ -225,18 +271,33 @@ export function AdminInventoryPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {movements.map((m) => (
                 <tr key={m.movementId}>
-                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">{formatDateTime(m.createdAt)}</td>
-                  <td data-label="SKU" className="px-4 py-3 font-mono font-medium">{m.sku}</td>
-                  <td data-label="Loại biến động" className="px-4 py-3 text-[11px] font-medium">{MOVEMENT_TYPE_LABELS[m.movementType] || m.movementType}</td>
-                  <td data-label="Δ Tồn thực" className={`px-4 py-3 text-right font-semibold ${m.deltaOnHand > 0 ? 'text-emerald-700' : m.deltaOnHand < 0 ? 'text-red-700' : ''}`}>
+                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">
+                    {formatDateTime(m.createdAt)}
+                  </td>
+                  <td data-label="SKU" className="px-4 py-3 font-mono font-medium">
+                    {m.sku}
+                  </td>
+                  <td data-label="Loại biến động" className="px-4 py-3 text-[11px] font-medium">
+                    {MOVEMENT_TYPE_LABELS[m.movementType] || m.movementType}
+                  </td>
+                  <td
+                    data-label="Δ Tồn thực"
+                    className={`px-4 py-3 text-right font-semibold ${m.deltaOnHand > 0 ? 'text-emerald-700' : m.deltaOnHand < 0 ? 'text-red-700' : ''}`}
+                  >
                     {m.deltaOnHand > 0 ? `+${m.deltaOnHand}` : m.deltaOnHand}
                   </td>
-                  <td data-label="Δ Đang giữ" className="px-4 py-3 text-right">{m.deltaReserved > 0 ? `+${m.deltaReserved}` : m.deltaReserved}</td>
+                  <td data-label="Δ Đang giữ" className="px-4 py-3 text-right">
+                    {m.deltaReserved > 0 ? `+${m.deltaReserved}` : m.deltaReserved}
+                  </td>
                   <td data-label="Sau GD (Thực/Giữ)" className="px-4 py-3 text-right">
                     {m.balanceOnHandAfter} / {m.balanceReservedAfter}
                   </td>
-                  <td data-label="Giá vốn" className="px-4 py-3 text-right">{m.unitCost != null ? formatVnd(m.unitCost) : '—'}</td>
-                  <td data-label="Ghi chú" className="px-4 py-3 text-muted-strong">{m.note || '—'}</td>
+                  <td data-label="Giá vốn" className="px-4 py-3 text-right">
+                    {m.unitCost != null ? formatVnd(m.unitCost) : '—'}
+                  </td>
+                  <td data-label="Ghi chú" className="px-4 py-3 text-muted-strong">
+                    {m.note || '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -303,28 +364,45 @@ function DeleteStockDocumentButton({ endpoint, id, code, onDeleted }) {
       setBusy(false);
     }
   }
-  return <>
-    <Button size="xs" variant="danger" disabled={busy} onClick={preview}>Xóa</Button>
-    {impact?.action === 'BLOCKED' ? (
-      <Modal open onClose={() => setImpact(null)} title={`Không thể xóa ${code}`}>
-        <p>{impact.reason}</p>
-        <Button className="mt-4" onClick={() => setImpact(null)}>Đóng</Button>
-      </Modal>
-    ) : (
-      <ConfirmDialog open={Boolean(impact)} onClose={() => setImpact(null)}
-        onConfirm={confirm} title={`Xóa phiếu ${code}`} danger requireReason loading={busy}
-        confirmLabel="Xóa phiếu"
-        description={impact && `${impact.reason} Số dòng chi tiết: ${impact.itemCount}. Biến động kho: ${impact.movementCount}.`} />
-    )}
-  </>;
+  return (
+    <>
+      <Button size="xs" variant="danger" disabled={busy} onClick={preview}>
+        Xóa
+      </Button>
+      {impact?.action === 'BLOCKED' ? (
+        <Modal open onClose={() => setImpact(null)} title={`Không thể xóa ${code}`}>
+          <p>{impact.reason}</p>
+          <Button className="mt-4" onClick={() => setImpact(null)}>
+            Đóng
+          </Button>
+        </Modal>
+      ) : (
+        <ConfirmDialog
+          open={Boolean(impact)}
+          onClose={() => setImpact(null)}
+          onConfirm={confirm}
+          title={`Xóa phiếu ${code}`}
+          danger
+          requireReason
+          loading={busy}
+          confirmLabel="Xóa phiếu"
+          description={
+            impact &&
+            `${impact.reason} Số dòng chi tiết: ${impact.itemCount}. Biến động kho: ${impact.movementCount}.`
+          }
+        />
+      )}
+    </>
+  );
 }
 
 // ==================== AD-07: STOCK RECEIPTS ====================
 export function AdminStockReceiptsPage() {
   const toast = useToast();
-  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
-  const [pagination,setPagination]=useState(null);
-  const [loadError,setLoadError]=useState(null);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } =
+    useStockDocumentFilters();
+  const [pagination, setPagination] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [skus, setSkus] = useState([]);
@@ -348,17 +426,33 @@ export function AdminStockReceiptsPage() {
     });
   };
 
-  const searchSkus = async (keyword) => {
-    setSkuSearch(keyword);
-    try {
-      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
-      const list = res?.data || [];
-      setSkus(list);
-      mergeSkuCache(list);
-    } catch {
-      // ignore transient search error
-    }
-  };
+  useEffect(() => {
+    if (!createOpen) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const res = await api.get('/admin/variants/search', {
+            signal: controller.signal,
+            query: { q: skuSearch.trim() || undefined, limit: 80 },
+          });
+          if (!active) return;
+          const list = res?.data || [];
+          setSkus(list);
+          mergeSkuCache(list);
+        } catch {
+          // ignore transient / abort
+        }
+      },
+      skuSearch.trim() ? 250 : 0
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [createOpen, skuSearch]);
 
   useEffect(() => {
     Promise.all([
@@ -387,7 +481,10 @@ export function AdminStockReceiptsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const rRes = await api.get('/admin/stock-receipts', { signal, query: { page, limit: 20, status: statusFilter, search } });
+      const rRes = await api.get('/admin/stock-receipts', {
+        signal,
+        query: { page, limit: 20, status: statusFilter, search },
+      });
       if (signal?.aborted) return;
       setReceipts(rRes?.data || []);
       setPagination(rRes?.pagination || null);
@@ -401,21 +498,24 @@ export function AdminStockReceiptsPage() {
 
   const openCreateModal = () => {
     setCreateOpen(true);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   const closeCreateModal = () => {
     if (saving) return;
     setCreateOpen(false);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page,statusFilter,search]);
+  }, [page, statusFilter, search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -433,7 +533,7 @@ export function AdminStockReceiptsPage() {
       toast.success('Đã tạo phiếu nhập kho ở trạng thái nháp.');
       setCreateOpen(false);
       setNote('');
-      if (skuSearch) searchSkus('');
+      if (skuSearch) setSkuSearch('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -468,9 +568,30 @@ export function AdminStockReceiptsPage() {
       </div>
 
       <div className="admin-toolbar">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
-        <LifecycleDelete kind="stock-receipts" records={receipts.map((row) => ({ id: row.receiptId, name: row.receiptCode }))} onDone={load} />
+        <Input
+          label="Tìm mã phiếu"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+          }}
+        />
+        <Select
+          label="Lọc trạng thái phiếu"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+          }}
+        >
+          <option value="">Tất cả</option>
+          <option value="DRAFT">Nháp</option>
+          <option value="POSTED">Đã chốt</option>
+          <option value="CANCELLED">Đã hủy</option>
+        </Select>
+        <LifecycleDelete
+          kind="stock-receipts"
+          records={receipts.map((row) => ({ id: row.receiptId, name: row.receiptCode }))}
+          onDone={load}
+        />
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -493,27 +614,44 @@ export function AdminStockReceiptsPage() {
             <tbody className="divide-y divide-border">
               {receipts.map((r) => (
                 <tr key={r.receiptId}>
-                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(r.receiptId)}>{r.receiptCode}</Link></td>
-                  <td data-label="Nhà cung cấp" className="px-4 py-3">{r.supplierName}</td>
+                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">
+                    <Link className="underline underline-offset-4" to={detailUrl(r.receiptId)}>
+                      {r.receiptCode}
+                    </Link>
+                  </td>
+                  <td data-label="Nhà cung cấp" className="px-4 py-3">
+                    {r.supplierName}
+                  </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={r.status} />
                   </td>
-                  <td data-label="Ghi chú" className="px-4 py-3 text-muted-strong">{r.note || '—'}</td>
-                  <td data-label="Ngày chốt" className="px-4 py-3 text-muted-strong">{formatDateTime(r.postedAt || r.createdAt)}</td>
+                  <td data-label="Ghi chú" className="px-4 py-3 text-muted-strong">
+                    {r.note || '—'}
+                  </td>
+                  <td data-label="Ngày chốt" className="px-4 py-3 text-muted-strong">
+                    {formatDateTime(r.postedAt || r.createdAt)}
+                  </td>
                   <td data-label="Thao tác" className="px-4 py-3 text-right">
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      <ButtonLink size="xs" variant="secondary" to={detailUrl(r.receiptId)}>Xem chi tiết</ButtonLink>
-                      <DeleteStockDocumentButton endpoint="/admin/stock-receipts" id={r.receiptId} code={r.receiptCode} onDeleted={load} />
-                    {r.status === 'DRAFT' ? (
-                      <Button size="xs" onClick={() => setConfirmPostId(r.receiptId)}>
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Chốt phiếu
-                      </Button>
-                    ) : (
-                      <span className="text-[11px] text-muted">
-                        {r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}
-                      </span>
-                    )}
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(r.receiptId)}>
+                        Xem chi tiết
+                      </ButtonLink>
+                      <DeleteStockDocumentButton
+                        endpoint="/admin/stock-receipts"
+                        id={r.receiptId}
+                        code={r.receiptCode}
+                        onDeleted={load}
+                      />
+                      {r.status === 'DRAFT' ? (
+                        <Button size="xs" onClick={() => setConfirmPostId(r.receiptId)}>
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Chốt phiếu
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-muted">
+                          {r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}
+                        </span>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -528,14 +666,24 @@ export function AdminStockReceiptsPage() {
       <Modal open={createOpen} onClose={closeCreateModal} title="Tạo phiếu nhập kho" size="lg">
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Select label="Nhà cung cấp" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <Select
+              label="Nhà cung cấp"
+              required
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+            >
               {suppliers.map((s) => (
                 <option key={s.supplierId} value={s.supplierId}>
                   {s.name}
                 </option>
               ))}
             </Select>
-            <Input label="Ghi chú" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lô nhập mới..." />
+            <Input
+              label="Ghi chú"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Lô nhập mới..."
+            />
           </div>
 
           <div className="space-y-3 border border-border bg-cream/40 p-4">
@@ -546,7 +694,7 @@ export function AdminStockReceiptsPage() {
                   aria-label="Tìm SKU nhập kho"
                   placeholder="Tìm mã SKU / tên SP..."
                   value={skuSearch}
-                  onChange={(e) => searchSkus(e.target.value)}
+                  onChange={(e) => setSkuSearch(e.target.value)}
                 />
                 <Button
                   variant="subtle"
@@ -554,7 +702,11 @@ export function AdminStockReceiptsPage() {
                   onClick={() =>
                     setLines((prev) => [
                       ...prev,
-                      { variantId: String(skus[0]?.variantId || ''), quantity: 5, unitCost: '200000.0000' },
+                      {
+                        variantId: String(skus[0]?.variantId || ''),
+                        quantity: 5,
+                        unitCost: '200000.0000',
+                      },
                     ])
                   }
                 >
@@ -574,7 +726,9 @@ export function AdminStockReceiptsPage() {
                       value={line.variantId}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, variantId: val } : row)));
+                        setLines((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, variantId: val } : row))
+                        );
                       }}
                     >
                       {missingInCurrent && (
@@ -599,7 +753,9 @@ export function AdminStockReceiptsPage() {
                       value={line.quantity}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, quantity: val } : row)));
+                        setLines((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, quantity: val } : row))
+                        );
                       }}
                     />
                   </div>
@@ -609,7 +765,9 @@ export function AdminStockReceiptsPage() {
                       value={line.unitCost}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setLines((prev) => prev.map((row, i) => (i === idx ? { ...row, unitCost: val } : row)));
+                        setLines((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, unitCost: val } : row))
+                        );
                       }}
                     />
                   </div>
@@ -657,9 +815,10 @@ export function AdminStockReceiptsPage() {
 // ==================== AD-08: STOCK ISSUES (MANUAL_OUT + ORDER_FULFILLMENT LIST) ====================
 export function AdminStockIssuesPage() {
   const toast = useToast();
-  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
-  const [pagination,setPagination]=useState(null);
-  const [loadError,setLoadError]=useState(null);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } =
+    useStockDocumentFilters();
+  const [pagination, setPagination] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [issues, setIssues] = useState([]);
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -672,17 +831,36 @@ export function AdminStockIssuesPage() {
   const [postingId, setPostingId] = useState(null);
   const [confirmPostId, setConfirmPostId] = useState(null);
 
-  const searchSkus = async (keyword) => {
-    setSkuSearch(keyword);
-    try {
-      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
-      const list = res?.data || [];
-      setSkus(list);
-      if (list[0]) setVariantId(String(list[0].variantId));
-    } catch {
-      // ignore transient error
-    }
-  };
+  useEffect(() => {
+    if (!createOpen) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const res = await api.get('/admin/variants/search', {
+            signal: controller.signal,
+            query: { q: skuSearch.trim() || undefined, limit: 80 },
+          });
+          if (!active) return;
+          const list = res?.data || [];
+          setSkus(list);
+          if (list[0])
+            setVariantId((prev) =>
+              skuSearch.trim() ? String(list[0].variantId) : prev || String(list[0].variantId)
+            );
+        } catch {
+          // ignore transient / abort
+        }
+      },
+      skuSearch.trim() ? 250 : 0
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [createOpen, skuSearch]);
 
   useEffect(() => {
     api
@@ -699,7 +877,10 @@ export function AdminStockIssuesPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const iRes = await api.get('/admin/stock-issues', { signal, query: { page, limit: 20, status: statusFilter, search } });
+      const iRes = await api.get('/admin/stock-issues', {
+        signal,
+        query: { page, limit: 20, status: statusFilter, search },
+      });
       if (signal?.aborted) return;
       setIssues(iRes?.data || []);
       setPagination(iRes?.pagination || null);
@@ -713,21 +894,24 @@ export function AdminStockIssuesPage() {
 
   const openIssueModal = () => {
     setCreateOpen(true);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   const closeIssueModal = () => {
     if (saving) return;
     setCreateOpen(false);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page,statusFilter,search]);
+  }, [page, statusFilter, search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -740,7 +924,7 @@ export function AdminStockIssuesPage() {
       toast.success('Đã tạo phiếu xuất kho ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
-      if (skuSearch) searchSkus('');
+      if (skuSearch) setSkuSearch('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -775,9 +959,30 @@ export function AdminStockIssuesPage() {
       </div>
 
       <div className="admin-toolbar">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="POSTED">Đã chốt</option><option value="CANCELLED">Đã hủy</option></Select>
-        <LifecycleDelete kind="stock-issues" records={issues.map((row) => ({ id: row.issueId, name: row.issueCode }))} onDone={load} />
+        <Input
+          label="Tìm mã phiếu"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+          }}
+        />
+        <Select
+          label="Lọc trạng thái phiếu"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+          }}
+        >
+          <option value="">Tất cả</option>
+          <option value="DRAFT">Nháp</option>
+          <option value="POSTED">Đã chốt</option>
+          <option value="CANCELLED">Đã hủy</option>
+        </Select>
+        <LifecycleDelete
+          kind="stock-issues"
+          records={issues.map((row) => ({ id: row.issueId, name: row.issueCode }))}
+          onDone={load}
+        />
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -800,22 +1005,39 @@ export function AdminStockIssuesPage() {
             <tbody className="divide-y divide-border">
               {issues.map((iss) => (
                 <tr key={iss.issueId}>
-                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(iss.issueId)}>{iss.issueCode}</Link></td>
-                  <td data-label="Loại xuất" className="px-4 py-3">{ISSUE_TYPE_LABELS[iss.issueType] || iss.issueType}</td>
+                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">
+                    <Link className="underline underline-offset-4" to={detailUrl(iss.issueId)}>
+                      {iss.issueCode}
+                    </Link>
+                  </td>
+                  <td data-label="Loại xuất" className="px-4 py-3">
+                    {ISSUE_TYPE_LABELS[iss.issueType] || iss.issueType}
+                  </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={iss.status} />
                   </td>
-                  <td data-label="Lý do" className="px-4 py-3 text-muted-strong">{iss.reason || '—'}</td>
-                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">{formatDateTime(iss.postedAt || iss.createdAt)}</td>
+                  <td data-label="Lý do" className="px-4 py-3 text-muted-strong">
+                    {iss.reason || '—'}
+                  </td>
+                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">
+                    {formatDateTime(iss.postedAt || iss.createdAt)}
+                  </td>
                   <td data-label="Thao tác" className="px-4 py-3 text-right">
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      <ButtonLink size="xs" variant="secondary" to={detailUrl(iss.issueId)}>Xem chi tiết</ButtonLink>
-                      <DeleteStockDocumentButton endpoint="/admin/stock-issues" id={iss.issueId} code={iss.issueCode} onDeleted={load} />
-                    {iss.status === 'DRAFT' && (
-                      <Button size="xs" onClick={() => setConfirmPostId(iss.issueId)}>
-                        Chốt phiếu
-                      </Button>
-                    )}
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(iss.issueId)}>
+                        Xem chi tiết
+                      </ButtonLink>
+                      <DeleteStockDocumentButton
+                        endpoint="/admin/stock-issues"
+                        id={iss.issueId}
+                        code={iss.issueCode}
+                        onDeleted={load}
+                      />
+                      {iss.status === 'DRAFT' && (
+                        <Button size="xs" onClick={() => setConfirmPostId(iss.issueId)}>
+                          Chốt phiếu
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -833,7 +1055,7 @@ export function AdminStockIssuesPage() {
             label="Tìm nhanh SKU / Sản phẩm"
             placeholder="Nhập mã SKU hoặc tên sản phẩm..."
             value={skuSearch}
-            onChange={(e) => searchSkus(e.target.value)}
+            onChange={(e) => setSkuSearch(e.target.value)}
           />
           <Select label="Chọn SKU" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
             {skus.map((s) => (
@@ -842,7 +1064,14 @@ export function AdminStockIssuesPage() {
               </option>
             ))}
           </Select>
-          <Input label="Số lượng xuất" type="number" min={1} required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+          <Input
+            label="Số lượng xuất"
+            type="number"
+            min={1}
+            required
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
           <Input
             label="Lý do xuất kho"
             required
@@ -877,9 +1106,10 @@ export function AdminStockIssuesPage() {
 // ==================== AD-09: STOCK CHECKS ====================
 export function AdminStockChecksPage() {
   const toast = useToast();
-  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } = useStockDocumentFilters();
-  const [pagination,setPagination]=useState(null);
-  const [loadError,setLoadError]=useState(null);
+  const { page, setPage, statusFilter, setStatusFilter, search, setSearch, detailUrl } =
+    useStockDocumentFilters();
+  const [pagination, setPagination] = useState(null);
+  const [loadError, setLoadError] = useState(null);
   const [checks, setChecks] = useState([]);
   const [skus, setSkus] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -892,20 +1122,36 @@ export function AdminStockChecksPage() {
   const [approvingId, setApprovingId] = useState(null);
   const [confirmApproveId, setConfirmApproveId] = useState(null);
 
-  const searchSkus = async (keyword) => {
-    setSkuSearch(keyword);
-    try {
-      const res = await api.get('/admin/variants/search', { query: { q: keyword, limit: 80 } });
-      const list = res?.data || [];
-      setSkus(list);
-      if (list[0]) {
-        setVariantId(String(list[0].variantId));
-        setCountedQty(list[0].quantityOnHand);
-      }
-    } catch {
-      // ignore transient error
-    }
-  };
+  useEffect(() => {
+    if (!createOpen) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const res = await api.get('/admin/variants/search', {
+            signal: controller.signal,
+            query: { q: skuSearch.trim() || undefined, limit: 80 },
+          });
+          if (!active) return;
+          const list = res?.data || [];
+          setSkus(list);
+          if (list[0] && skuSearch.trim()) {
+            setVariantId(String(list[0].variantId));
+            setCountedQty(list[0].quantityOnHand);
+          }
+        } catch {
+          // ignore transient / abort
+        }
+      },
+      skuSearch.trim() ? 250 : 0
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [createOpen, skuSearch]);
 
   useEffect(() => {
     api
@@ -928,7 +1174,10 @@ export function AdminStockChecksPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const cRes = await api.get('/admin/stock-checks', { signal, query: { page, limit: 20, status: statusFilter, search } });
+      const cRes = await api.get('/admin/stock-checks', {
+        signal,
+        query: { page, limit: 20, status: statusFilter, search },
+      });
       if (signal?.aborted) return;
       setChecks(cRes?.data || []);
       setPagination(cRes?.pagination || null);
@@ -942,21 +1191,24 @@ export function AdminStockChecksPage() {
 
   const openCheckModal = () => {
     setCreateOpen(true);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   const closeCheckModal = () => {
     if (saving) return;
     setCreateOpen(false);
-    if (skuSearch) searchSkus('');
+    if (skuSearch) setSkuSearch('');
   };
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page,statusFilter,search]);
+  }, [page, statusFilter, search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -969,7 +1221,7 @@ export function AdminStockChecksPage() {
       toast.success('Đã tạo phiếu kiểm kê ở trạng thái nháp.');
       setCreateOpen(false);
       setReason('');
-      if (skuSearch) searchSkus('');
+      if (skuSearch) setSkuSearch('');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -996,7 +1248,9 @@ export function AdminStockChecksPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Kiểm kê &amp; Điều chỉnh tồn kho</h1>
+        <h1 className="font-serif text-3xl font-semibold text-ink">
+          Kiểm kê &amp; Điều chỉnh tồn kho
+        </h1>
         <Button size="sm" onClick={openCheckModal}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           Tạo phiếu kiểm kê
@@ -1004,9 +1258,30 @@ export function AdminStockChecksPage() {
       </div>
 
       <div className="admin-toolbar">
-        <Input label="Tìm mã phiếu" value={search} onChange={e=>{setSearch(e.target.value);}} />
-        <Select label="Lọc trạng thái phiếu" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);}}><option value="">Tất cả</option><option value="DRAFT">Nháp</option><option value="APPROVED">Đã duyệt</option><option value="CANCELLED">Đã hủy</option></Select>
-        <LifecycleDelete kind="stock-checks" records={checks.map((row) => ({ id: row.checkId, name: row.checkCode }))} onDone={load} />
+        <Input
+          label="Tìm mã phiếu"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+          }}
+        />
+        <Select
+          label="Lọc trạng thái phiếu"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+          }}
+        >
+          <option value="">Tất cả</option>
+          <option value="DRAFT">Nháp</option>
+          <option value="APPROVED">Đã duyệt</option>
+          <option value="CANCELLED">Đã hủy</option>
+        </Select>
+        <LifecycleDelete
+          kind="stock-checks"
+          records={checks.map((row) => ({ id: row.checkId, name: row.checkCode }))}
+          onDone={load}
+        />
       </div>
       {loadError && <ErrorState message={loadError} onRetry={load} />}
       {loading ? (
@@ -1028,21 +1303,36 @@ export function AdminStockChecksPage() {
             <tbody className="divide-y divide-border">
               {checks.map((c) => (
                 <tr key={c.checkId}>
-                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold"><Link className="underline underline-offset-4" to={detailUrl(c.checkId)}>{c.checkCode}</Link></td>
-                  <td data-label="Lý do kiểm kê" className="px-4 py-3">{c.reason}</td>
+                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">
+                    <Link className="underline underline-offset-4" to={detailUrl(c.checkId)}>
+                      {c.checkCode}
+                    </Link>
+                  </td>
+                  <td data-label="Lý do kiểm kê" className="px-4 py-3">
+                    {c.reason}
+                  </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={c.status} />
                   </td>
-                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">{formatDateTime(c.approvedAt || c.checkedAt)}</td>
+                  <td data-label="Thời gian" className="px-4 py-3 text-muted-strong">
+                    {formatDateTime(c.approvedAt || c.checkedAt)}
+                  </td>
                   <td data-label="Thao tác" className="px-4 py-3 text-right">
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      <ButtonLink size="xs" variant="secondary" to={detailUrl(c.checkId)}>Xem chi tiết</ButtonLink>
-                      <DeleteStockDocumentButton endpoint="/admin/stock-checks" id={c.checkId} code={c.checkCode} onDeleted={load} />
-                    {c.status === 'DRAFT' && (
-                      <Button size="xs" onClick={() => setConfirmApproveId(c.checkId)}>
-                        Duyệt kiểm kê
-                      </Button>
-                    )}
+                      <ButtonLink size="xs" variant="secondary" to={detailUrl(c.checkId)}>
+                        Xem chi tiết
+                      </ButtonLink>
+                      <DeleteStockDocumentButton
+                        endpoint="/admin/stock-checks"
+                        id={c.checkId}
+                        code={c.checkCode}
+                        onDeleted={load}
+                      />
+                      {c.status === 'DRAFT' && (
+                        <Button size="xs" onClick={() => setConfirmApproveId(c.checkId)}>
+                          Duyệt kiểm kê
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -1060,7 +1350,7 @@ export function AdminStockChecksPage() {
             label="Tìm nhanh SKU / Sản phẩm"
             placeholder="Nhập mã SKU hoặc tên sản phẩm..."
             value={skuSearch}
-            onChange={(e) => searchSkus(e.target.value)}
+            onChange={(e) => setSkuSearch(e.target.value)}
           />
           <Select
             label="Chọn SKU kiểm đếm"
@@ -1117,5 +1407,20 @@ export function AdminStockChecksPage() {
 }
 
 // ==================== AD-10: SUPPLIERS ====================
-const supplierFields = [{key:'name',label:'Tên nhà cung cấp',required:true,maxLength:180},{key:'phone',label:'Điện thoại',maxLength:20},{key:'email',label:'Email',type:'email'},{key:'address',label:'Địa chỉ'}];
-export function AdminSuppliersPage() { return <ReferenceManager title="Quản lý Nhà cung cấp" endpoint="/admin/suppliers" idKey="supplierId" fields={supplierFields} allowDelete />; }
+const supplierFields = [
+  { key: 'name', label: 'Tên nhà cung cấp', required: true, maxLength: 180 },
+  { key: 'phone', label: 'Điện thoại', maxLength: 20 },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'address', label: 'Địa chỉ' },
+];
+export function AdminSuppliersPage() {
+  return (
+    <ReferenceManager
+      title="Quản lý Nhà cung cấp"
+      endpoint="/admin/suppliers"
+      idKey="supplierId"
+      fields={supplierFields}
+      allowDelete
+    />
+  );
+}

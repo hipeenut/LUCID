@@ -5,7 +5,12 @@ import { api } from '../../services/apiClient.js';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatVnd } from '../../utils/format.js';
-import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
+import { computeFlashSalePrice } from '../../utils/constants.js';
+import {
+  handleOptimizedImageError,
+  isStudioCutoutUrl,
+  optimizeImageUrl,
+} from '../../utils/imageUrl.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -45,7 +50,8 @@ export function BrandsPage() {
   }, []);
 
   const sortedBrands = useMemo(
-    () => [...brands].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi')),
+    () =>
+      [...brands].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi')),
     [brands]
   );
 
@@ -61,8 +67,12 @@ export function BrandsPage() {
       if (activeLetter !== 'ALL' && getBrandInitial(b.name) !== activeLetter) return false;
       if (!q) return true;
       return (
-        String(b.name || '').toLocaleLowerCase('vi').includes(q) ||
-        String(b.description || '').toLocaleLowerCase('vi').includes(q)
+        String(b.name || '')
+          .toLocaleLowerCase('vi')
+          .includes(q) ||
+        String(b.description || '')
+          .toLocaleLowerCase('vi')
+          .includes(q)
       );
     });
   }, [sortedBrands, activeLetter, search]);
@@ -89,8 +99,8 @@ export function BrandsPage() {
           Thương hiệu đối tác
         </h1>
         <p className="mt-4 text-sm leading-relaxed text-muted-strong sm:text-base">
-          Danh mục các nhà mốt và thương hiệu thời trang đương đại được tuyển chọn theo chuẩn mực tối giản, tinh xảo và
-          bền vững tại LUCID.
+          Danh mục các nhà mốt và thương hiệu thời trang đương đại được tuyển chọn theo chuẩn mực
+          tối giản, tinh xảo và bền vững tại LUCID.
         </p>
         <p
           aria-hidden={loading || Boolean(error) || brands.length === 0 ? 'true' : undefined}
@@ -105,89 +115,92 @@ export function BrandsPage() {
       {/* Search & A-Z Editorial Index Rail */}
       {loading ? (
         <div className="mt-12 h-[140px] border-y border-border/60 py-6" aria-hidden="true" />
-      ) : !error && brands.length > 0 && (
-        <div className="mt-12 space-y-6 border-y border-border py-6">
-          <div className="mx-auto flex max-w-md items-center border-b border-ink/30 pb-2 transition-colors focus-within:border-ink">
-            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <label htmlFor="brands-directory-search" className="sr-only">
-              Tìm kiếm thương hiệu
-            </label>
-            <input
-              id="brands-directory-search"
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tên thương hiệu (Dior, Gucci, Loewe, Nike...)"
-              className="w-full bg-transparent px-3 text-sm text-ink placeholder:text-muted focus:outline-none"
-            />
-            {search && (
+      ) : (
+        !error &&
+        brands.length > 0 && (
+          <div className="mt-12 space-y-6 border-y border-border py-6">
+            <div className="mx-auto flex max-w-md items-center border-b border-ink/30 pb-2 transition-colors focus-within:border-ink">
+              <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+              <label htmlFor="brands-directory-search" className="sr-only">
+                Tìm kiếm thương hiệu
+              </label>
+              <input
+                id="brands-directory-search"
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên thương hiệu (Dior, Gucci, Loewe, Nike...)"
+                className="w-full bg-transparent px-3 text-sm text-ink placeholder:text-muted focus:outline-none"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Xóa từ khóa tìm kiếm"
+                  onClick={() => setSearch('')}
+                  className="flex h-7 w-7 items-center justify-center text-muted transition-colors hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <nav
+              aria-label="Lọc thương hiệu theo bảng chữ cái"
+              className="no-scrollbar flex flex-nowrap items-center justify-start gap-x-1 gap-y-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0"
+            >
               <button
                 type="button"
-                aria-label="Xóa từ khóa tìm kiếm"
-                onClick={() => setSearch('')}
-                className="flex h-7 w-7 items-center justify-center text-muted transition-colors hover:text-ink"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          <nav
-            aria-label="Lọc thương hiệu theo bảng chữ cái"
-            className="no-scrollbar flex flex-nowrap items-center justify-start gap-x-1 gap-y-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveLetter('ALL')}
-              aria-current={activeLetter === 'ALL' ? 'true' : undefined}
-              className={`relative shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[11px] tracking-[0.18em] uppercase transition-colors duration-200 ${
-                activeLetter === 'ALL'
-                  ? 'font-semibold text-ink'
-                  : 'font-medium text-muted-strong hover:text-ink'
-              }`}
-            >
-              Tất cả
-              <span
-                aria-hidden="true"
-                className={`absolute right-2 bottom-0 left-2 h-[1.5px] bg-ink transition-transform duration-200 ${
-                  activeLetter === 'ALL' ? 'scale-x-100' : 'scale-x-0'
+                onClick={() => setActiveLetter('ALL')}
+                aria-current={activeLetter === 'ALL' ? 'true' : undefined}
+                className={`relative shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[11px] tracking-[0.18em] uppercase transition-colors duration-200 ${
+                  activeLetter === 'ALL'
+                    ? 'font-semibold text-ink'
+                    : 'font-medium text-muted-strong hover:text-ink'
                 }`}
-              />
-            </button>
-
-            <span className="mx-1 h-3 w-px bg-border" aria-hidden="true" />
-
-            {ALPHABET.map((letter) => {
-              const hasItems = availableLetters.has(letter);
-              const isSelected = activeLetter === letter;
-              return (
-                <button
-                  key={letter}
-                  type="button"
-                  disabled={!hasItems}
-                  onClick={() => setActiveLetter(letter)}
-                  aria-current={isSelected ? 'true' : undefined}
-                  aria-label={`Thương hiệu bắt đầu bằng chữ ${letter}`}
-                  className={`relative min-w-[30px] px-1.5 py-1.5 font-serif text-sm transition-colors duration-200 ${
-                    isSelected
-                      ? 'font-semibold text-ink'
-                      : hasItems
-                        ? 'text-muted-strong hover:text-bronze-text'
-                        : 'cursor-default text-muted/30'
+              >
+                Tất cả
+                <span
+                  aria-hidden="true"
+                  className={`absolute right-2 bottom-0 left-2 h-[1.5px] bg-ink transition-transform duration-200 ${
+                    activeLetter === 'ALL' ? 'scale-x-100' : 'scale-x-0'
                   }`}
-                >
-                  {letter}
-                  <span
-                    aria-hidden="true"
-                    className={`absolute right-1.5 bottom-0 left-1.5 h-[1.5px] bg-bronze-text transition-transform duration-200 ${
-                      isSelected ? 'scale-x-100' : 'scale-x-0'
+                />
+              </button>
+
+              <span className="mx-1 h-3 w-px bg-border" aria-hidden="true" />
+
+              {ALPHABET.map((letter) => {
+                const hasItems = availableLetters.has(letter);
+                const isSelected = activeLetter === letter;
+                return (
+                  <button
+                    key={letter}
+                    type="button"
+                    disabled={!hasItems}
+                    onClick={() => setActiveLetter(letter)}
+                    aria-current={isSelected ? 'true' : undefined}
+                    aria-label={`Thương hiệu bắt đầu bằng chữ ${letter}`}
+                    className={`relative min-w-[30px] px-1.5 py-1.5 font-serif text-sm transition-colors duration-200 ${
+                      isSelected
+                        ? 'font-semibold text-ink'
+                        : hasItems
+                          ? 'text-muted-strong hover:text-bronze-text'
+                          : 'cursor-default text-muted/30'
                     }`}
-                  />
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+                  >
+                    {letter}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute right-1.5 bottom-0 left-1.5 h-[1.5px] bg-bronze-text transition-transform duration-200 ${
+                        isSelected ? 'scale-x-100' : 'scale-x-0'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        )
       )}
 
       {/* Architectural Typographic Brand Directory */}
@@ -265,7 +278,9 @@ export function BrandsPage() {
                       <div className="mt-6 flex items-center justify-between pt-3 text-[11px] tracking-[0.18em] uppercase">
                         <span className="font-medium text-bronze-text">Khám phá</span>
                         {Number(brand.productCount) > 0 && (
-                          <span className="text-muted tabular-nums">{brand.productCount} thiết kế</span>
+                          <span className="text-muted tabular-nums">
+                            {brand.productCount} thiết kế
+                          </span>
                         )}
                       </div>
 
@@ -297,7 +312,11 @@ function CountdownBadge({ endAt }) {
       const mins = Math.floor((diff % 3600000) / 60000);
       const secs = Math.floor((diff % 60000) / 1000);
       const pad = (n) => String(n).padStart(2, '0');
-      setRemaining(days > 0 ? `${days} ngày ${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`);
+      setRemaining(
+        days > 0
+          ? `${days} ngày ${pad(hrs)}:${pad(mins)}:${pad(secs)}`
+          : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`
+      );
     };
     compute();
     const timer = window.setInterval(compute, 1000);
@@ -357,13 +376,7 @@ export function FlashSalePage() {
         ) : (
           <div className="lux-stagger grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {items.map((item) => {
-              const orig = Number(item.sellingPrice || item.selling_price || 0);
-              const dType = item.discountType || item.discount_type;
-              const dVal = Number(item.discountValue || item.discount_value || 0);
-              const maxCap = item.maxDiscount ?? item.max_discount;
-              let discountAmt = dType === 'PERCENT' ? Math.round((orig * dVal) / 100) : Math.round(dVal);
-              if (maxCap != null) discountAmt = Math.min(discountAmt, Math.round(Number(maxCap)));
-              const disc = Math.max(0, orig - Math.max(0, discountAmt));
+              const price = computeFlashSalePrice(item);
               const limit = item.quantityLimit ?? item.quantity_limit;
               const used = Number(item.quantityUsed ?? item.quantity_used ?? 0);
               const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
@@ -377,13 +390,18 @@ export function FlashSalePage() {
                   <div className="relative aspect-[3/4] overflow-hidden bg-cream">
                     {(item.imageUrl || item.primaryImageUrl) && (
                       <img
-                        src={optimizeImageUrl(item.imageUrl || item.primaryImageUrl, { width: 520, quality: 75 })}
+                        src={optimizeImageUrl(item.imageUrl || item.primaryImageUrl, {
+                          width: 520,
+                          quality: 75,
+                        })}
                         onError={handleOptimizedImageError(item.imageUrl || item.primaryImageUrl)}
                         alt={item.productName || item.product_name}
                         loading="lazy"
                         decoding="async"
                         className={`h-full w-full transition-transform duration-500 group-hover:scale-105 ${
-                          isStudioCutoutUrl(item.imageUrl || item.primaryImageUrl) ? 'object-contain p-3' : 'object-cover'
+                          isStudioCutoutUrl(item.imageUrl || item.primaryImageUrl)
+                            ? 'object-contain p-3'
+                            : 'object-cover'
                         }`}
                       />
                     )}
@@ -391,7 +409,7 @@ export function FlashSalePage() {
                       <CountdownBadge endAt={item.endAt || item.end_at} />
                     </div>
                     <span className="absolute top-3 right-3 bg-bronze-text px-2 py-0.5 text-[11px] font-semibold text-canvas">
-                      {dType === 'PERCENT' ? `-${dVal}%` : `-${formatVnd(dVal)}`}
+                      {price.discountLabel}
                     </span>
                   </div>
 
@@ -408,9 +426,15 @@ export function FlashSalePage() {
 
                     <div className="mt-4 space-y-2.5">
                       <div className="flex items-baseline gap-2 tabular-nums">
-                        <span className="text-base font-semibold text-ink">{formatVnd(disc)}</span>
-                        <span className="text-xs text-muted line-through">{formatVnd(orig)}</span>
-                        {item.priceBasis === 'SIMULATED_VND' && <span className="text-xs text-muted-strong">Giá mô phỏng</span>}
+                        <span className="text-base font-semibold text-ink">
+                          {formatVnd(price.final)}
+                        </span>
+                        <span className="text-xs text-muted line-through">
+                          {formatVnd(price.original)}
+                        </span>
+                        {item.priceBasis === 'SIMULATED_VND' && (
+                          <span className="text-xs text-muted-strong">Giá mô phỏng</span>
+                        )}
                       </div>
 
                       {limit != null && (

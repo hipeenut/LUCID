@@ -9,7 +9,9 @@ test.afterAll(async () => {
   await pool.end();
 });
 
-test('F28/F29/F34: robots.txt, hero no-store & empty state, CLS < 0.1, spotlight, suggestions and Maison A-Z directory', async ({ page }) => {
+test('F28/F29/F34: robots.txt, hero no-store & empty state, CLS < 0.1, spotlight, suggestions and Maison A-Z directory', async ({
+  page,
+}) => {
   const robots = await page.request.get('/robots.txt');
   expect(robots.status()).toBe(200);
   expect(await robots.text()).toMatch(/User-agent/i);
@@ -43,7 +45,11 @@ test('F28/F29/F34: robots.txt, hero no-store & empty state, CLS < 0.1, spotlight
   // Maison A-Z directory filtering, search, and empty state
   await page.goto('/brands');
   await expect(page.locator('h1').first()).toBeVisible();
-  const searchInput = page.locator('input[type="search"], input[placeholder*="thương hiệu" i], input[aria-label*="thương hiệu" i]').first();
+  const searchInput = page
+    .locator(
+      'input[type="search"], input[placeholder*="thương hiệu" i], input[aria-label*="thương hiệu" i]'
+    )
+    .first();
   if (await searchInput.isVisible().catch(() => false)) {
     await searchInput.fill('zzz-no-such-brand-v113');
     await expect(page.getByText(/Không tìm thấy|Không có/i).first()).toBeVisible();
@@ -51,7 +57,9 @@ test('F28/F29/F34: robots.txt, hero no-store & empty state, CLS < 0.1, spotlight
   }
 });
 
-test('F33: Header displays full customer name, membership tier tag and active nav indicator across viewports', async ({ page }) => {
+test('F33: Header displays full customer name, membership tier tag and active nav indicator across viewports', async ({
+  page,
+}) => {
   await login(page, 'customer1');
   const session = await api(page, 'get', '/auth/session');
   const fullName = session.user.fullName || session.user.full_name;
@@ -61,7 +69,10 @@ test('F33: Header displays full customer name, membership tier tag and active na
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/products?gender=WOMEN');
     await expect(page.locator('h1').first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow ${width}px`).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `overflow ${width}px`
+    ).toBe(true);
 
     if (width >= 1024) {
       const header = page.locator('header');
@@ -86,7 +97,9 @@ test('F33: Header displays full customer name, membership tier tag and active na
   }
 });
 
-test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original image on recrop and uses touch-action: none', async ({ browser }) => {
+test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original image on recrop and uses touch-action: none', async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
   const stamp = Date.now();
@@ -95,7 +108,9 @@ test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original im
     // Create a tall-ish 800x800 PNG so 16:9 crop has vertical pan room
     const pngBuf = await sharp({
       create: { width: 800, height: 800, channels: 3, background: { r: 30, g: 30, b: 36 } },
-    }).png().toBuffer();
+    })
+      .png()
+      .toBuffer();
 
     await page.goto('/admin/brands');
     await page.getByRole('button', { name: 'Thêm mới', exact: true }).click();
@@ -126,10 +141,12 @@ test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original im
     await modal.getByRole('button', { name: 'Lưu thương hiệu', exact: true }).click();
     await expect(modal).not.toBeVisible();
 
-    const firstRow = (await pool.query(
-      'SELECT brand_id, banner_image_url, banner_original_image_url, banner_crop_config FROM brands WHERE slug = $1',
-      [`touch-brand-${stamp}`]
-    )).rows[0];
+    const firstRow = (
+      await pool.query(
+        'SELECT brand_id, banner_image_url, banner_original_image_url, banner_crop_config FROM brands WHERE slug = $1',
+        [`touch-brand-${stamp}`]
+      )
+    ).rows[0];
     expect(firstRow.banner_image_url).toBeTruthy();
     expect(firstRow.banner_original_image_url).toBeTruthy();
     const origUrl = firstRow.banner_original_image_url;
@@ -143,10 +160,12 @@ test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original im
     await editModal.getByRole('button', { name: 'Lưu thương hiệu', exact: true }).click();
     await expect(editModal).not.toBeVisible();
 
-    const secondRow = (await pool.query(
-      'SELECT banner_image_url, banner_original_image_url, banner_crop_config FROM brands WHERE slug = $1',
-      [`touch-brand-${stamp}`]
-    )).rows[0];
+    const secondRow = (
+      await pool.query(
+        'SELECT banner_image_url, banner_original_image_url, banner_crop_config FROM brands WHERE slug = $1',
+        [`touch-brand-${stamp}`]
+      )
+    ).rows[0];
     expect(secondRow.banner_original_image_url).toBe(origUrl);
     expect(secondRow.banner_image_url).not.toBe(firstRow.banner_image_url);
   } finally {
@@ -154,7 +173,9 @@ test('F30/F31/F43: Touch-viewport brand & hero banner crop preserves original im
   }
 });
 
-test('F32: Client-side WebP/JPEG optimizer shrinks oversized PNG (> 3.5 MB) and server rejects > 5 MB', async ({ page }) => {
+test('F32: Client-side WebP/JPEG optimizer shrinks oversized PNG (> 3.5 MB) and server rejects > 5 MB', async ({
+  page,
+}) => {
   await login(page, 'admin');
   await page.goto('/admin');
   // Test client-side prepareImageFileForUpload directly via canvas-generated > 3.5 MB PNG (synthetic noisy bitmap)

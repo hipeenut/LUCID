@@ -1,0 +1,94 @@
+name: CI — Lint, Format, OpenAPI, Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Quality Gate & Automated Test Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: lucid_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install backend & frontend dependencies
+        run: |
+          npm --prefix backend ci
+          npm --prefix frontend ci
+
+      - name: Run ESLint (Backend & Frontend)
+        run: npm run lint
+
+      - name: Verify Prettier formatting
+        run: |
+          npm --prefix backend run format:check
+          npm --prefix frontend run format:check
+
+      - name: Validate OpenAPI 3.0.3 schema
+        working-directory: backend
+        run: node -e "import('@apidevtools/swagger-parser').then(m => m.default.validate('../docs/openapi.yaml')).then(a => console.log('OPENAPI_VALID', a.info.version))"
+
+      - name: Run secret scan
+        run: npm run security:scan
+
+      - name: Run Frontend unit tests & production build
+        run: |
+          npm --prefix frontend test
+          npm --prefix frontend run build
+
+      - name: Generate ephemeral CI test credentials
+        shell: bash
+        run: |
+          {
+            printf 'JWT_ACCESS_SECRET=%s\n' "$(openssl rand -hex 24)"
+            printf 'JWT_REFRESH_SECRET=%s\n' "$(openssl rand -hex 24)"
+            printf 'SEED_DEMO_PASSWORD=%s\n' "LucidCi!$(openssl rand -hex 8)"
+            printf 'DB_OWNER_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+            printf 'DB_APP_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+            printf 'DB_REPORT_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+          } >> "$GITHUB_ENV"
+
+      - name: Run Backend Vitest integration & DB regression suite
+        env:
+          NODE_ENV: test
+          STORAGE_DRIVER: local
+          TEST_STORAGE_DRIVER: local
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: 5432
+          TEST_DB_NAME: lucid_test
+          TEST_DB_USER: postgres
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: lucid_test
+          DB_USER: postgres
+        run: |
+          npm --prefix backend test

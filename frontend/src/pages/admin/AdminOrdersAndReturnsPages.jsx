@@ -17,12 +17,7 @@ import {
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd, formatVndExact, getStatusMeta } from '../../utils/format.js';
-
-const RETURN_CONDITION_LABELS = {
-  GOOD: 'Đạt chuẩn (Nhập kho)',
-  DEFECTIVE_STORE: 'Lỗi sản phẩm',
-  DAMAGED_BY_CUSTOMER: 'Hư hại do khách',
-};
+import { RETURN_CONDITION_ADMIN_LABELS as RETURN_CONDITION_LABELS } from '../../utils/constants.js';
 
 // ==================== AD-11: ADMIN ORDERS LIFECYCLE ====================
 export function AdminOrdersPage() {
@@ -38,14 +33,17 @@ export function AdminOrdersPage() {
   const search = params.get('search') || '';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const updateFilters = (patch) => {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      Object.entries(patch).forEach(([k, v]) => {
-        if (v && !(k === 'page' && Number(v) <= 1)) next.set(k, String(v));
-        else next.delete(k);
-      });
-      return next;
-    }, { replace: true });
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        Object.entries(patch).forEach(([k, v]) => {
+          if (v && !(k === 'page' && Number(v) <= 1)) next.set(k, String(v));
+          else next.delete(k);
+        });
+        return next;
+      },
+      { replace: true }
+    );
   };
   const setStatus = (val) => updateFilters({ status: val, page: 1 });
   const setSearch = (val) => updateFilters({ search: val, page: 1 });
@@ -53,7 +51,7 @@ export function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
 
-  const orderIdFromLink = params.get("orderId");
+  const orderIdFromLink = params.get('orderId');
   const [detail, setDetail] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
@@ -61,26 +59,35 @@ export function AdminOrdersPage() {
   const [reconcileItems, setReconcileItems] = useState({});
   const [reconcileNote, setReconcileNote] = useState('');
 
-  const load = useCallback(async ({ signal } = {}) => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await api.get('/admin/orders', { signal, query: { status, search, page, limit: 15 } });
-      if (signal?.aborted) return;
-      setOrders(res?.data || []);
-      setPagination(res?.pagination || null);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setLoadError(err.message || 'Không thể tải danh sách đơn hàng.');
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [status, search, page]);
+  const load = useCallback(
+    async ({ signal } = {}) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await api.get('/admin/orders', {
+          signal,
+          query: { status, search, page, limit: 15 },
+        });
+        if (signal?.aborted) return;
+        setOrders(res?.data || []);
+        setPagination(res?.pagination || null);
+      } catch (err) {
+        if (signal?.aborted) return;
+        setLoadError(err.message || 'Không thể tải danh sách đơn hàng.');
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [status, search, page]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [load, search]);
 
   const openDetail = async (orderId) => {
@@ -94,14 +101,18 @@ export function AdminOrdersPage() {
 
   useEffect(() => {
     if (!orderIdFromLink) return;
-    api.get(`/admin/orders/${orderIdFromLink}`)
+    api
+      .get(`/admin/orders/${orderIdFromLink}`)
       .then(setDetail)
       .catch((err) => toast.error(err.message));
-    setParams((previous) => {
-      const updated = new URLSearchParams(previous);
-      updated.delete('orderId');
-      return updated;
-    }, { replace: true });
+    setParams(
+      (previous) => {
+        const updated = new URLSearchParams(previous);
+        updated.delete('orderId');
+        return updated;
+      },
+      { replace: true }
+    );
   }, [orderIdFromLink, setParams, toast]);
 
   const runAction = async (type, reason = '') => {
@@ -110,19 +121,26 @@ export function AdminOrdersPage() {
     try {
       let updated;
       if (type === 'ISSUE_STOCK') {
-        updated = await api.post(`/admin/orders/${detail.order_id}/issue-stock`, { note: reason || null });
+        updated = await api.post(`/admin/orders/${detail.order_id}/issue-stock`, {
+          note: reason || null,
+        });
         toast.success('Đã xuất kho đơn hàng thành công.');
       } else if (type === 'CONFIRM_COD') {
         updated = await api.post(`/admin/orders/${detail.order_id}/confirm-cod`, {});
         toast.success('Đã xác nhận thu tiền COD và hoàn thành đơn hàng!');
       } else if (type === 'RECONCILE_RETURN') {
-        updated = await api.post(`/admin/orders/${detail.order_id}/reconcile-return`, { note: reason || null });
+        updated = await api.post(`/admin/orders/${detail.order_id}/reconcile-return`, {
+          note: reason || null,
+        });
         toast.success('Kho đã xác nhận nhận và đối soát hàng hoàn từ đơn giao thất bại.');
       } else if (type === 'CANCEL') {
         updated = await api.post(`/admin/orders/${detail.order_id}/cancel`, { reason });
         toast.success('Đã hủy đơn hàng.');
       } else {
-        updated = await api.patch(`/admin/orders/${detail.order_id}/status`, { status: type, reason: reason || undefined });
+        updated = await api.patch(`/admin/orders/${detail.order_id}/status`, {
+          status: type,
+          reason: reason || undefined,
+        });
         toast.success(`Đã chuyển trạng thái đơn sang "${getStatusMeta(type).label}".`);
       }
       setDetail(updated);
@@ -155,7 +173,10 @@ export function AdminOrdersPage() {
     setActionBusy(true);
     try {
       const items = (detail.items || []).map((it) => {
-        const draft = reconcileItems[it.order_item_id] || { restockQty: Number(it.quantity), damagedQty: 0 };
+        const draft = reconcileItems[it.order_item_id] || {
+          restockQty: Number(it.quantity),
+          damagedQty: 0,
+        };
         return {
           orderItemId: it.order_item_id,
           restockQty: Number(draft.restockQty),
@@ -234,14 +255,20 @@ export function AdminOrdersPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {orders.map((o) => (
                 <tr key={o.order_id}>
-                  <td data-label="Mã đơn" className="px-4 py-3 font-mono font-semibold text-ink">{o.order_code}</td>
+                  <td data-label="Mã đơn" className="px-4 py-3 font-mono font-semibold text-ink">
+                    {o.order_code}
+                  </td>
                   <td data-label="Khách hàng" className="px-4 py-3">
                     <p className="font-medium">{o.customer_name}</p>
                     <p className="text-[11px] text-muted-strong">{o.customer_email}</p>
                   </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={o.status} />
-                    {o.lifecycleReviewRequired && <p className="mt-1 text-[11px] font-medium text-amber-800">Cần đối soát hàng ngừng bán</p>}
+                    {o.lifecycleReviewRequired && (
+                      <p className="mt-1 text-[11px] font-medium text-amber-800">
+                        Cần đối soát hàng ngừng bán
+                      </p>
+                    )}
                   </td>
                   <td data-label="COD" className="px-4 py-3">
                     <StatusBadge status={o.payment_status} kind="payment" />
@@ -253,8 +280,12 @@ export function AdminOrdersPage() {
                       <span className="text-muted">Chưa xuất</span>
                     )}
                   </td>
-                  <td data-label="Tổng tiền" className="px-4 py-3 text-right font-semibold">{formatVnd(o.total_amount)}</td>
-                  <td data-label="Ngày đặt" className="px-4 py-3 text-muted-strong">{formatDateTime(o.created_at)}</td>
+                  <td data-label="Tổng tiền" className="px-4 py-3 text-right font-semibold">
+                    {formatVnd(o.total_amount)}
+                  </td>
+                  <td data-label="Ngày đặt" className="px-4 py-3 text-muted-strong">
+                    {formatDateTime(o.created_at)}
+                  </td>
                   <td data-label="Chi tiết" className="px-4 py-3 text-right">
                     <Button variant="subtle" size="xs" onClick={() => openDetail(o.order_id)}>
                       <Eye className="h-3.5 w-3.5" />
@@ -274,14 +305,22 @@ export function AdminOrdersPage() {
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
         title={detail ? `Đơn hàng ${detail.order_code}` : ''}
-        subtitle={detail ? `${detail.customer_name} (${detail.customer_email}) • Đặt lúc ${formatDateTime(detail.created_at)}` : ''}
+        subtitle={
+          detail
+            ? `${detail.customer_name} (${detail.customer_email}) • Đặt lúc ${formatDateTime(detail.created_at)}`
+            : ''
+        }
         size="xl"
       >
         {detail && (
           <div className="space-y-6">
             {detail.lifecycleReviewRequired && (
-              <p role="alert" className="border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                Đơn có sản phẩm ngừng bán. Nhân viên cần đối soát kho và xử lý. {detail.lifecycleReviewReason}
+              <p
+                role="alert"
+                className="border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+              >
+                Đơn có sản phẩm ngừng bán. Nhân viên cần đối soát kho và xử lý.{' '}
+                {detail.lifecycleReviewReason}
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
@@ -352,39 +391,44 @@ export function AdminOrdersPage() {
                     </Button>
                   </>
                 )}
-                {canOrder && detail.status === 'DELIVERY_FAILED' && detail.delivery_attempt_count < 3 && !detail.return_reconciled_at && (
-                  <Button size="xs" loading={actionBusy} onClick={() => runAction('SHIPPING')}>
-                    Giao lại lần {detail.delivery_attempt_count + 1}
-                  </Button>
-                )}
-                {canWarehouse && detail.status === 'DELIVERY_FAILED' && !detail.return_reconciled_at && (
-                  <Button
-                    size="xs"
-                    variant="bronze"
-                    onClick={openReconcileModal}
-                  >
-                    Nhận &amp; đối soát hàng hoàn
-                  </Button>
-                )}
-                {canOrder && detail.status === 'DELIVERED' && detail.payment_status === 'PENDING' && (
-                  <Button
-                    size="xs"
-                    variant="bronze"
-                    onClick={() =>
-                      setConfirmAction({
-                        type: 'CONFIRM_COD',
-                        title: 'Xác nhận đã thu tiền COD',
-                        desc: `Xác nhận thu đủ ${formatVnd(detail.total_amount)} COD và chuyển đơn sang trạng thái Hoàn thành.`,
-                        requireReason: false,
-                      })
-                    }
-                  >
-                    Xác nhận thu COD
-                  </Button>
-                )}
                 {canOrder &&
-                  ((['PENDING', 'CONFIRMED', 'PACKING'].includes(detail.status) && !detail.is_stock_issued) ||
-                    (detail.status === 'DELIVERY_FAILED' && Boolean(detail.return_reconciled_at))) && (
+                  detail.status === 'DELIVERY_FAILED' &&
+                  detail.delivery_attempt_count < 3 &&
+                  !detail.return_reconciled_at && (
+                    <Button size="xs" loading={actionBusy} onClick={() => runAction('SHIPPING')}>
+                      Giao lại lần {detail.delivery_attempt_count + 1}
+                    </Button>
+                  )}
+                {canWarehouse &&
+                  detail.status === 'DELIVERY_FAILED' &&
+                  !detail.return_reconciled_at && (
+                    <Button size="xs" variant="bronze" onClick={openReconcileModal}>
+                      Nhận &amp; đối soát hàng hoàn
+                    </Button>
+                  )}
+                {canOrder &&
+                  detail.status === 'DELIVERED' &&
+                  detail.payment_status === 'PENDING' && (
+                    <Button
+                      size="xs"
+                      variant="bronze"
+                      onClick={() =>
+                        setConfirmAction({
+                          type: 'CONFIRM_COD',
+                          title: 'Xác nhận đã thu tiền COD',
+                          desc: `Xác nhận thu đủ ${formatVnd(detail.total_amount)} COD và chuyển đơn sang trạng thái Hoàn thành.`,
+                          requireReason: false,
+                        })
+                      }
+                    >
+                      Xác nhận thu COD
+                    </Button>
+                  )}
+                {canOrder &&
+                  ((['PENDING', 'CONFIRMED', 'PACKING'].includes(detail.status) &&
+                    !detail.is_stock_issued) ||
+                    (detail.status === 'DELIVERY_FAILED' &&
+                      Boolean(detail.return_reconciled_at))) && (
                     <Button
                       size="xs"
                       variant="danger"
@@ -431,14 +475,19 @@ export function AdminOrdersPage() {
                           )}
                           <div className="min-w-0">
                             <p className="font-medium">
-                              {it.is_gift && <Gift className="mr-1 inline h-3.5 w-3.5 text-bronze-text" />}
+                              {it.is_gift && (
+                                <Gift className="mr-1 inline h-3.5 w-3.5 text-bronze-text" />
+                              )}
                               {(it.brand_name_snapshot || it.current_brand_name) && (
                                 <span className="block text-xs text-bronze-text">
-                                  {it.brand_name_snapshot || `${it.current_brand_name} (tên hiện tại)`}
+                                  {it.brand_name_snapshot ||
+                                    `${it.current_brand_name} (tên hiện tại)`}
                                 </span>
                               )}
                               {it.product_name_snapshot}
-                              {it.is_available === false && <span className="ml-2 text-xs text-red-800">Ngừng bán</span>}
+                              {it.is_available === false && (
+                                <span className="ml-2 text-xs text-red-800">Ngừng bán</span>
+                              )}
                             </p>
                             <p className="font-mono text-[11px] text-muted-strong">
                               {it.sku_snapshot} • {it.color_name_snapshot}/{it.size_code_snapshot}
@@ -446,10 +495,17 @@ export function AdminOrdersPage() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="SL" className="px-3 py-2.5 text-right">{it.quantity}</td>
-                      <td data-label="Đơn giá" className="px-3 py-2.5 text-right">{formatVnd(it.unit_price)}</td>
+                      <td data-label="SL" className="px-3 py-2.5 text-right">
+                        {it.quantity}
+                      </td>
+                      <td data-label="Đơn giá" className="px-3 py-2.5 text-right">
+                        {formatVnd(it.unit_price)}
+                      </td>
                       {canWarehouse && (
-                        <td data-label="Giá vốn xuất" className="px-3 py-2.5 text-right text-muted-strong">
+                        <td
+                          data-label="Giá vốn xuất"
+                          className="px-3 py-2.5 text-right text-muted-strong"
+                        >
                           {it.unit_cost != null ? formatVnd(it.unit_cost) : 'Chưa xuất'}
                         </td>
                       )}
@@ -482,7 +538,9 @@ export function AdminOrdersPage() {
                 </div>
                 <div className="flex justify-between">
                   <span>Ship ròng:</span>
-                  <span>{formatVnd(Number(detail.shipping_fee) - Number(detail.shipping_discount))}</span>
+                  <span>
+                    {formatVnd(Number(detail.shipping_fee) - Number(detail.shipping_discount))}
+                  </span>
                 </div>
                 {Number(detail.exchange_credit_amount || 0) > 0 && (
                   <div className="flex justify-between text-emerald-800">
@@ -527,9 +585,15 @@ export function AdminOrdersPage() {
             <div className="space-y-3">
               {(detail.items || []).map((it) => {
                 const totalQty = Number(it.quantity);
-                const draft = reconcileItems[it.order_item_id] || { restockQty: totalQty, damagedQty: 0 };
+                const draft = reconcileItems[it.order_item_id] || {
+                  restockQty: totalQty,
+                  damagedQty: 0,
+                };
                 return (
-                  <div key={it.order_item_id} className="grid grid-cols-1 gap-3 border border-border bg-cream/30 p-3 sm:grid-cols-4">
+                  <div
+                    key={it.order_item_id}
+                    className="grid grid-cols-1 gap-3 border border-border bg-cream/30 p-3 sm:grid-cols-4"
+                  >
                     <div className="sm:col-span-2">
                       <p className="text-sm font-medium text-ink">{it.product_name_snapshot}</p>
                       <p className="font-mono text-xs text-muted-strong">
@@ -544,10 +608,16 @@ export function AdminOrdersPage() {
                       required
                       value={draft.restockQty}
                       onChange={(e) => {
-                        const restock = Math.max(0, Math.min(totalQty, Number(e.target.value) || 0));
+                        const restock = Math.max(
+                          0,
+                          Math.min(totalQty, Number(e.target.value) || 0)
+                        );
                         setReconcileItems((prev) => ({
                           ...prev,
-                          [it.order_item_id]: { restockQty: restock, damagedQty: totalQty - restock },
+                          [it.order_item_id]: {
+                            restockQty: restock,
+                            damagedQty: totalQty - restock,
+                          },
                         }));
                       }}
                     />
@@ -559,10 +629,16 @@ export function AdminOrdersPage() {
                       required
                       value={draft.damagedQty}
                       onChange={(e) => {
-                        const damaged = Math.max(0, Math.min(totalQty, Number(e.target.value) || 0));
+                        const damaged = Math.max(
+                          0,
+                          Math.min(totalQty, Number(e.target.value) || 0)
+                        );
                         setReconcileItems((prev) => ({
                           ...prev,
-                          [it.order_item_id]: { restockQty: totalQty - damaged, damagedQty: damaged },
+                          [it.order_item_id]: {
+                            restockQty: totalQty - damaged,
+                            damagedQty: damaged,
+                          },
                         }));
                       }}
                     />
@@ -577,7 +653,11 @@ export function AdminOrdersPage() {
               onChange={(e) => setReconcileNote(e.target.value)}
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" disabled={actionBusy} onClick={() => setReconcileOpen(false)}>
+              <Button
+                variant="secondary"
+                disabled={actionBusy}
+                onClick={() => setReconcileOpen(false)}
+              >
                 Hủy bỏ
               </Button>
               <Button type="submit" loading={actionBusy}>
@@ -610,8 +690,8 @@ export function AdminReturnsPage() {
   const canWarehouse = hasRole('ADMIN', 'WAREHOUSE_STAFF');
 
   const [returns, setReturns] = useState([]);
-  const [page,setPage]=useState(1);
-  const [pagination,setPagination]=useState(null);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -684,9 +764,10 @@ export function AdminReturnsPage() {
       }
       if (err.code === 'ORDER_VALUE_LIMIT_EXCEEDED') {
         setResolveOpen(false);
-        const detailNote = err.details?.totalAmount && err.details?.orderValueLimit
-          ? ` (COD cần thu: ${formatVndExact(err.details.totalAmount)} / Hạn mức hạng: ${formatVndExact(err.details.orderValueLimit)})`
-          : '';
+        const detailNote =
+          err.details?.totalAmount && err.details?.orderValueLimit
+            ? ` (COD cần thu: ${formatVndExact(err.details.totalAmount)} / Hạn mức hạng: ${formatVndExact(err.details.orderValueLimit)})`
+            : '';
         setPendingExchangeError(`${err.message}${detailNote}`);
         return false;
       }
@@ -716,9 +797,18 @@ export function AdminReturnsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Quản lý Đổi trả &amp; Hoàn tiền</h1>
+        <h1 className="font-serif text-3xl font-semibold text-ink">
+          Quản lý Đổi trả &amp; Hoàn tiền
+        </h1>
         <div className="w-48">
-          <Select aria-label="Lọc trạng thái đổi trả" value={status} onChange={(e) => {setStatus(e.target.value);setPage(1);}}>
+          <Select
+            aria-label="Lọc trạng thái đổi trả"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
             <option value="">Tất cả trạng thái</option>
             <option value="REQUESTED">Đã gửi yêu cầu</option>
             <option value="APPROVED">Đã duyệt</option>
@@ -753,10 +843,18 @@ export function AdminReturnsPage() {
             <tbody className="divide-y divide-border tabular-nums">
               {returns.map((r) => (
                 <tr key={r.return_id}>
-                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">{r.return_code}</td>
-                  <td data-label="Đơn gốc" className="px-4 py-3 font-mono">{r.order_code}</td>
-                  <td data-label="Khách hàng" className="px-4 py-3">{r.customer_name}</td>
-                  <td data-label="Loại" className="px-4 py-3">{r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'}</td>
+                  <td data-label="Mã phiếu" className="px-4 py-3 font-mono font-semibold">
+                    {r.return_code}
+                  </td>
+                  <td data-label="Đơn gốc" className="px-4 py-3 font-mono">
+                    {r.order_code}
+                  </td>
+                  <td data-label="Khách hàng" className="px-4 py-3">
+                    {r.customer_name}
+                  </td>
+                  <td data-label="Loại" className="px-4 py-3">
+                    {r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'}
+                  </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={r.status} />
                   </td>
@@ -780,7 +878,11 @@ export function AdminReturnsPage() {
       <Modal
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
-        title={detail ? `Phiếu ${detail.return_code} (${detail.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'})` : ''}
+        title={
+          detail
+            ? `Phiếu ${detail.return_code} (${detail.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả hàng'})`
+            : ''
+        }
         subtitle={detail ? `Đơn gốc ${detail.order_code} • ${detail.customer_name}` : ''}
         size="xl"
       >
@@ -811,7 +913,9 @@ export function AdminReturnsPage() {
                     <Button
                       size="xs"
                       loading={busy}
-                      onClick={() => handleStep('approve', { isStoreFault }, 'Đã duyệt yêu cầu đổi trả.')}
+                      onClick={() =>
+                        handleStep('approve', { isStoreFault }, 'Đã duyệt yêu cầu đổi trả.')
+                      }
                     >
                       Duyệt yêu cầu
                     </Button>
@@ -825,7 +929,9 @@ export function AdminReturnsPage() {
                     size="xs"
                     variant="bronze"
                     loading={busy}
-                    onClick={() => handleStep('receive', {}, 'Kho đã xác nhận tiếp nhận hàng hoàn.')}
+                    onClick={() =>
+                      handleStep('receive', {}, 'Kho đã xác nhận tiếp nhận hàng hoàn.')
+                    }
                   >
                     Xác nhận kho đã nhận hàng
                   </Button>
@@ -837,14 +943,18 @@ export function AdminReturnsPage() {
                     loading={busy}
                     onClick={() => setResolveOpen(true)}
                   >
-                    {detail.type === 'EXCHANGE' ? 'Tạo đơn đổi thay thế & Hoàn tất' : 'Hoàn tiền & Hoàn tất'}
+                    {detail.type === 'EXCHANGE'
+                      ? 'Tạo đơn đổi thay thế & Hoàn tất'
+                      : 'Hoàn tiền & Hoàn tất'}
                   </Button>
                 )}
               </div>
             </div>
 
             {pendingExchangeError && (
-              <p role="alert" className="border border-amber-300 bg-amber-50 p-3 text-amber-900">{pendingExchangeError}</p>
+              <p role="alert" className="border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                {pendingExchangeError}
+              </p>
             )}
             <p className="text-xs text-muted-strong">
               <strong>Lý do khách gửi:</strong> {detail.reason}
@@ -852,7 +962,10 @@ export function AdminReturnsPage() {
 
             {/* Inspection Form when RECEIVED and WAREHOUSE_STAFF/ADMIN */}
             {canWarehouse && detail.status === 'RECEIVED' ? (
-              <form onSubmit={handleInspectSubmit} className="space-y-4 border border-ink bg-cream/40 p-4">
+              <form
+                onSubmit={handleInspectSubmit}
+                className="space-y-4 border border-ink bg-cream/40 p-4"
+              >
                 <p className="text-xs font-semibold tracking-wider uppercase">
                   Kiểm định chất lượng hàng hoàn (chỉ hàng đạt chuẩn được nhập lại kho)
                 </p>
@@ -865,7 +978,10 @@ export function AdminReturnsPage() {
                     inspectionNote: '',
                   };
                   return (
-                    <div key={it.return_item_id} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-3 sm:grid-cols-5">
+                    <div
+                      key={it.return_item_id}
+                      className="grid grid-cols-1 gap-3 border border-border bg-canvas p-3 sm:grid-cols-5"
+                    >
                       <div className="sm:col-span-2">
                         <p className="font-medium text-ink">{it.product_name_snapshot}</p>
                         <p className="text-xs text-muted-strong">
@@ -890,7 +1006,9 @@ export function AdminReturnsPage() {
                       >
                         <option value="GOOD">Đạt chuẩn — Nhập lại kho</option>
                         <option value="DEFECTIVE_STORE">Lỗi sản phẩm — Không nhập lại kho</option>
-                        <option value="DAMAGED_BY_CUSTOMER">Hư hại do khách — Không hỗ trợ hoàn</option>
+                        <option value="DAMAGED_BY_CUSTOMER">
+                          Hư hại do khách — Không hỗ trợ hoàn
+                        </option>
                       </Select>
                       <Input
                         label="SL chấp nhận"
@@ -900,14 +1018,19 @@ export function AdminReturnsPage() {
                         disabled={d.condition === 'DAMAGED_BY_CUSTOMER'}
                         value={d.acceptedQty}
                         onChange={(e) => {
-                          const nextAccepted = Math.max(0, Math.min(Number(it.quantity), Number(e.target.value) || 0));
+                          const nextAccepted = Math.max(
+                            0,
+                            Math.min(Number(it.quantity), Number(e.target.value) || 0)
+                          );
                           setInspectDrafts({
                             ...inspectDrafts,
                             [it.return_item_id]: {
                               ...d,
                               acceptedQty: nextAccepted,
                               restockQty:
-                                d.condition === 'GOOD' ? Math.min(Number(d.restockQty || 0), nextAccepted) : 0,
+                                d.condition === 'GOOD'
+                                  ? Math.min(Number(d.restockQty || 0), nextAccepted)
+                                  : 0,
                             },
                           });
                         }}
@@ -980,15 +1103,26 @@ export function AdminReturnsPage() {
                         <td data-label="Sản phẩm" className="px-3 py-2">
                           {it.product_name_snapshot} ({it.sku_snapshot})
                           {it.exchange_sku && (
-                            <p className="text-[11px] text-bronze-text">Đổi sang: {it.exchange_sku}</p>
+                            <p className="text-[11px] text-bronze-text">
+                              Đổi sang: {it.exchange_sku}
+                            </p>
                           )}
                         </td>
-                        <td data-label="SL yêu cầu" className="px-3 py-2 text-right">{it.quantity}</td>
-                        <td data-label="Tình trạng" className="px-3 py-2">{RETURN_CONDITION_LABELS[it.condition] || 'Chờ kiểm định'}</td>
+                        <td data-label="SL yêu cầu" className="px-3 py-2 text-right">
+                          {it.quantity}
+                        </td>
+                        <td data-label="Tình trạng" className="px-3 py-2">
+                          {RETURN_CONDITION_LABELS[it.condition] || 'Chờ kiểm định'}
+                        </td>
                         <td data-label="Chấp nhận / Nhập kho" className="px-3 py-2 text-right">
                           {it.accepted_qty} / {it.restock_qty}
                         </td>
-                        <td data-label="Dự tính hoàn" className="px-3 py-2 text-right font-semibold">{formatVnd(it.refund_amount)}</td>
+                        <td
+                          data-label="Dự tính hoàn"
+                          className="px-3 py-2 text-right font-semibold"
+                        >
+                          {formatVnd(it.refund_amount)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1001,15 +1135,21 @@ export function AdminReturnsPage() {
               <div className="grid grid-cols-1 gap-3 border border-emerald-300 bg-emerald-50 p-4 text-xs sm:grid-cols-3 tabular-nums">
                 <div>
                   <span className="text-emerald-900">Đã hoàn tiền hàng:</span>
-                  <p className="font-semibold text-emerald-950">{formatVnd(detail.refund.merchandise_amount)}</p>
+                  <p className="font-semibold text-emerald-950">
+                    {formatVnd(detail.refund.merchandise_amount)}
+                  </p>
                 </div>
                 <div>
                   <span className="text-emerald-900">Đã hoàn phí ship:</span>
-                  <p className="font-semibold text-emerald-950">{formatVnd(detail.refund.shipping_amount)}</p>
+                  <p className="font-semibold text-emerald-950">
+                    {formatVnd(detail.refund.shipping_amount)}
+                  </p>
                 </div>
                 <div>
                   <span className="text-emerald-900">Tổng đã hoàn:</span>
-                  <p className="text-sm font-semibold text-emerald-950">{formatVnd(detail.refund.amount)}</p>
+                  <p className="text-sm font-semibold text-emerald-950">
+                    {formatVnd(detail.refund.amount)}
+                  </p>
                 </div>
               </div>
             ) : (
@@ -1017,15 +1157,21 @@ export function AdminReturnsPage() {
                 <div className="grid grid-cols-1 gap-3 border border-border bg-cream/40 p-4 text-xs sm:grid-cols-3 tabular-nums">
                   <div>
                     <span className="text-muted-strong">Hoàn tiền hàng:</span>
-                    <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.merchandise_refund)}</p>
+                    <p className="font-semibold text-ink">
+                      {formatVnd(detail.refundPreview.merchandise_refund)}
+                    </p>
                   </div>
                   <div>
                     <span className="text-muted-strong">Hoàn phí ship:</span>
-                    <p className="font-semibold text-ink">{formatVnd(detail.refundPreview.shipping_refund)}</p>
+                    <p className="font-semibold text-ink">
+                      {formatVnd(detail.refundPreview.shipping_refund)}
+                    </p>
                   </div>
                   <div>
                     <span className="text-muted-strong">Tổng hoàn dự kiến:</span>
-                    <p className="text-sm font-semibold text-emerald-800">{formatVnd(detail.refundPreview.total_refund)}</p>
+                    <p className="text-sm font-semibold text-emerald-800">
+                      {formatVnd(detail.refundPreview.total_refund)}
+                    </p>
                   </div>
                 </div>
               )
@@ -1034,11 +1180,12 @@ export function AdminReturnsPage() {
             {detail.replacementOrder && (
               <div className="border border-emerald-300 bg-emerald-50 p-4 text-xs">
                 <p className="font-semibold text-emerald-900">
-                  Đã tạo đơn đổi thay thế: <span className="font-mono">{detail.replacementOrder.order_code}</span>
+                  Đã tạo đơn đổi thay thế:{' '}
+                  <span className="font-mono">{detail.replacementOrder.order_code}</span>
                 </p>
                 <p className="mt-1 text-emerald-800">
-                  Khấu trừ đổi hàng: {formatVnd(detail.replacementOrder.exchange_credit_amount)} • COD chênh lệch:{' '}
-                  {formatVnd(detail.replacementOrder.total_amount)}
+                  Khấu trừ đổi hàng: {formatVnd(detail.replacementOrder.exchange_credit_amount)} •
+                  COD chênh lệch: {formatVnd(detail.replacementOrder.total_amount)}
                 </p>
               </div>
             )}
@@ -1069,7 +1216,11 @@ export function AdminReturnsPage() {
               : 'Đã xác nhận hoàn tiền và hoàn tất phiếu trả hàng!'
           );
         }}
-        title={detail?.type === 'EXCHANGE' ? 'Xác nhận tạo đơn đổi thay thế' : 'Xác nhận hoàn tiền & hoàn tất'}
+        title={
+          detail?.type === 'EXCHANGE'
+            ? 'Xác nhận tạo đơn đổi thay thế'
+            : 'Xác nhận hoàn tiền & hoàn tất'
+        }
         description="Thao tác này không thể hoàn tác và sẽ cập nhật trực tiếp báo cáo doanh thu / công nợ hoàn tiền."
         confirmLabel="Xác nhận thực hiện"
         loading={busy}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   User,
   MapPin,
@@ -8,7 +8,6 @@ import {
   Star,
   Plus,
   Trash2,
-  Edit3,
   Gift,
   ArrowLeft,
   Ticket,
@@ -33,12 +32,13 @@ import {
   Textarea,
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd, getStatusMeta } from '../../utils/format.js';
+import {
+  formatVoucherBenefit,
+  formatVoucherReason,
+  RETURN_CONDITION_LABELS,
+} from '../../utils/constants.js';
 
-const RETURN_CONDITION_LABELS = {
-  GOOD: 'Đạt yêu cầu (nhập lại kho)',
-  DEFECTIVE_STORE: 'Lỗi từ cửa hàng (không nhập lại kho)',
-  DAMAGED_BY_CUSTOMER: 'Hư hại từ phía khách (không nhập lại kho)',
-};
+export { AccountProfilePage, AccountAddressesPage } from './AccountProfileAndAddresses.jsx';
 
 const ACCOUNT_LINKS = [
   { to: '/account', label: 'Hồ sơ & Mật khẩu', icon: User, end: true },
@@ -55,7 +55,9 @@ export function AccountLayout() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="border-b border-border pb-5">
-        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Tài khoản khách hàng</p>
+        <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">
+          Tài khoản khách hàng
+        </p>
         <h1 className="mt-1 font-serif text-4xl font-semibold text-ink">
           Xin chào, {user?.fullName || user?.full_name || user?.email}
         </h1>
@@ -94,352 +96,6 @@ export function AccountLayout() {
           <Outlet />
         </div>
       </div>
-    </div>
-  );
-}
-
-// ==================== SF-12: PROFILE & CHANGE PASSWORD ====================
-export function AccountProfilePage() {
-  const { user, refreshUser } = useAuth();
-  const location = useLocation();
-  const isAdminRoute = location.pathname.startsWith('/admin');
-  const toast = useToast();
-  const [fullName, setFullName] = useState(user?.fullName || '');
-  const [phone, setPhone] = useState(user?.phone || '');
-  const [saving, setSaving] = useState(false);
-
-  const [pwd, setPwd] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-  const [changingPwd, setChangingPwd] = useState(false);
-
-  useEffect(() => {
-    setFullName(user?.fullName || '');
-    setPhone(user?.phone || '');
-  }, [user]);
-
-  const handleSaveProfile = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api.patch('/users/me', { fullName: fullName.trim(), phone: phone.trim() || null });
-      await refreshUser();
-      toast.success('Đã cập nhật thông tin hồ sơ.');
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleChangePassword = async (e) => {
-    e.preventDefault();
-    if (pwd.newPassword.length < 8 || pwd.newPassword.length > 128) {
-      toast.error('Mật khẩu mới cần từ 8 đến 128 ký tự.');
-      return;
-    }
-    if (pwd.newPassword !== pwd.confirmPassword) {
-      toast.error('Mật khẩu xác nhận không khớp.');
-      return;
-    }
-    setChangingPwd(true);
-    try {
-      await api.post('/auth/change-password', {
-        currentPassword: pwd.currentPassword,
-        newPassword: pwd.newPassword,
-      });
-      setPwd({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      toast.success('Đổi mật khẩu thành công. Các phiên đăng nhập cũ đã được thu hồi.');
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setChangingPwd(false);
-    }
-  };
-
-  return (
-    <div className="space-y-8">
-      {isAdminRoute && (
-        <div className="border-b border-border pb-4">
-          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">Tài khoản nội bộ</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Hồ sơ &amp; Đổi mật khẩu</h1>
-        </div>
-      )}
-      <section className="border border-border bg-canvas p-6">
-        <h2 className="font-serif text-2xl font-semibold text-ink">Thông tin cá nhân</h2>
-        <form onSubmit={handleSaveProfile} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input label="Email đăng nhập" value={user?.email || ''} disabled />
-          <Input label="Họ và tên" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
-          <Input label="Số điện thoại" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <div className="sm:col-span-2 flex justify-end">
-            <Button type="submit" loading={saving}>
-              Lưu thay đổi
-            </Button>
-          </div>
-        </form>
-      </section>
-
-      <section className="border border-border bg-canvas p-6">
-        <h2 className="font-serif text-2xl font-semibold text-ink">Đổi mật khẩu</h2>
-        <form onSubmit={handleChangePassword} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Input
-            label="Mật khẩu hiện tại"
-            type="password"
-            required
-            value={pwd.currentPassword}
-            onChange={(e) => setPwd({ ...pwd, currentPassword: e.target.value })}
-          />
-          <Input
-            label="Mật khẩu mới"
-            type="password"
-            required
-            value={pwd.newPassword}
-            onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
-          />
-          <Input
-            label="Xác nhận mật khẩu mới"
-            type="password"
-            required
-            value={pwd.confirmPassword}
-            onChange={(e) => setPwd({ ...pwd, confirmPassword: e.target.value })}
-          />
-          <div className="sm:col-span-3 flex justify-end">
-            <Button type="submit" variant="secondary" loading={changingPwd}>
-              Cập nhật mật khẩu
-            </Button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-// ==================== SF-13: ADDRESSES CRUD ====================
-export function AccountAddressesPage() {
-  const toast = useToast();
-  const [addresses, setAddresses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [deleteTargetId, setDeleteTargetId] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-  const [form, setForm] = useState({
-    recipientName: '',
-    phone: '',
-    province: '',
-    district: '',
-    ward: '',
-    streetAddress: '',
-    isDefault: false,
-  });
-
-  const load = async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const res = await api.get('/addresses');
-      setAddresses(res?.data || []);
-    } catch (err) {
-      setLoadError(err.message || 'Không thể tải danh sách địa chỉ.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const openCreate = () => {
-    setEditing(null);
-    setForm({
-      recipientName: '',
-      phone: '',
-      province: 'TP. Hồ Chí Minh',
-      district: '',
-      ward: '',
-      streetAddress: '',
-      isDefault: addresses.length === 0,
-    });
-    setModalOpen(true);
-  };
-
-  const openEdit = (addr) => {
-    setEditing(addr);
-    setForm({
-      recipientName: addr.recipientName,
-      phone: addr.phone,
-      province: addr.province,
-      district: addr.district,
-      ward: addr.ward,
-      streetAddress: addr.streetAddress,
-      isDefault: addr.isDefault,
-    });
-    setModalOpen(true);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      if (editing) {
-        await api.patch(`/addresses/${editing.addressId}`, form);
-        toast.success('Đã cập nhật địa chỉ.');
-      } else {
-        await api.post('/addresses', form);
-        toast.success('Đã thêm địa chỉ mới.');
-      }
-      setModalOpen(false);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTargetId) return;
-    setDeleting(true);
-    try {
-      await api.delete(`/addresses/${deleteTargetId}`);
-      toast.success('Đã xóa địa chỉ.');
-      setDeleteTargetId(null);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <div>
-      <div className="flex items-center justify-between border-b border-border pb-4">
-        <h2 className="font-serif text-2xl font-semibold text-ink">Sổ địa chỉ giao hàng</h2>
-        <Button size="sm" onClick={openCreate}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Thêm địa chỉ
-        </Button>
-      </div>
-
-      <div className="mt-6">
-        {loading ? (
-          <LoadingSkeleton rows={3} />
-        ) : loadError ? (
-          <ErrorState message={loadError} onRetry={load} />
-        ) : addresses.length === 0 ? (
-          <EmptyState
-            title="Chưa có địa chỉ giao hàng"
-            description="Thêm địa chỉ để thanh toán COD nhanh hơn."
-            action={<Button onClick={openCreate}>Thêm địa chỉ đầu tiên</Button>}
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {addresses.map((a) => (
-              <div key={a.addressId} className="flex flex-col justify-between border border-border bg-canvas p-5">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-medium text-ink">{a.recipientName}</p>
-                    {a.isDefault && (
-                      <span className="border border-bronze bg-cream px-2 py-0.5 text-[10px] font-medium text-bronze-text uppercase">
-                        Mặc định
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-muted-strong">{a.phone}</p>
-                  <p className="mt-2 text-sm text-muted-strong">
-                    {a.streetAddress}, {a.ward}, {a.district}, {a.province}
-                  </p>
-                </div>
-                <div className="mt-4 flex gap-2 border-t border-border pt-3">
-                  <Button variant="subtle" size="xs" onClick={() => openEdit(a)}>
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sửa
-                  </Button>
-                  <Button variant="ghost" size="xs" onClick={() => setDeleteTargetId(a.addressId)}>
-                    <Trash2 className="h-3.5 w-3.5 text-red-700" aria-hidden="true" />
-                    Xóa
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <ConfirmDialog
-        open={Boolean(deleteTargetId)}
-        onClose={() => setDeleteTargetId(null)}
-        onConfirm={confirmDelete}
-        title="Xác nhận xóa địa chỉ"
-        description="Địa chỉ giao hàng này sẽ bị xóa khỏi sổ địa chỉ của bạn. Các đơn hàng đã đặt trước đó không bị ảnh hưởng."
-        confirmLabel="Xóa địa chỉ"
-        danger
-        loading={deleting}
-      />
-
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? 'Chỉnh sửa địa chỉ' : 'Thêm địa chỉ giao hàng'}
-      >
-        <form onSubmit={handleSave} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Người nhận"
-            required
-            value={form.recipientName}
-            onChange={(e) => setForm({ ...form, recipientName: e.target.value })}
-          />
-          <Input
-            label="Số điện thoại"
-            required
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-          />
-          <Input
-            label="Tỉnh / Thành phố"
-            required
-            value={form.province}
-            onChange={(e) => setForm({ ...form, province: e.target.value })}
-          />
-          <Input
-            label="Quận / Huyện"
-            required
-            value={form.district}
-            onChange={(e) => setForm({ ...form, district: e.target.value })}
-          />
-          <Input
-            label="Phường / Xã"
-            required
-            value={form.ward}
-            onChange={(e) => setForm({ ...form, ward: e.target.value })}
-          />
-          <Input
-            label="Số nhà, tên đường"
-            required
-            value={form.streetAddress}
-            onChange={(e) => setForm({ ...form, streetAddress: e.target.value })}
-          />
-          <label className="sm:col-span-2 flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.isDefault}
-              onChange={(e) => setForm({ ...form, isDefault: e.target.checked })}
-              className="accent-ink"
-            />
-            Đặt làm địa chỉ giao hàng mặc định
-          </label>
-          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" loading={saving}>
-              Lưu địa chỉ
-            </Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }
@@ -492,8 +148,13 @@ export function AccountOrdersPage() {
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="font-serif text-2xl font-semibold text-ink">Lịch sử đơn hàng</h2>
         {pendingCapacity && (
-          <p className={`text-xs font-medium tabular-nums ${pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit ? 'text-red-700' : 'text-muted-strong'}`}>
-            Đơn chờ xác nhận: <strong>{pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}</strong>
+          <p
+            className={`text-xs font-medium tabular-nums ${pendingCapacity.pendingOrderCount >= pendingCapacity.pendingOrderLimit ? 'text-red-700' : 'text-muted-strong'}`}
+          >
+            Đơn chờ xác nhận:{' '}
+            <strong>
+              {pendingCapacity.pendingOrderCount}/{pendingCapacity.pendingOrderLimit}
+            </strong>
           </p>
         )}
       </div>
@@ -540,7 +201,9 @@ export function AccountOrdersPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-mono text-sm font-semibold text-ink">{o.order_code}</span>
-                    <span className="ml-3 text-xs text-muted-strong">{formatDateTime(o.created_at)}</span>
+                    <span className="ml-3 text-xs text-muted-strong">
+                      {formatDateTime(o.created_at)}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={o.status} />
@@ -573,8 +236,11 @@ export function AccountOrderDetailPage() {
     try {
       await addToCart(variantId, 1);
       toast.success('Đã thêm một sản phẩm vào giỏ theo giá hiện tại.');
-    } catch (err) { toast.error(err.message); }
-    finally { setBuying(false); }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBuying(false);
+    }
   }
   const { orderId } = useParams();
   const navigate = useNavigate();
@@ -618,7 +284,8 @@ export function AccountOrderDetailPage() {
   };
 
   if (loading) return <LoadingSkeleton rows={5} />;
-  if (error || !order) return <ErrorState message={error || 'Không tìm thấy đơn hàng.'} onRetry={load} />;
+  if (error || !order)
+    return <ErrorState message={error || 'Không tìm thấy đơn hàng.'} onRetry={load} />;
 
   const isReplacementOrder = Boolean(order.replacement_for_order_id);
   const canCustomerCancel = ['PENDING', 'CONFIRMED'].includes(order.status) && !isReplacementOrder;
@@ -631,11 +298,16 @@ export function AccountOrderDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <Link to="/account/orders" className="inline-flex items-center gap-1 text-xs text-muted-strong hover:text-ink">
+          <Link
+            to="/account/orders"
+            className="inline-flex items-center gap-1 text-xs text-muted-strong hover:text-ink"
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
             Quay lại danh sách đơn hàng
           </Link>
-          <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">Đơn hàng {order.order_code}</h2>
+          <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
+            Đơn hàng {order.order_code}
+          </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={order.status} />
@@ -659,21 +331,26 @@ export function AccountOrderDetailPage() {
 
       {isReplacementOrder && ['PENDING', 'CONFIRMED'].includes(order.status) && (
         <p className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          Đây là đơn đổi hàng thay thế có khấu trừ tín dụng từ đơn gốc. Nếu cần hủy đơn này, vui lòng liên hệ bộ phận Đơn hàng để được hủy và hoàn lại tiền tín dụng đổi hàng đầy đủ.
+          Đây là đơn đổi hàng thay thế có khấu trừ tín dụng từ đơn gốc. Nếu cần hủy đơn này, vui
+          lòng liên hệ bộ phận Đơn hàng để được hủy và hoàn lại tiền tín dụng đổi hàng đầy đủ.
         </p>
       )}
 
       {/* Shipping & Summary */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <div className="border border-border bg-canvas p-5 text-sm">
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">Thông tin nhận hàng</p>
+          <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+            Thông tin nhận hàng
+          </p>
           <p className="mt-2 font-medium text-ink">{order.recipient_name}</p>
           <p className="text-muted-strong">{order.recipient_phone}</p>
           <p className="mt-1 text-muted-strong">{order.shipping_address_snapshot}</p>
         </div>
 
         <div className="border border-border bg-cream/40 p-5 text-sm tabular-nums">
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">Chi tiết thanh toán COD</p>
+          <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+            Chi tiết thanh toán COD
+          </p>
           <div className="mt-2 space-y-1.5">
             <div className="flex justify-between">
               <span className="text-muted-strong">Tạm tính</span>
@@ -706,20 +383,48 @@ export function AccountOrderDetailPage() {
         <h3 className="font-serif text-xl font-semibold text-ink">Sản phẩm trong đơn</h3>
         <div className="mt-4 divide-y divide-border">
           {(order.items || []).map((it) => (
-            <div key={it.order_item_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-              {it.image_url_snapshot && <img width="64" height="80" loading="lazy" className="h-20 w-16 object-cover" src={it.image_url_snapshot} alt={it.product_name_snapshot} />}
+            <div
+              key={it.order_item_id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+            >
+              {it.image_url_snapshot && (
+                <img
+                  width="64"
+                  height="80"
+                  loading="lazy"
+                  className="h-20 w-16 object-cover"
+                  src={it.image_url_snapshot}
+                  alt={it.product_name_snapshot}
+                />
+              )}
               <div className="min-w-0 flex-1 basis-44 break-words">
-                <p className="text-xs text-bronze-text">{it.brand_name_snapshot || (it.current_brand_name && it.current_brand_name + ' (tên hiện tại)')}</p>
+                <p className="text-xs text-bronze-text">
+                  {it.brand_name_snapshot ||
+                    (it.current_brand_name && it.current_brand_name + ' (tên hiện tại)')}
+                </p>
                 <p className="font-medium text-ink">
                   {it.is_gift && <Gift className="mr-1.5 inline h-4 w-4 text-bronze-text" />}
                   {it.product_name_snapshot}
                 </p>
                 <p className="text-xs text-muted-strong">
-                  SKU: {it.sku_snapshot} • {it.color_name_snapshot} / {it.size_code_snapshot} × {it.quantity}
+                  SKU: {it.sku_snapshot} • {it.color_name_snapshot} / {it.size_code_snapshot} ×{' '}
+                  {it.quantity}
                 </p>
-                <p className="text-xs text-muted-strong">Đơn giá {formatVnd(it.unit_price)} · Giảm {formatVnd(it.discount_amount)}</p>
+                <p className="text-xs text-muted-strong">
+                  Đơn giá {formatVnd(it.unit_price)} · Giảm {formatVnd(it.discount_amount)}
+                </p>
                 {!it.is_available && <p className="mt-1 font-medium text-red-800">Ngừng bán</p>}
-                {!it.is_gift && <Button variant="secondary" size="xs" className="mt-2" disabled={!it.is_available || buying} onClick={() => buyAgain(it.variant_id)}>Mua lại</Button>}
+                {!it.is_gift && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    className="mt-2"
+                    disabled={!it.is_available || buying}
+                    onClick={() => buyAgain(it.variant_id)}
+                  >
+                    Mua lại
+                  </Button>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-medium tabular-nums">
@@ -739,18 +444,31 @@ export function AccountOrderDetailPage() {
       {Array.isArray(order.returns) && order.returns.length > 0 && (
         <div className="border border-border bg-canvas p-5">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xl font-semibold text-ink">Phiếu đổi trả liên kết ({order.returns.length})</h3>
-            <Link to="/account/returns" className="text-xs font-medium text-bronze-text hover:underline">
+            <h3 className="font-serif text-xl font-semibold text-ink">
+              Phiếu đổi trả liên kết ({order.returns.length})
+            </h3>
+            <Link
+              to="/account/returns"
+              className="text-xs font-medium text-bronze-text hover:underline"
+            >
               Theo dõi đổi trả →
             </Link>
           </div>
           <div className="mt-3 divide-y divide-border text-sm">
             {order.returns.map((ret) => (
-              <div key={ret.return_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <div
+                key={ret.return_id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
                 <div>
                   <span className="font-mono font-medium">{ret.return_code}</span>
                   <span className="ml-2 text-xs text-muted-strong">{ret.reason}</span>
-                  {ret.refunds?.map((refund,i)=><p className="mt-1 text-xs" key={i}>Hoàn tiền {formatVnd(refund.amount)} · <StatusBadge status={refund.status} /> {refund.refunded_at && formatDateTime(refund.refunded_at)}</p>)}
+                  {ret.refunds?.map((refund, i) => (
+                    <p className="mt-1 text-xs" key={i}>
+                      Hoàn tiền {formatVnd(refund.amount)} · <StatusBadge status={refund.status} />{' '}
+                      {refund.refunded_at && formatDateTime(refund.refunded_at)}
+                    </p>
+                  ))}
                 </div>
                 <StatusBadge status={ret.status} />
               </div>
@@ -796,8 +514,8 @@ export function AccountReturnsPage() {
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const [returns, setReturns] = useState([]);
-  const [page,setPage]=useState(1);
-  const [pagination,setPagination]=useState(null);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState(null);
   const [deliveredOrders, setDeliveredOrders] = useState([]);
   const [catalogVariants, setCatalogVariants] = useState([]);
   const [exchangeSearch, setExchangeSearch] = useState('');
@@ -869,70 +587,70 @@ export function AccountReturnsPage() {
     let active = true;
     api
       .get(`/orders/${selectedOrderId}`)
-      .then((data) => { if (active) setLoadedOrder(data); })
-      .catch(() => { if (active) setLoadedOrder(null); });
-    return () => { active = false; };
+      .then((data) => {
+        if (active) setLoadedOrder(data);
+      })
+      .catch(() => {
+        if (active) setLoadedOrder(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [selectedOrderId]);
 
-  // Load candidate variants for EXCHANGE dropdown: include bought products' variants + searchable catalog items
+  // Load candidate variants for EXCHANGE dropdown in 1 single API call (no N+1 product fan-out)
   useEffect(() => {
     if (!createOpen || reqType !== 'EXCHANGE') return undefined;
+    const controller = new AbortController();
     let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const q = exchangeSearch.trim();
-        const searchQueries = [api.get('/products', { query: { search: q || undefined, limit: 30 } })];
-        if (!q && orderDetail?.items?.length) {
-          const uniqueBoughtNames = [...new Set(orderDetail.items.map((it) => it.product_name_snapshot).filter(Boolean))].slice(0, 4);
-          for (const name of uniqueBoughtNames) {
-            searchQueries.push(api.get('/products', { query: { search: name, limit: 5 } }).catch(() => ({ data: [] })));
-          }
-        }
-        const results = await Promise.all(searchQueries);
-        if (!active) return;
-        const bySlug = new Map();
-        for (const r of results) {
-          for (const p of r?.data || []) {
-            if (p?.slug && !bySlug.has(p.slug)) bySlug.set(p.slug, p);
-          }
-        }
-        const list = [...bySlug.values()];
-        const boughtIds = new Set((orderDetail?.items || []).map((it) => String(it.product_id)));
-        const prioritized = [
-          ...list.filter((p) => boughtIds.has(String(p.productId))),
-          ...list.filter((p) => !boughtIds.has(String(p.productId))),
-        ].slice(0, 15);
-        const details = await Promise.all(prioritized.map((p) => api.get(`/products/${p.slug}`).catch(() => null)));
-        if (!active) return;
-        const map = new Map();
-        for (const d of details) {
-          if (!d) continue;
-          for (const v of d.variants || []) {
-            if ((v.availableQuantity ?? v.quantityAvailable ?? 0) > 0 && !map.has(String(v.variantId))) {
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const q = exchangeSearch.trim();
+          const res = await api.get('/products/variants/search', {
+            signal: controller.signal,
+            query: { search: q || undefined, limit: 40 },
+          });
+          if (!active) return;
+          const rows = (res?.data || []).filter((v) => Number(v.availableQuantity || 0) > 0);
+          const boughtIds = new Set((orderDetail?.items || []).map((it) => String(it.product_id)));
+          const prioritized = [
+            ...rows.filter((v) => boughtIds.has(String(v.productId))),
+            ...rows.filter((v) => !boughtIds.has(String(v.productId))),
+          ];
+          const map = new Map();
+          for (const v of prioritized) {
+            if (!map.has(String(v.variantId))) {
               map.set(String(v.variantId), {
                 variantId: v.variantId,
-                label: `${d.name} (${v.colorName}/${v.sizeCode}) — ${formatVnd(v.sellingPrice)}`,
+                label: `${v.productName} (${v.colorName}/${v.sizeCode}) — ${formatVnd(v.sellingPrice)}`,
               });
             }
           }
-        }
-        setCatalogVariants((prev) => {
-          // Preserve currently selected variants even when user narrows search for another item
-          const merged = new Map(map);
-          for (const v of prev) {
-            if (Object.values(selectedItems).some((s) => String(s.exchangeVariantId) === String(v.variantId)) && !merged.has(String(v.variantId))) {
-              merged.set(String(v.variantId), v);
+          setCatalogVariants((prev) => {
+            const merged = new Map(map);
+            for (const v of prev) {
+              if (
+                Object.values(selectedItems).some(
+                  (s) => String(s.exchangeVariantId) === String(v.variantId)
+                ) &&
+                !merged.has(String(v.variantId))
+              ) {
+                merged.set(String(v.variantId), v);
+              }
             }
-          }
-          return [...merged.values()];
-        });
-      } catch {
-        // ignore transient error
-      }
-    }, exchangeSearch.trim() ? 250 : 0);
+            return [...merged.values()];
+          });
+        } catch {
+          // ignore transient error
+        }
+      },
+      exchangeSearch.trim() ? 250 : 0
+    );
     return () => {
       active = false;
       window.clearTimeout(timer);
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createOpen, reqType, orderDetail, exchangeSearch]);
@@ -977,8 +695,12 @@ export function AccountReturnsPage() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h2 className="font-serif text-2xl font-semibold text-ink">Yêu cầu Đổi trả &amp; Hoàn tiền</h2>
-          <p className="text-xs text-muted-strong">Áp dụng trong vòng 07 ngày kể từ ngày nhận hàng.</p>
+          <h2 className="font-serif text-2xl font-semibold text-ink">
+            Yêu cầu Đổi trả &amp; Hoàn tiền
+          </h2>
+          <p className="text-xs text-muted-strong">
+            Áp dụng trong vòng 07 ngày kể từ ngày nhận hàng.
+          </p>
         </div>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" />
@@ -1002,7 +724,9 @@ export function AccountReturnsPage() {
               <div key={r.return_id} className="border border-border bg-canvas p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-mono text-sm font-semibold text-ink">{r.return_code}</span>
+                    <span className="font-mono text-sm font-semibold text-ink">
+                      {r.return_code}
+                    </span>
                     <span className="ml-2 text-xs text-muted-strong">Đơn {r.order_code}</span>
                     <span className="ml-2 border border-border px-2 py-0.5 text-[10px] uppercase">
                       {r.type === 'EXCHANGE' ? 'Đổi hàng' : 'Trả & Hoàn tiền'}
@@ -1022,7 +746,12 @@ export function AccountReturnsPage() {
                         Đã hoàn: {formatVnd(r.refunded_amount)}
                       </span>
                     )}
-                    <Button variant="subtle" size="xs" loading={loadingDetail} onClick={() => openReturnDetail(r.return_id)}>
+                    <Button
+                      variant="subtle"
+                      size="xs"
+                      loading={loadingDetail}
+                      onClick={() => openReturnDetail(r.return_id)}
+                    >
                       Xem tiến độ chi tiết
                     </Button>
                   </div>
@@ -1051,20 +780,29 @@ export function AccountReturnsPage() {
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs font-semibold tracking-wider text-muted uppercase">Sản phẩm đổi / trả &amp; kết quả kiểm định</p>
+              <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Sản phẩm đổi / trả &amp; kết quả kiểm định
+              </p>
               {(returnDetail.items || []).map((it) => (
-                <div key={it.return_item_id} className="flex flex-wrap items-center justify-between gap-2 border border-border p-3 text-xs">
+                <div
+                  key={it.return_item_id}
+                  className="flex flex-wrap items-center justify-between gap-2 border border-border p-3 text-xs"
+                >
                   <div>
                     <p className="font-medium text-ink">{it.product_name_snapshot}</p>
                     <p className="text-muted-strong">
                       SKU {it.sku_snapshot} • Yêu cầu: {it.quantity}
-                      {it.condition ? ` • Kết quả: ${RETURN_CONDITION_LABELS[it.condition] || it.condition}` : ''}
+                      {it.condition
+                        ? ` • Kết quả: ${RETURN_CONDITION_LABELS[it.condition] || it.condition}`
+                        : ''}
                     </p>
                   </div>
                   <div className="text-right tabular-nums">
                     {it.accepted_qty != null && <p>Chấp nhận: {it.accepted_qty}</p>}
                     {Number(it.refund_amount || 0) > 0 && (
-                      <p className="font-semibold text-emerald-800">Hoàn: {formatVnd(it.refund_amount)}</p>
+                      <p className="font-semibold text-emerald-800">
+                        Hoàn: {formatVnd(it.refund_amount)}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1081,7 +819,10 @@ export function AccountReturnsPage() {
             {returnDetail.replacementOrder && (
               <div className="border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
                 Đơn đổi thay thế:{' '}
-                <Link to={`/account/orders/${returnDetail.replacementOrder.order_id}`} className="font-mono font-semibold underline">
+                <Link
+                  to={`/account/orders/${returnDetail.replacementOrder.order_id}`}
+                  className="font-mono font-semibold underline"
+                >
                   {returnDetail.replacementOrder.order_code}
                 </Link>{' '}
                 • COD chênh lệch: {formatVnd(returnDetail.replacementOrder.total_amount)}
@@ -1090,11 +831,18 @@ export function AccountReturnsPage() {
 
             {Array.isArray(returnDetail.statusHistory) && returnDetail.statusHistory.length > 0 && (
               <div className="space-y-1.5 border-t border-border pt-3">
-                <p className="text-xs font-semibold tracking-wider text-muted uppercase">Lịch sử xử lý</p>
+                <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+                  Lịch sử xử lý
+                </p>
                 {returnDetail.statusHistory.map((h) => (
-                  <div key={h.history_id} className="flex items-center justify-between text-xs text-muted-strong">
+                  <div
+                    key={h.history_id}
+                    className="flex items-center justify-between text-xs text-muted-strong"
+                  >
                     <span>
-                      <strong className="text-ink">{getStatusMeta(h.new_status, 'return').label}</strong>
+                      <strong className="text-ink">
+                        {getStatusMeta(h.new_status, 'return').label}
+                      </strong>
                       {h.reason ? ` — ${h.reason}` : ''}
                     </span>
                     <span>{formatDateTime(h.created_at)}</span>
@@ -1106,7 +854,12 @@ export function AccountReturnsPage() {
         )}
       </Modal>
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Gửi yêu cầu Đổi / Trả hàng" size="lg">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Gửi yêu cầu Đổi / Trả hàng"
+        size="lg"
+      >
         <form onSubmit={handleSubmitReturn} className="space-y-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Select
@@ -1123,7 +876,11 @@ export function AccountReturnsPage() {
               ))}
             </Select>
 
-            <Select label="Hình thức yêu cầu" value={reqType} onChange={(e) => setReqType(e.target.value)}>
+            <Select
+              label="Hình thức yêu cầu"
+              value={reqType}
+              onChange={(e) => setReqType(e.target.value)}
+            >
               <option value="RETURN">Trả hàng &amp; Hoàn tiền</option>
               <option value="EXCHANGE">Đổi sang biến thể / sản phẩm khác</option>
             </Select>
@@ -1131,7 +888,9 @@ export function AccountReturnsPage() {
 
           {orderDetail && (
             <div className="space-y-3 border border-border bg-cream/40 p-4">
-              <p className="text-xs font-semibold tracking-wider text-ink uppercase">Chọn sản phẩm đổi / trả</p>
+              <p className="text-xs font-semibold tracking-wider text-ink uppercase">
+                Chọn sản phẩm đổi / trả
+              </p>
               {reqType === 'EXCHANGE' && (
                 <Input
                   label="Tìm sản phẩm muốn đổi sang"
@@ -1149,7 +908,10 @@ export function AccountReturnsPage() {
                   exchangeVariantId: '',
                 };
                 return (
-                  <div key={oi.order_item_id} className="space-y-2 border border-border bg-canvas p-3 text-sm">
+                  <div
+                    key={oi.order_item_id}
+                    className="space-y-2 border border-border bg-canvas p-3 text-sm"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="flex items-center gap-2 font-medium">
                         <input
@@ -1164,8 +926,8 @@ export function AccountReturnsPage() {
                           className="accent-ink"
                         />
                         <span>
-                          {oi.product_name_snapshot} ({oi.color_name_snapshot}/{oi.size_code_snapshot})
-                          {oi.is_gift ? ' [Quà tặng]' : ''}
+                          {oi.product_name_snapshot} ({oi.color_name_snapshot}/
+                          {oi.size_code_snapshot}){oi.is_gift ? ' [Quà tặng]' : ''}
                         </span>
                       </label>
                       <div className="flex items-center gap-2">
@@ -1310,7 +1072,8 @@ export function AccountReviewsPage() {
         <h2 className="font-serif text-2xl font-semibold text-ink">Sản phẩm chờ đánh giá</h2>
         {data.pendingItems.length === 0 ? (
           <p className="mt-3 border border-border bg-cream/40 p-5 text-sm text-muted-strong">
-            Không có sản phẩm nào đang chờ đánh giá. Đánh giá mở sau khi đơn hàng được giao thành công.
+            Không có sản phẩm nào đang chờ đánh giá. Đánh giá mở sau khi đơn hàng được giao thành
+            công.
           </p>
         ) : (
           <div className="mt-4 space-y-4">
@@ -1320,9 +1083,12 @@ export function AccountReviewsPage() {
                 <div key={item.order_item_id} className="border border-border bg-canvas p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-serif text-xl font-medium text-ink">{item.product_name_snapshot}</p>
+                      <p className="font-serif text-xl font-medium text-ink">
+                        {item.product_name_snapshot}
+                      </p>
                       <p className="text-xs text-muted-strong">
-                        Đơn {item.order_code} • {item.color_name_snapshot} / {item.size_code_snapshot}
+                        Đơn {item.order_code} • {item.color_name_snapshot} /{' '}
+                        {item.size_code_snapshot}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
@@ -1333,7 +1099,10 @@ export function AccountReviewsPage() {
                           aria-label={`Chọn ${star} sao`}
                           aria-pressed={star === draft.rating}
                           onClick={() =>
-                            setDrafts({ ...drafts, [item.order_item_id]: { ...draft, rating: star } })
+                            setDrafts({
+                              ...drafts,
+                              [item.order_item_id]: { ...draft, rating: star },
+                            })
                           }
                           className="p-1"
                         >
@@ -1353,7 +1122,10 @@ export function AccountReviewsPage() {
                         placeholder="Chia sẻ cảm nhận về chất liệu, phom dáng..."
                         value={draft.content}
                         onChange={(e) =>
-                          setDrafts({ ...drafts, [item.order_item_id]: { ...draft, content: e.target.value } })
+                          setDrafts({
+                            ...drafts,
+                            [item.order_item_id]: { ...draft, content: e.target.value },
+                          })
                         }
                       />
                     </div>
@@ -1372,7 +1144,9 @@ export function AccountReviewsPage() {
       </section>
 
       <section>
-        <h2 className="font-serif text-2xl font-semibold text-ink">Đánh giá đã gửi ({data.reviews.length})</h2>
+        <h2 className="font-serif text-2xl font-semibold text-ink">
+          Đánh giá đã gửi ({data.reviews.length})
+        </h2>
         {data.reviews.length === 0 ? (
           <p className="mt-3 text-sm text-muted-strong">Bạn chưa gửi đánh giá nào.</p>
         ) : (
@@ -1380,7 +1154,10 @@ export function AccountReviewsPage() {
             {data.reviews.map((rv) => (
               <div key={rv.review_id} className="border border-border bg-canvas p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link to={`/products/${rv.product_slug}`} className="font-serif text-xl font-medium hover:text-bronze-text">
+                  <Link
+                    to={`/products/${rv.product_slug}`}
+                    className="font-serif text-xl font-medium hover:text-bronze-text"
+                  >
                     {rv.product_name}
                   </Link>
                   <div className="flex items-center gap-2">
@@ -1435,7 +1212,11 @@ export function AccountReviewsPage() {
                       >
                         Lưu thay đổi
                       </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setEditingReviewId(null)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditingReviewId(null)}
+                      >
                         Hủy
                       </Button>
                     </div>
@@ -1456,25 +1237,6 @@ export function AccountReviewsPage() {
 }
 
 // ==================== SF-18: SAVED VOUCHERS WALLET ====================
-const SAVED_VOUCHER_REASON_LABELS = {
-  VOUCHER_INACTIVE: 'Đang tạm ngưng',
-  VOUCHER_EXPIRED: 'Đã hết hạn / chưa mở',
-  VOUCHER_LIMIT_EXCEEDED: 'Đã hết lượt toàn hệ thống',
-  VOUCHER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt',
-  VOUCHER_PER_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt',
-};
-
-function formatVoucherBenefit(v) {
-  if (v.discountType === 'PERCENT') {
-    const base = `Giảm ${Number(v.discountValue)}%`;
-    return v.maxDiscount ? `${base} (tối đa ${formatVnd(v.maxDiscount)})` : base;
-  }
-  if (v.discountType === 'FREE_SHIP' || v.discountType === 'FREE_SHIPPING') {
-    return 'Miễn phí vận chuyển';
-  }
-  return `Giảm ${formatVnd(v.discountValue)}`;
-}
-
 export function AccountVouchersPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -1567,8 +1329,8 @@ export function AccountVouchersPage() {
               Lưu các mã ưu đãi để chọn nhanh từ danh sách khi thanh toán đơn hàng COD.
             </p>
           </div>
-          <ButtonLink to="/checkout" variant="secondary" size="sm">
-            Đi tới thanh toán
+          <ButtonLink to="/cart" variant="secondary" size="sm">
+            Chọn sản phẩm trong giỏ
           </ButtonLink>
         </div>
 
@@ -1613,12 +1375,16 @@ export function AccountVouchersPage() {
                     <article
                       key={v.voucherId}
                       className={`flex flex-col justify-between border bg-canvas p-5 ${
-                        v.isUsable ? 'border-border border-l-4 border-l-bronze' : 'border-border/70 opacity-75'
+                        v.isUsable
+                          ? 'border-border border-l-4 border-l-bronze'
+                          : 'border-border/70 opacity-75'
                       }`}
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-mono text-base font-bold tracking-wider text-ink">{v.code}</span>
+                          <span className="font-mono text-base font-bold tracking-wider text-ink">
+                            {v.code}
+                          </span>
                           {v.isUsable ? (
                             <span className="inline-flex items-center gap-1 border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
                               <BookmarkCheck className="h-3.5 w-3.5" />
@@ -1626,13 +1392,17 @@ export function AccountVouchersPage() {
                             </span>
                           ) : (
                             <span className="border border-neutral-200 bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
-                              {SAVED_VOUCHER_REASON_LABELS[v.unavailableReason] || 'Không khả dụng'}
+                              {formatVoucherReason(v.unavailableReason)}
                             </span>
                           )}
                         </div>
-                        <p className="mt-2 text-sm font-semibold text-bronze-text">{formatVoucherBenefit(v)}</p>
+                        <p className="mt-2 text-sm font-semibold text-bronze-text">
+                          {formatVoucherBenefit(v)}
+                        </p>
                         <p className="mt-1 text-sm font-medium text-ink">{v.promotionName}</p>
-                        {v.description && <p className="mt-1 text-xs text-muted-strong">{v.description}</p>}
+                        {v.description && (
+                          <p className="mt-1 text-xs text-muted-strong">{v.description}</p>
+                        )}
                         <div className="mt-3 space-y-1 text-xs text-muted-strong">
                           <p>
                             Điều kiện:{' '}
@@ -1653,7 +1423,9 @@ export function AccountVouchersPage() {
                         <Button
                           size="xs"
                           disabled={!v.isUsable}
-                          onClick={() => navigate(`/checkout?voucher=${encodeURIComponent(v.code)}`)}
+                          onClick={() =>
+                            navigate(`/checkout?voucher=${encodeURIComponent(v.code)}`)
+                          }
                         >
                           Dùng khi thanh toán
                         </Button>
@@ -1696,11 +1468,17 @@ export function AccountVouchersPage() {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-base font-bold tracking-wider text-ink">{v.code}</span>
-                          <span className="text-xs font-semibold text-bronze-text">{formatVoucherBenefit(v)}</span>
+                          <span className="font-mono text-base font-bold tracking-wider text-ink">
+                            {v.code}
+                          </span>
+                          <span className="text-xs font-semibold text-bronze-text">
+                            {formatVoucherBenefit(v)}
+                          </span>
                         </div>
                         <p className="mt-1.5 text-sm font-medium text-ink">{v.promotionName}</p>
-                        {v.description && <p className="mt-1 text-xs text-muted-strong">{v.description}</p>}
+                        {v.description && (
+                          <p className="mt-1 text-xs text-muted-strong">{v.description}</p>
+                        )}
                         <p className="mt-2 text-xs text-muted-strong">
                           {Number(v.minOrderValue) > 0
                             ? `Đơn tối thiểu ${formatVnd(v.minOrderValue)}`

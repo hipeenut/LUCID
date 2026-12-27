@@ -1,19 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
-import {
-  Image as ImageIcon,
-  Upload,
-  Zap,
-  Sparkles,
-  ArrowUp,
-  ArrowDown,
-  X,
-  Plus,
-  Eye,
-  EyeOff,
-  Crop,
-} from 'lucide-react';
+import { Image as ImageIcon, Upload, Zap, Sparkles, Plus, Eye, EyeOff, Crop } from 'lucide-react';
 import { BrandBannerCropper } from '../../components/admin/BrandBannerCropper.jsx';
+import { MAX_SUGGESTIONS, SuggestionsManager } from '../../components/admin/SuggestionsManager.jsx';
 import { api } from '../../services/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import {
@@ -28,10 +17,10 @@ import {
   StatusBadge,
 } from '../../components/ui/UIKit.jsx';
 import { formatDateTime, formatVnd } from '../../utils/format.js';
+import { isSafeInternalPath } from '../../utils/constants.js';
 import { formatFileSize, prepareImageFileForUpload } from '../../utils/imageUpload.js';
 
 const MAX_BANNERS = 10;
-const MAX_SUGGESTIONS = 15;
 
 const toLocalDatetime = (value) => {
   const d = new Date(value);
@@ -124,7 +113,15 @@ export function AdminBannersPage() {
     e.preventDefault();
     if (!file || uploading) return;
     if (banners.length >= MAX_BANNERS) {
-      toast.error(`Chỉ được lưu tối đa ${MAX_BANNERS} ảnh bìa trang chủ. Vui lòng xóa bớt ảnh cũ trước.`);
+      toast.error(
+        `Chỉ được lưu tối đa ${MAX_BANNERS} ảnh bìa trang chủ. Vui lòng xóa bớt ảnh cũ trước.`
+      );
+      return;
+    }
+    if (form.linkUrl.trim() && !isSafeInternalPath(form.linkUrl)) {
+      toast.error(
+        'Đường dẫn CTA phải là đường dẫn nội bộ hợp lệ bắt đầu bằng / (ví dụ: /products hoặc /flash-sale).'
+      );
       return;
     }
     setUploading(true);
@@ -156,7 +153,9 @@ export function AdminBannersPage() {
   const handleToggleActive = async (banner) => {
     try {
       await api.patch(`/admin/banners/${banner.bannerId}`, { isActive: !banner.isActive });
-      toast.success(banner.isActive ? 'Đã ẩn ảnh bìa khỏi trang chủ.' : 'Đã hiển thị ảnh bìa trên trang chủ.');
+      toast.success(
+        banner.isActive ? 'Đã ẩn ảnh bìa khỏi trang chủ.' : 'Đã hiển thị ảnh bìa trên trang chủ.'
+      );
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -166,6 +165,12 @@ export function AdminBannersPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editing || savingEdit) return;
+    if (editing.linkUrl.trim() && !isSafeInternalPath(editing.linkUrl)) {
+      toast.error(
+        'Đường dẫn CTA phải là đường dẫn nội bộ hợp lệ bắt đầu bằng / (ví dụ: /products hoặc /flash-sale).'
+      );
+      return;
+    }
     setSavingEdit(true);
     try {
       await api.patch(`/admin/banners/${editing.bannerId}`, {
@@ -181,7 +186,9 @@ export function AdminBannersPage() {
         });
       }
       toast.success(
-        editing.cropDirty ? 'Đã cập nhật thông tin và căn chỉnh lại ảnh bìa.' : 'Đã cập nhật thông tin ảnh bìa.'
+        editing.cropDirty
+          ? 'Đã cập nhật thông tin và căn chỉnh lại ảnh bìa.'
+          : 'Đã cập nhật thông tin ảnh bìa.'
       );
       setEditing(null);
       await load();
@@ -205,7 +212,9 @@ export function AdminBannersPage() {
             Quản lý Ảnh bìa Đầu trang ({banners.length}/{MAX_BANNERS})
           </h1>
           <p className="mt-1 text-xs text-muted-strong">
-            Lưu tối đa {MAX_BANNERS} ảnh bìa trong bảng <code className="font-mono">hero_banners</code>. Chỉ chấp nhận ảnh định dạng ngang (chiều rộng &gt; chiều cao, ví dụ 16:9).
+            Lưu tối đa {MAX_BANNERS} ảnh bìa trong bảng{' '}
+            <code className="font-mono">hero_banners</code>. Chỉ chấp nhận ảnh định dạng ngang
+            (chiều rộng &gt; chiều cao, ví dụ 16:9).
           </p>
         </div>
       </div>
@@ -236,8 +245,8 @@ export function AdminBannersPage() {
             />
             {previewMeta && (
               <p className="mt-1 text-[11px] font-medium text-emerald-800">
-                Hợp lệ (ảnh ngang): {previewMeta.name} — {previewMeta.width} × {previewMeta.height} px (
-                {formatFileSize(previewMeta.size)}
+                Hợp lệ (ảnh ngang): {previewMeta.name} — {previewMeta.width} × {previewMeta.height}{' '}
+                px ({formatFileSize(previewMeta.size)}
                 {previewMeta.size > 3.5 * 1024 * 1024 ? ' → tự động tối ưu WebP khi tải lên' : ''})
               </p>
             )}
@@ -272,7 +281,12 @@ export function AdminBannersPage() {
             onChange={(e) => setForm({ ...form, linkUrl: e.target.value })}
           />
           <div className="flex items-end">
-            <Button type="submit" disabled={!file || atLimit} loading={uploading} className="w-full">
+            <Button
+              type="submit"
+              disabled={!file || atLimit}
+              loading={uploading}
+              className="w-full"
+            >
               <Upload className="h-4 w-4" aria-hidden="true" />
               Tải ảnh bìa lên
             </Button>
@@ -298,7 +312,11 @@ export function AdminBannersPage() {
       </form>
 
       {/* Banner List */}
-      <LifecycleDelete kind="banners" records={banners.map(b=>({id:b.bannerId,name:b.title || b.bannerId}))} onDone={load} />
+      <LifecycleDelete
+        kind="banners"
+        records={banners.map((b) => ({ id: b.bannerId, name: b.title || b.bannerId }))}
+        onDone={load}
+      />
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : error ? (
@@ -336,9 +354,13 @@ export function AdminBannersPage() {
                   <p className="truncate font-serif text-base font-semibold text-ink">
                     {b.title || '(Dùng tiêu đề mặc định trang chủ)'}
                   </p>
-                  {b.subtitle && <p className="mt-0.5 truncate text-xs text-muted-strong">{b.subtitle}</p>}
+                  {b.subtitle && (
+                    <p className="mt-0.5 truncate text-xs text-muted-strong">{b.subtitle}</p>
+                  )}
                   {b.linkUrl && (
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-bronze-text">CTA: {b.linkUrl}</p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-bronze-text">
+                      CTA: {b.linkUrl}
+                    </p>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -363,7 +385,11 @@ export function AdminBannersPage() {
                     Căn chỉnh / Sửa
                   </Button>
                   <Button size="xs" variant="subtle" onClick={() => handleToggleActive(b)}>
-                    {b.isActive ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {b.isActive ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
                     {b.isActive ? 'Ẩn' : 'Hiện'}
                   </Button>
                   <LifecycleDelete kind="banners" id={b.bannerId} name={b.title} onDone={load} />
@@ -446,7 +472,12 @@ export function AdminBannersPage() {
               </Select>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setEditing(null)} disabled={savingEdit}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditing(null)}
+                disabled={savingEdit}
+              >
                 Hủy
               </Button>
               <Button type="submit" loading={savingEdit}>
@@ -456,8 +487,6 @@ export function AdminBannersPage() {
           </form>
         </Modal>
       )}
-
-
     </div>
   );
 }
@@ -488,38 +517,60 @@ export function AdminFlashSalesPage() {
     status: 'ACTIVE',
   });
 
-  const load = useCallback(async ({ signal } = {}) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.get('/admin/flash-sales', {
-        signal,
-        query: { page, limit: 20, status: statusFilter, search },
-      });
-      if (signal?.aborted) return;
-      setItems(res?.data || []);
-      setPagination(res?.pagination || null);
-    } catch (err) {
-      if (!signal?.aborted) setError(err.message);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [page, statusFilter, search]);
+  const load = useCallback(
+    async ({ signal } = {}) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await api.get('/admin/flash-sales', {
+          signal,
+          query: { page, limit: 20, status: statusFilter, search },
+        });
+        if (signal?.aborted) return;
+        setItems(res?.data || []);
+        setPagination(res?.pagination || null);
+      } catch (err) {
+        if (!signal?.aborted) setError(err.message);
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [page, statusFilter, search]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [load, search]);
 
-  const loadCandidateProducts = useCallback(async (keyword = '') => {
-    try {
-      const res = await api.get('/admin/products', { query: { status: 'ACTIVE', search: keyword, limit: 50 } });
-      setProducts(res?.data || []);
-    } catch {
-      // ignore transient
-    }
-  }, []);
+  useEffect(() => {
+    if (!modalOpen || editingId) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(
+      async () => {
+        try {
+          const res = await api.get('/admin/products', {
+            signal: controller.signal,
+            query: { status: 'ACTIVE', search: prodSearch.trim(), limit: 50 },
+          });
+          if (active) setProducts(res?.data || []);
+        } catch {
+          // ignore transient / abort
+        }
+      },
+      prodSearch.trim() ? 250 : 0
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [modalOpen, editingId, prodSearch]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -533,7 +584,6 @@ export function AdminFlashSalesPage() {
       status: 'ACTIVE',
     });
     setProdSearch('');
-    loadCandidateProducts('');
     setModalOpen(true);
   };
 
@@ -595,7 +645,6 @@ export function AdminFlashSalesPage() {
     }
   };
 
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
@@ -604,9 +653,13 @@ export function AdminFlashSalesPage() {
             <Zap className="h-3.5 w-3.5" />
             Bảng Flash Sale độc lập
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Flash Sale theo Sản phẩm</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">
+            Quản lý Flash Sale theo Sản phẩm
+          </h1>
           <p className="mt-1 text-xs text-muted-strong">
-            Lưu tại bảng riêng <code className="font-mono">flash_sales</code> (% giảm giá và số suất áp dụng cho từng sản phẩm). Hoàn toàn tách biệt khỏi Voucher — khách hàng có thể cộng dồn thêm mã Voucher khi thanh toán.
+            Lưu tại bảng riêng <code className="font-mono">flash_sales</code> (% giảm giá và số suất
+            áp dụng cho từng sản phẩm). Hoàn toàn tách biệt khỏi Voucher — khách hàng có thể cộng
+            dồn thêm mã Voucher khi thanh toán.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -639,7 +692,11 @@ export function AdminFlashSalesPage() {
           <option value="PAUSED">Tạm dừng</option>
           <option value="ENDED">Đã kết thúc</option>
         </Select>
-        <LifecycleDelete kind="flash-sales" records={items.map(fs=>({id:fs.flashSaleId,name:fs.title || fs.flashSaleId}))} onDone={load} />
+        <LifecycleDelete
+          kind="flash-sales"
+          records={items.map((fs) => ({ id: fs.flashSaleId, name: fs.title || fs.flashSaleId }))}
+          onDone={load}
+        />
       </div>
       {loading ? (
         <LoadingSkeleton rows={5} />
@@ -684,20 +741,31 @@ export function AdminFlashSalesPage() {
                           <div className="h-10 w-8 shrink-0 border border-border bg-cream" />
                         )}
                         <div className="min-w-0">
-                          <p className="max-w-[210px] truncate font-medium text-ink">{fs.productName}</p>
+                          <p className="max-w-[210px] truncate font-medium text-ink">
+                            {fs.productName}
+                          </p>
                           <p className="text-[11px] text-muted-strong">{fs.brandName}</p>
                         </div>
                       </div>
                     </td>
-                    <td data-label="Chương trình" className="px-4 py-3 font-medium text-ink">{fs.title}</td>
-                    <td data-label="Giảm (%)" className="px-4 py-3 text-right font-semibold text-red-700">-{pct}%</td>
+                    <td data-label="Chương trình" className="px-4 py-3 font-medium text-ink">
+                      {fs.title}
+                    </td>
+                    <td
+                      data-label="Giảm (%)"
+                      className="px-4 py-3 text-right font-semibold text-red-700"
+                    >
+                      -{pct}%
+                    </td>
                     <td data-label="Giá gốc → Flash Sale" className="px-4 py-3 text-right">
                       <span className="text-muted line-through">{formatVnd(orig)}</span>
                       <span className="ml-1.5 font-semibold text-ink">{formatVnd(salePrice)}</span>
                     </td>
                     <td data-label="Suất áp dụng" className="px-4 py-3 text-right">
                       {fs.quantityUsed} / {fs.quantityLimit}
-                      <span className="block text-[10px] text-muted-strong">Còn {fs.quotaRemaining}</span>
+                      <span className="block text-[10px] text-muted-strong">
+                        Còn {fs.quotaRemaining}
+                      </span>
                     </td>
                     <td data-label="Thời gian" className="px-4 py-3 text-[11px]">
                       {formatDateTime(fs.startAt)}
@@ -716,7 +784,12 @@ export function AdminFlashSalesPage() {
                             {fs.status === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'}
                           </Button>
                         )}
-                        <LifecycleDelete kind="flash-sales" id={fs.flashSaleId} name={fs.title || fs.flashSaleId} onDone={load} />
+                        <LifecycleDelete
+                          kind="flash-sales"
+                          id={fs.flashSaleId}
+                          name={fs.title || fs.flashSaleId}
+                          onDone={load}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -741,10 +814,7 @@ export function AdminFlashSalesPage() {
                 label="Tìm sản phẩm ACTIVE"
                 placeholder="Nhập tên sản phẩm hoặc thương hiệu..."
                 value={prodSearch}
-                onChange={(e) => {
-                  setProdSearch(e.target.value);
-                  loadCandidateProducts(e.target.value);
-                }}
+                onChange={(e) => setProdSearch(e.target.value)}
               />
               <Select
                 label="Chọn sản phẩm áp dụng Flash Sale *"
@@ -823,7 +893,6 @@ export function AdminFlashSalesPage() {
           </div>
         </form>
       </Modal>
-
     </div>
   );
 }
@@ -832,10 +901,7 @@ export function AdminFlashSalesPage() {
 export function AdminSuggestionsPage() {
   const toast = useToast();
   const [draft, setDraft] = useState([]);
-  const [candidates, setCandidates] = useState([]);
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [searchLoading, setSearchLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -852,26 +918,9 @@ export function AdminSuggestionsPage() {
     }
   }, []);
 
-  const loadCandidates = useCallback(async (keyword = '') => {
-    setSearchLoading(true);
-    try {
-      const res = await api.get('/admin/products', { query: { status: 'ACTIVE', search: keyword, limit: 30 } });
-      setCandidates(res?.data || []);
-    } catch {
-      // ignore transient
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     loadSelected();
   }, [loadSelected]);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => loadCandidates(search), 220);
-    return () => window.clearTimeout(t);
-  }, [search, loadCandidates]);
 
   const addProduct = (cand) => {
     if (draft.some((d) => String(d.productId) === String(cand.productId))) return;
@@ -923,7 +972,8 @@ export function AdminSuggestionsPage() {
             Gợi ý cho bạn ({draft.length}/{MAX_SUGGESTIONS})
           </h1>
           <p className="mt-1 text-xs text-muted-strong">
-            Quản trị viên hoặc Nhân viên khuyến mãi có thể chọn tối đa {MAX_SUGGESTIONS} sản phẩm đang bán để hiển thị trên băng chuyền điều hướng &lt; &gt; ở trang chủ.
+            Quản trị viên hoặc Nhân viên khuyến mãi có thể chọn tối đa {MAX_SUGGESTIONS} sản phẩm
+            đang bán để hiển thị trên băng chuyền điều hướng &lt; &gt; ở trang chủ.
           </p>
         </div>
         <Button onClick={handleSave} loading={saving}>
@@ -936,125 +986,13 @@ export function AdminSuggestionsPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={loadSelected} />
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-6">
-            <h2 className="text-xs font-semibold tracking-wider text-ink uppercase">
-              Đang trưng bày theo thứ tự ({draft.length}/{MAX_SUGGESTIONS})
-            </h2>
-            {draft.length === 0 ? (
-              <p className="border border-dashed border-border bg-canvas p-6 text-xs text-muted-strong">
-                Chưa chọn sản phẩm nào. Chọn sản phẩm ở cột bên phải để thêm vào băng chuyền.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border border border-border bg-canvas">
-                {draft.map((item, idx) => (
-                  <li key={item.productId} className="flex items-center justify-between gap-3 p-2.5 text-xs">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center bg-ink font-mono text-[11px] font-semibold text-canvas">
-                        {idx + 1}
-                      </span>
-                      {item.primaryImageUrl ? (
-                        <img
-                          src={item.primaryImageUrl}
-                          alt={item.name}
-                          className="h-10 w-8 shrink-0 border border-border object-cover"
-                        />
-                      ) : (
-                        <div className="h-10 w-8 shrink-0 border border-border bg-cream" />
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-ink">{item.name}</p>
-                        <p className="truncate text-[11px] text-muted-strong">
-                          {item.brandName} • {item.categoryName}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        disabled={idx === 0}
-                        onClick={() => moveProduct(idx, -1)}
-                        aria-label={`Đưa ${item.name} lên`}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        disabled={idx === draft.length - 1}
-                        onClick={() => moveProduct(idx, 1)}
-                        aria-label={`Đưa ${item.name} xuống`}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        onClick={() => removeProduct(item.productId)}
-                        aria-label={`Gỡ ${item.name}`}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="space-y-3 lg:col-span-6">
-            <h2 className="text-xs font-semibold tracking-wider text-ink uppercase">
-              Tìm sản phẩm đang bán (ACTIVE) để thêm
-            </h2>
-            <Input
-              placeholder="Nhập tên sản phẩm hoặc thương hiệu..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {searchLoading ? (
-              <LoadingSkeleton rows={4} />
-            ) : candidates.length === 0 ? (
-              <p className="py-4 text-xs text-muted-strong">Không tìm thấy sản phẩm phù hợp.</p>
-            ) : (
-              <div className="max-h-[540px] divide-y divide-border overflow-y-auto border border-border bg-canvas">
-                {candidates.map((cand) => {
-                  const picked = draft.some((d) => String(d.productId) === String(cand.productId));
-                  const full = draft.length >= MAX_SUGGESTIONS;
-                  return (
-                    <div key={cand.productId} className="flex items-center justify-between gap-3 p-2.5 text-xs">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {cand.primaryImageUrl ? (
-                          <img
-                            src={cand.primaryImageUrl}
-                            alt={cand.name}
-                            className="h-10 w-8 shrink-0 border border-border object-cover"
-                          />
-                        ) : (
-                          <div className="h-10 w-8 shrink-0 border border-border bg-cream" />
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{cand.name}</p>
-                          <p className="truncate text-[11px] text-muted-strong">
-                            {cand.brandName} • {cand.categoryName}
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        size="xs"
-                        variant={picked ? 'secondary' : 'primary'}
-                        disabled={picked || full}
-                        onClick={() => addProduct(cand)}
-                      >
-                        {picked ? 'Đã chọn' : '+ Thêm'}
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+        <SuggestionsManager
+          draft={draft}
+          onAdd={addProduct}
+          onMove={moveProduct}
+          onRemove={removeProduct}
+          layout="split"
+        />
       )}
     </div>
   );

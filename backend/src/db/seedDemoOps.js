@@ -14,12 +14,25 @@ async function seedDemoOperations() {
     throw new Error('Refusing to run demo operational seed in production without explicit opt-in.');
   }
 
-  const warehouseRes = await pool.query("SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'");
-  const promoStaffRes = await pool.query("SELECT user_id FROM users WHERE email = 'promo@lucid.local'");
-  const customerRes = await pool.query("SELECT user_id FROM users WHERE email = 'customer1@lucid.local'");
-  const supplierRes = await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1');
+  const warehouseRes = await pool.query(
+    "SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'"
+  );
+  const promoStaffRes = await pool.query(
+    "SELECT user_id FROM users WHERE email = 'promo@lucid.local'"
+  );
+  const customerRes = await pool.query(
+    "SELECT user_id FROM users WHERE email = 'customer1@lucid.local'"
+  );
+  const supplierRes = await pool.query(
+    'SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1'
+  );
 
-  if (!warehouseRes.rowCount || !promoStaffRes.rowCount || !customerRes.rowCount || !supplierRes.rowCount) {
+  if (
+    !warehouseRes.rowCount ||
+    !promoStaffRes.rowCount ||
+    !customerRes.rowCount ||
+    !supplierRes.rowCount
+  ) {
     throw new Error('Missing base seed records. Run npm run db:seed first.');
   }
 
@@ -59,9 +72,13 @@ async function seedDemoOperations() {
 
       await client.query('CALL sp_receive_stock($1, $2)', [receiptId, warehouseUserId]);
     });
-    console.log('[seedDemoOps] Posted initial stock receipt RCP-DEMO-INIT-001 via sp_receive_stock.');
+    console.log(
+      '[seedDemoOps] Posted initial stock receipt RCP-DEMO-INIT-001 via sp_receive_stock.'
+    );
   } else {
-    console.log('[seedDemoOps] Stock receipt RCP-DEMO-INIT-001 already exists (immutable once POSTED), skipping.');
+    console.log(
+      '[seedDemoOps] Stock receipt RCP-DEMO-INIT-001 already exists (immutable once POSTED), skipping.'
+    );
   }
 
   // 1b. Nhập kho bổ sung idempotent chỉ cho các SKU CHƯA TỪNG có phát sinh nhập/xuất (tránh tự bơm tồn khi SKU bán hết về 0)
@@ -97,7 +114,9 @@ async function seedDemoOperations() {
       }
       await client.query('CALL sp_receive_stock($1, $2)', [receiptId, warehouseUserId]);
     });
-    console.log(`[seedDemoOps] Posted expansion stock receipt ${expCode} (${unstockedRes.rowCount} variants) via sp_receive_stock.`);
+    console.log(
+      `[seedDemoOps] Posted expansion stock receipt ${expCode} (${unstockedRes.rowCount} variants) via sp_receive_stock.`
+    );
   }
 
   // 2. Tạo 5 chương trình khuyến mãi mẫu (đủ 5 loại SRS)
@@ -136,9 +155,10 @@ async function seedDemoOperations() {
     });
     console.log('[seedDemoOps] Created sample PERCENTAGE promotion.');
   } else if (pctCheck.rowCount > 0) {
-    await pool.query("UPDATE promotions SET name = 'Ưu đãi Bộ sưu tập Thu Đông 15%' WHERE promotion_id = $1", [
-      pctCheck.rows[0].promotion_id,
-    ]);
+    await pool.query(
+      "UPDATE promotions SET name = 'Ưu đãi Bộ sưu tập Thu Đông 15%' WHERE promotion_id = $1",
+      [pctCheck.rows[0].promotion_id]
+    );
   }
 
   // 2b. FLASH_SALE (gắn nhiều sản phẩm đa dạng thương hiệu để hiển thị phong phú, không lặp lại)
@@ -158,7 +178,10 @@ async function seedDemoOperations() {
     });
     console.log('[seedDemoOps] Created sample FLASH_SALE promotion.');
   } else if (fsPromoId) {
-    await pool.query("UPDATE promotions SET name = 'Flash Sale Cuối Tuần 25%' WHERE promotion_id = $1", [fsPromoId]);
+    await pool.query(
+      "UPDATE promotions SET name = 'Flash Sale Cuối Tuần 25%' WHERE promotion_id = $1",
+      [fsPromoId]
+    );
   }
   if (fsPromoId) {
     const fsSlugs = [
@@ -194,7 +217,9 @@ async function seedDemoOperations() {
   );
   if (bxyCheck.rowCount === 0) {
     const coatVars = allVariants.filter((v) => v.category_slug === 'ao-khoac').slice(0, 4);
-    const accVar = allVariants.find((v) => v.category_slug === 'phu-kien') || allVariants[allVariants.length - 1];
+    const accVar =
+      allVariants.find((v) => v.category_slug === 'phu-kien') ||
+      allVariants[allVariants.length - 1];
     if (coatVars.length > 0 && accVar) {
       await withTransaction(async (client) => {
         const pRes = await client.query(
@@ -214,9 +239,10 @@ async function seedDemoOperations() {
       console.log('[seedDemoOps] Created sample BUY_X_GET_Y promotion.');
     }
   } else if (bxyCheck.rowCount > 0) {
-    await pool.query("UPDATE promotions SET name = 'Mua Áo Khoác Tặng Phụ Kiện' WHERE promotion_id = $1", [
-      bxyCheck.rows[0].promotion_id,
-    ]);
+    await pool.query(
+      "UPDATE promotions SET name = 'Mua Áo Khoác Tặng Phụ Kiện' WHERE promotion_id = $1",
+      [bxyCheck.rows[0].promotion_id]
+    );
   }
 
   // 2d. VOUCHER (LUCID10)
@@ -237,9 +263,10 @@ async function seedDemoOperations() {
     });
     console.log('[seedDemoOps] Created sample VOUCHER LUCID10.');
   } else {
-    await pool.query("UPDATE promotions SET name = 'Mã Voucher Khai Trương LUCID10' WHERE promotion_id = $1", [
-      vCheck.rows[0].promotion_id,
-    ]);
+    await pool.query(
+      "UPDATE promotions SET name = 'Mã Voucher Khai Trương LUCID10' WHERE promotion_id = $1",
+      [vCheck.rows[0].promotion_id]
+    );
   }
 
   // 2d-extra. Thêm 2 voucher hoạt động để khách lưu vào ví voucher & chọn combobox khi thanh toán
@@ -271,7 +298,17 @@ async function seedDemoOperations() {
           `INSERT INTO promotions (name, description, type, discount_type, discount_value, min_order_value, max_discount, start_at, end_at, usage_limit, per_user_limit, priority, status, created_by)
            VALUES ($1, $2, 'VOUCHER', $3, $4, $5, $6, $7, $8, 200, 5, 35, 'ACTIVE', $9)
            RETURNING promotion_id`,
-          [ev.name, ev.desc, ev.discountType, ev.discountValue, ev.minOrder, ev.maxDiscount, startAt, endAt, promoUserId]
+          [
+            ev.name,
+            ev.desc,
+            ev.discountType,
+            ev.discountValue,
+            ev.minOrder,
+            ev.maxDiscount,
+            startAt,
+            endAt,
+            promoUserId,
+          ]
         );
         await client.query(
           `INSERT INTO vouchers (promotion_id, code, usage_limit, status)
@@ -313,13 +350,16 @@ async function seedDemoOperations() {
     );
     console.log('[seedDemoOps] Created sample FREE_SHIPPING promotion.');
   } else if (freeShipCheck.rowCount > 0) {
-    await pool.query("UPDATE promotions SET name = 'Miễn Phí Vận Chuyển Từ 1.500.000đ' WHERE promotion_id = $1", [
-      freeShipCheck.rows[0].promotion_id,
-    ]);
+    await pool.query(
+      "UPDATE promotions SET name = 'Miễn Phí Vận Chuyển Từ 1.500.000đ' WHERE promotion_id = $1",
+      [freeShipCheck.rows[0].promotion_id]
+    );
   }
 
   // 3. Địa chỉ mặc định cho customer1@lucid.local
-  const addrCheck = await pool.query('SELECT 1 FROM addresses WHERE user_id = $1', [customerUserId]);
+  const addrCheck = await pool.query('SELECT 1 FROM addresses WHERE user_id = $1', [
+    customerUserId,
+  ]);
   if (addrCheck.rowCount === 0) {
     await pool.query(
       `INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, street_address, is_default)

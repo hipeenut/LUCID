@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
+import {
+  bigIntIdSchema,
+  moneyInputSchema,
+  validate,
+} from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as returnsService from './returns.service.js';
 
@@ -17,6 +21,7 @@ export function createReturnsRouter() {
     '/returns',
     authenticate,
     requireRoles('CUSTOMER'),
+    writeRateLimiter,
     validate({
       body: z.object({
         orderId: bigIntIdSchema,
@@ -34,7 +39,9 @@ export function createReturnsRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(201).json(await returnsService.createCustomerReturn(req.user.userId, req.validatedBody));
+      res
+        .status(201)
+        .json(await returnsService.createCustomerReturn(req.user.userId, req.validatedBody));
     }
   );
 
@@ -49,7 +56,11 @@ export function createReturnsRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await returnsService.listCustomerReturns(req.user.userId, parsePagination(req.query)));
+      res
+        .status(200)
+        .json(
+          await returnsService.listCustomerReturns(req.user.userId, parsePagination(req.query))
+        );
     }
   );
 
@@ -59,9 +70,14 @@ export function createReturnsRouter() {
     requireRoles('CUSTOMER'),
     validate({ params: z.object({ returnId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.getCustomerReturnDetail(req.user.userId, req.validatedParams.returnId)
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.getCustomerReturnDetail(
+            req.user.userId,
+            req.validatedParams.returnId
+          )
+        );
     }
   );
 
@@ -72,7 +88,9 @@ export function createReturnsRouter() {
     requireRoles(...RETURN_READ_ROLES),
     validate({
       query: z.object({
-        status: z.enum(['REQUESTED', 'APPROVED', 'REJECTED', 'RECEIVED', 'INSPECTED', 'RESOLVED', '']).optional(),
+        status: z
+          .enum(['REQUESTED', 'APPROVED', 'REJECTED', 'RECEIVED', 'INSPECTED', 'RESOLVED', ''])
+          .optional(),
         type: z.enum(['RETURN', 'EXCHANGE', '']).optional(),
         page: z.string().optional(),
         limit: z.string().optional(),
@@ -97,9 +115,11 @@ export function createReturnsRouter() {
     requireRoles(...RETURN_READ_ROLES),
     validate({ params: z.object({ returnId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.getAdminReturnDetail(req.validatedParams.returnId, req.user.roles)
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.getAdminReturnDetail(req.validatedParams.returnId, req.user.roles)
+        );
     }
   );
 
@@ -118,14 +138,16 @@ export function createReturnsRouter() {
         .optional(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.approveReturn(
-          req.validatedParams.returnId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody || {}
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.approveReturn(
+            req.validatedParams.returnId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody || {}
+          )
+        );
     }
   );
 
@@ -138,14 +160,16 @@ export function createReturnsRouter() {
       body: z.object({ reason: z.string().trim().min(3).max(500) }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.rejectReturn(
-          req.validatedParams.returnId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.rejectReturn(
+            req.validatedParams.returnId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -158,14 +182,16 @@ export function createReturnsRouter() {
       body: z.object({ note: z.string().trim().max(500).nullable().optional() }).optional(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.receiveReturn(
-          req.validatedParams.returnId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody || {}
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.receiveReturn(
+            req.validatedParams.returnId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody || {}
+          )
+        );
     }
   );
 
@@ -191,14 +217,16 @@ export function createReturnsRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.inspectReturn(
-          req.validatedParams.returnId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.inspectReturn(
+            req.validatedParams.returnId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -211,14 +239,16 @@ export function createReturnsRouter() {
       body: z.object({ note: z.string().trim().max(500).nullable().optional() }).optional(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await returnsService.resolveReturn(
-          req.validatedParams.returnId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody || {}
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await returnsService.resolveReturn(
+            req.validatedParams.returnId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody || {}
+          )
+        );
     }
   );
 

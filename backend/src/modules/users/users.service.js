@@ -38,7 +38,7 @@ function formatAddress(r) {
 export async function listAddresses(userId) {
   const res = await pool.query(
     `SELECT address_id, user_id, recipient_name, phone, province, district, ward, street_address, is_default
-     FROM addresses WHERE user_id = $1 ORDER BY is_default DESC, address_id DESC`,
+     FROM addresses WHERE user_id = $1 ORDER BY is_default DESC, address_id DESC LIMIT 100`,
     [userId]
   );
   return res.rows.map(formatAddress);
@@ -49,14 +49,16 @@ export async function createAddress(userId, input) {
     // M-02: Serialize concurrent address default mutations per user
     await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
 
-    const existingCount = await client.query('SELECT COUNT(*)::int AS cnt FROM addresses WHERE user_id = $1', [
-      userId,
-    ]);
+    const existingCount = await client.query(
+      'SELECT COUNT(*)::int AS cnt FROM addresses WHERE user_id = $1',
+      [userId]
+    );
     const shouldBeDefault = Boolean(input.isDefault) || existingCount.rows[0].cnt === 0;
     if (shouldBeDefault) {
-      await client.query('UPDATE addresses SET is_default = FALSE WHERE user_id = $1 AND is_default = TRUE', [
-        userId,
-      ]);
+      await client.query(
+        'UPDATE addresses SET is_default = FALSE WHERE user_id = $1 AND is_default = TRUE',
+        [userId]
+      );
     }
     const res = await client.query(
       `INSERT INTO addresses (user_id, recipient_name, phone, province, district, ward, street_address, is_default)
@@ -80,9 +82,10 @@ export async function createAddress(userId, input) {
 export async function updateAddress(userId, addressId, input) {
   return withTransaction(async (client) => {
     await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
-    const ex = await client.query('SELECT address_id, user_id FROM addresses WHERE address_id = $1 FOR UPDATE', [
-      addressId,
-    ]);
+    const ex = await client.query(
+      'SELECT address_id, user_id FROM addresses WHERE address_id = $1 FOR UPDATE',
+      [addressId]
+    );
     if (ex.rowCount === 0) throw AppError.notFound('ADDRESS_NOT_FOUND', 'Địa chỉ không tồn tại.');
     if (ex.rows[0].user_id !== userId) {
       throw AppError.forbidden('FORBIDDEN', 'Bạn không có quyền chỉnh sửa địa chỉ của người khác.');
@@ -149,10 +152,14 @@ export async function listAdminUsers({ role, search, page, limit, offset, custom
   const conds = [];
 
   if (customersOnly) {
-    conds.push(`EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.role_id = ur2.role_id WHERE ur2.user_id = u.user_id AND r2.role_code = 'CUSTOMER')`);
+    conds.push(
+      `EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.role_id = ur2.role_id WHERE ur2.user_id = u.user_id AND r2.role_code = 'CUSTOMER')`
+    );
   } else if (role) {
     params.push(role);
-    conds.push(`EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.role_id = ur2.role_id WHERE ur2.user_id = u.user_id AND r2.role_code = $${params.length})`);
+    conds.push(
+      `EXISTS (SELECT 1 FROM user_roles ur2 JOIN roles r2 ON r2.role_id = ur2.role_id WHERE ur2.user_id = u.user_id AND r2.role_code = $${params.length})`
+    );
   }
 
   if (search && search.trim()) {
@@ -188,7 +195,9 @@ export async function createAdminUser(actorId, { email, password, fullName, phon
   const passwordHash = await hashPassword(password);
 
   return withTransaction(async (client) => {
-    const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [normalizedEmail]);
+    const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [
+      normalizedEmail,
+    ]);
     if (existing.rowCount > 0) {
       throw AppError.conflict('EMAIL_ALREADY_EXISTS', 'Email đã được đăng ký.');
     }
@@ -201,9 +210,10 @@ export async function createAdminUser(actorId, { email, password, fullName, phon
     );
     const userId = uRes.rows[0].user_id;
 
-    const rRes = await client.query('SELECT role_id, role_code FROM roles WHERE role_code = ANY($1::varchar[])', [
-      roles,
-    ]);
+    const rRes = await client.query(
+      'SELECT role_id, role_code FROM roles WHERE role_code = ANY($1::varchar[])',
+      [roles]
+    );
     if (rRes.rowCount !== new Set(roles).size) {
       throw AppError.badRequest('INVALID_ROLE', 'Có vai trò không hợp lệ.');
     }
@@ -237,16 +247,24 @@ export async function updateUserRoles(actorId, targetUserId, roles) {
 
     const uniqueRoles = [...new Set(roles)];
     // Không cho gỡ vai trò ADMIN đang hoạt động cuối cùng (cho phép gỡ ADMIN khỏi tài khoản đã LOCKED)
-    if (target.status === 'ACTIVE' && target.roles.includes('ADMIN') && !uniqueRoles.includes('ADMIN')) {
+    if (
+      target.status === 'ACTIVE' &&
+      target.roles.includes('ADMIN') &&
+      !uniqueRoles.includes('ADMIN')
+    ) {
       const activeAdminIds = new Set(lockedAdminsRes.rows.map((r) => r.user_id));
       if (activeAdminIds.size <= 1 && activeAdminIds.has(targetUserId)) {
-        throw AppError.conflict('LAST_ADMIN_PROTECTED', 'Không thể gỡ vai trò ADMIN cuối cùng của hệ thống.');
+        throw AppError.conflict(
+          'LAST_ADMIN_PROTECTED',
+          'Không thể gỡ vai trò ADMIN cuối cùng của hệ thống.'
+        );
       }
     }
 
-    const rRes = await client.query('SELECT role_id FROM roles WHERE role_code = ANY($1::varchar[])', [
-      uniqueRoles,
-    ]);
+    const rRes = await client.query(
+      'SELECT role_id FROM roles WHERE role_code = ANY($1::varchar[])',
+      [uniqueRoles]
+    );
     if (rRes.rowCount !== uniqueRoles.length) {
       throw AppError.badRequest('INVALID_ROLE', 'Có vai trò không hợp lệ.');
     }
@@ -259,14 +277,19 @@ export async function updateUserRoles(actorId, targetUserId, roles) {
       );
     }
     // Thu hồi phiên cũ để vai trò mới có hiệu lực ngay lập tức
-    await client.query('UPDATE users SET token_version = token_version + 1 WHERE user_id = $1', [targetUserId]);
+    await client.query('UPDATE users SET token_version = token_version + 1 WHERE user_id = $1', [
+      targetUserId,
+    ]);
     return formatUserProfile(await getUserWithRolesById(client, targetUserId));
   });
 }
 
 export async function updateUserStatus(actorId, targetUserId, status) {
   if (actorId === targetUserId && status === 'LOCKED') {
-    throw AppError.conflict('CANNOT_LOCK_SELF', 'Quản trị viên không thể tự khóa tài khoản của chính mình.');
+    throw AppError.conflict(
+      'CANNOT_LOCK_SELF',
+      'Quản trị viên không thể tự khóa tài khoản của chính mình.'
+    );
   }
   return withTransaction(async (client) => {
     // M-02: Serialize admin role/status mutations to eliminate Read Committed EPQ mutual-lockout races
@@ -288,7 +311,10 @@ export async function updateUserStatus(actorId, targetUserId, status) {
     if (status === 'LOCKED' && target.status === 'ACTIVE' && target.roles.includes('ADMIN')) {
       const activeAdminIds = new Set(lockedAdminsRes.rows.map((r) => r.user_id));
       if (activeAdminIds.size <= 1 && activeAdminIds.has(targetUserId)) {
-        throw AppError.conflict('LAST_ADMIN_PROTECTED', 'Không thể khóa tài khoản ADMIN đang hoạt động cuối cùng.');
+        throw AppError.conflict(
+          'LAST_ADMIN_PROTECTED',
+          'Không thể khóa tài khoản ADMIN đang hoạt động cuối cùng.'
+        );
       }
     }
 

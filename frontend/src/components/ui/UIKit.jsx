@@ -1,17 +1,31 @@
-import { useEffect, useId, useState, useRef } from 'react';
+import { memo, useEffect, useId, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { Heart, AlertTriangle, RefreshCw, X, ChevronLeft, ChevronRight, PackageOpen } from 'lucide-react';
+import {
+  Heart,
+  AlertTriangle,
+  RefreshCw,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  PackageOpen,
+} from 'lucide-react';
 import { formatVnd, getStatusMeta } from '../../utils/format.js';
-import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
+import {
+  handleOptimizedImageError,
+  isStudioCutoutUrl,
+  optimizeImageUrl,
+} from '../../utils/imageUrl.js';
 
 const BUTTON_BASE =
   'inline-flex items-center justify-center gap-2 font-sans font-medium tracking-[0.07em] uppercase transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 const BUTTON_VARIANTS = {
-  primary: 'bg-ink text-canvas hover:bg-neutral-800 hover:shadow-[0_10px_24px_-16px_rgba(17,17,17,0.55)] border border-ink',
+  primary:
+    'bg-ink text-canvas hover:bg-neutral-800 hover:shadow-[0_10px_24px_-16px_rgba(17,17,17,0.55)] border border-ink',
   secondary: 'bg-canvas text-ink border border-ink hover:bg-cream',
   ghost: 'bg-transparent text-ink border border-transparent hover:bg-cream',
-  bronze: 'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas hover:border-bronze-text',
+  bronze:
+    'bg-bronze text-ink border border-bronze hover:bg-bronze-text hover:text-canvas hover:border-bronze-text',
   danger: 'bg-red-700 text-canvas border border-red-700 hover:bg-red-800',
   subtle: 'bg-cream text-ink border border-border hover:border-ink hover:bg-canvas',
 };
@@ -55,7 +69,14 @@ export function Button({
   );
 }
 
-export function ButtonLink({ children, to, variant = 'primary', size = 'md', className = '', ...props }) {
+export function ButtonLink({
+  children,
+  to,
+  variant = 'primary',
+  size = 'md',
+  className = '',
+  ...props
+}) {
   return (
     <Link to={to} className={buttonClasses({ variant, size, className })} {...props}>
       {children}
@@ -63,21 +84,29 @@ export function ButtonLink({ children, to, variant = 'primary', size = 'md', cla
   );
 }
 
-export function Input({ label, error, hint, id, className = '', ...props }) {
-  if (props.type === 'password' && props.maxLength === undefined) props.maxLength = 128;
+export function Input({ label, error, hint, id, className = '', maxLength, ...props }) {
+  const effectiveMaxLength = maxLength ?? (props.type === 'password' ? 128 : undefined);
   const generatedId = useId();
   const inputId = id || generatedId;
   const descId = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
   return (
     <div className="space-y-1.5">
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+        <label
+          htmlFor={inputId}
+          className="block text-xs font-medium tracking-wider text-ink uppercase"
+        >
           {label}
-          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
+          {props.required && (
+            <span aria-hidden="true" className="ml-0.5 text-red-700">
+              *
+            </span>
+          )}
         </label>
       )}
       <input
         id={inputId}
+        maxLength={effectiveMaxLength}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={descId}
         className={`w-full min-h-[42px] border bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-muted transition-colors duration-200 hover:border-ink/40 focus:border-ink focus:outline-none ${
@@ -105,9 +134,16 @@ export function Select({ label, error, id, children, className = '', ...props })
   return (
     <div className="space-y-1.5">
       {label && (
-        <label htmlFor={selectId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+        <label
+          htmlFor={selectId}
+          className="block text-xs font-medium tracking-wider text-ink uppercase"
+        >
           {label}
-          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
+          {props.required && (
+            <span aria-hidden="true" className="ml-0.5 text-red-700">
+              *
+            </span>
+          )}
         </label>
       )}
       <select
@@ -136,9 +172,16 @@ export function Textarea({ label, error, id, className = '', ...props }) {
   return (
     <div className="space-y-1.5">
       {label && (
-        <label htmlFor={textareaId} className="block text-xs font-medium tracking-wider text-ink uppercase">
+        <label
+          htmlFor={textareaId}
+          className="block text-xs font-medium tracking-wider text-ink uppercase"
+        >
           {label}
-          {props.required && <span aria-hidden="true" className="ml-0.5 text-red-700">*</span>}
+          {props.required && (
+            <span aria-hidden="true" className="ml-0.5 text-red-700">
+              *
+            </span>
+          )}
         </label>
       )}
       <textarea
@@ -238,10 +281,15 @@ function resolveReturnFocusElement(returnFocusTo, container) {
     return active;
   }
   if (Date.now() - lastActivatedAt <= 2500 && lastActivatedRef) {
-    const candidate = typeof WeakRef === 'function' && lastActivatedRef instanceof WeakRef
-      ? lastActivatedRef.deref()
-      : lastActivatedRef;
-    if (candidate instanceof HTMLElement && candidate.isConnected && !container?.contains(candidate)) {
+    const candidate =
+      typeof WeakRef === 'function' && lastActivatedRef instanceof WeakRef
+        ? lastActivatedRef.deref()
+        : lastActivatedRef;
+    if (
+      candidate instanceof HTMLElement &&
+      candidate.isConnected &&
+      !container?.contains(candidate)
+    ) {
       return candidate;
     }
   }
@@ -266,7 +314,8 @@ function restoreTriggerFocus(trigger) {
   });
   const restoreWhenUnfocused = () => {
     const active = document.activeElement;
-    if (active === document.body || active === document.documentElement || active === null) attempt();
+    if (active === document.body || active === document.documentElement || active === null)
+      attempt();
   };
   requestAnimationFrame(restoreWhenUnfocused);
   setTimeout(restoreWhenUnfocused, 50);
@@ -291,11 +340,22 @@ function popOverlay(el) {
 function getVisibleFocusables(container) {
   if (!container) return [];
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.offsetParent !== null && !el.closest('fieldset:disabled') && !el.closest('[aria-hidden="true"]')
+    (el) =>
+      el.offsetParent !== null &&
+      !el.closest('fieldset:disabled') &&
+      !el.closest('[aria-hidden="true"]')
   );
 }
 
-export function Modal({ open, onClose, title, subtitle, children, size = 'md', returnFocusTo = null }) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  size = 'md',
+  returnFocusTo = null,
+}) {
   const dialogRef = useRef(null);
   const returnFocusToRef = useRef(returnFocusTo);
   const titleId = useId();
@@ -324,7 +384,8 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
   }, [open]);
 
   const handleKeyDown = (e) => {
-    if (!dialogRef.current || openOverlayStack[openOverlayStack.length - 1] !== dialogRef.current) return;
+    if (!dialogRef.current || openOverlayStack[openOverlayStack.length - 1] !== dialogRef.current)
+      return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -348,13 +409,23 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
         e.preventDefault();
         last.focus();
       }
-    } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
+    } else if (
+      document.activeElement === last ||
+      !dialogRef.current.contains(document.activeElement)
+    ) {
       e.preventDefault();
       first.focus();
     }
   };
   if (!open) return null;
-  const maxWidth = size === 'lg' ? 'max-w-3xl' : size === 'xl' ? 'max-w-5xl' : size === 'sm' ? 'max-w-md' : 'max-w-xl';
+  const maxWidth =
+    size === 'lg'
+      ? 'max-w-3xl'
+      : size === 'xl'
+        ? 'max-w-5xl'
+        : size === 'sm'
+          ? 'max-w-md'
+          : 'max-w-xl';
   return createPortal(
     <dialog
       ref={dialogRef}
@@ -370,12 +441,17 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
       }}
       className="lux-modal-backdrop fixed inset-0 m-0 flex h-[100dvh] max-h-none w-screen max-w-none items-center justify-center border-0 bg-black/45 p-4 text-ink backdrop-blur-[2px] outline-none backdrop:bg-transparent"
       onClick={(e) => {
-        if (e.target === e.currentTarget && openOverlayStack[openOverlayStack.length - 1] === dialogRef.current) {
+        if (
+          e.target === e.currentTarget &&
+          openOverlayStack[openOverlayStack.length - 1] === dialogRef.current
+        ) {
           onClose?.();
         }
       }}
     >
-      <div className={`lux-modal-panel max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}>
+      <div
+        className={`lux-modal-panel max-h-[90dvh] w-full overflow-y-auto border border-border bg-canvas shadow-2xl ${maxWidth}`}
+      >
         <div className="sticky top-0 z-10 flex items-start justify-between border-b border-border bg-canvas px-6 py-4">
           <div>
             <h2 id={titleId} className="font-serif text-2xl font-semibold text-ink">
@@ -399,7 +475,15 @@ export function Modal({ open, onClose, title, subtitle, children, size = 'md', r
   );
 }
 
-export function Drawer({ open, onClose, title, side = 'left', className = '', children, returnFocusTo = null }) {
+export function Drawer({
+  open,
+  onClose,
+  title,
+  side = 'left',
+  className = '',
+  children,
+  returnFocusTo = null,
+}) {
   const panelRef = useRef(null);
   const returnFocusToRef = useRef(returnFocusTo);
   const onCloseRef = useRef(onClose);
@@ -575,9 +659,12 @@ export function LoadingSkeleton({ rows = 4, className = '' }) {
   );
 }
 
-export function ProductGridSkeleton({ count = 8 }) {
+export function ProductGridSkeleton({
+  count = 8,
+  gridClassName = 'grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4',
+}) {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4" role="status" aria-label="Đang tải sản phẩm">
+    <div className={gridClassName} role="status" aria-label="Đang tải sản phẩm">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="space-y-3">
           <div className="lux-shimmer aspect-[3/4] w-full" />
@@ -603,7 +690,10 @@ export function EmptyState({ title = 'Chưa có dữ liệu', description, actio
 
 export function ErrorState({ message = 'Không thể tải dữ liệu.', onRetry }) {
   return (
-    <div role="alert" className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center">
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center border border-red-200 bg-red-50/40 px-6 py-12 text-center"
+    >
       <AlertTriangle className="h-9 w-9 stroke-[1.4] text-red-700" />
       <p className="mt-3 text-sm font-medium text-red-900">{message}</p>
       {onRetry && (
@@ -622,7 +712,8 @@ export function Pagination({ pagination, onPageChange }) {
   const goTo = (nextPage) => {
     onPageChange(nextPage);
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
     }
   };
   return (
@@ -656,13 +747,18 @@ export function Pagination({ pagination, onPageChange }) {
   );
 }
 
-export function ProductCard({ product, isWishlisted = false, onToggleWishlist }) {
+export const ProductCard = memo(function ProductCard({
+  product,
+  isWishlisted = false,
+  onToggleWishlist,
+}) {
   const minP = Number(product.minPrice ?? product.min_price ?? 0);
   const maxP = Number(product.maxPrice ?? product.max_price ?? minP);
   const imgUrl = product.primaryImageUrl || product.primary_image_url;
   const optimizedImgUrl = optimizeImageUrl(imgUrl, { width: 520, quality: 75 });
   const isStudioCutout = isStudioCutoutUrl(imgUrl);
-  const inStock = product.inStock ?? Number(product.totalAvailable ?? product.total_available ?? 0) > 0;
+  const inStock =
+    product.inStock ?? Number(product.totalAvailable ?? product.total_available ?? 0) > 0;
 
   return (
     <article className="lux-card-lift group flex flex-col bg-canvas">
@@ -706,7 +802,9 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
             aria-label={isWishlisted ? 'Bỏ khỏi yêu thích' : 'Thêm vào yêu thích'}
             className="absolute top-2.5 right-2.5 flex h-9 w-9 cursor-pointer items-center justify-center border border-border/70 bg-canvas/92 text-ink backdrop-blur-xs transition-all duration-200 hover:scale-105 hover:border-ink hover:bg-ink hover:text-canvas active:scale-90 sm:top-3 sm:right-3"
           >
-            <Heart className={`h-4 w-4 transition-transform duration-200 ${isWishlisted ? 'scale-110 fill-red-600 text-red-600' : ''}`} />
+            <Heart
+              className={`h-4 w-4 transition-transform duration-200 ${isWishlisted ? 'scale-110 fill-red-600 text-red-600' : ''}`}
+            />
           </button>
         )}
       </div>
@@ -730,4 +828,4 @@ export function ProductCard({ product, isWishlisted = false, onToggleWishlist })
       </div>
     </article>
   );
-}
+});

@@ -1,5 +1,8 @@
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
-const VND_EXACT_FORMATTER = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const VND_EXACT_FORMATTER = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
 
 export function formatVnd(amount) {
   if (amount == null || amount === '') return '0 ₫';

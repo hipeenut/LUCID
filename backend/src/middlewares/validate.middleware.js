@@ -5,9 +5,15 @@ export const bigIntIdSchema = z
   .string()
   .regex(/^[1-9][0-9]*$/, 'ID phải là chuỗi số nguyên dương hợp lệ.');
 
-export const cartSelectionSchema = z.array(bigIntIdSchema.refine(
-  (id) => id.length < 19 || (id.length === 19 && id <= "9223372036854775807"), 'ID exceeds bigint range.'
-)).min(1).refine((ids) => new Set(ids).size === ids.length, 'Duplicate cart item ID.');
+export const cartSelectionSchema = z
+  .array(
+    bigIntIdSchema.refine(
+      (id) => id.length < 19 || (id.length === 19 && id <= '9223372036854775807'),
+      'ID exceeds bigint range.'
+    )
+  )
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length, 'Duplicate cart item ID.');
 
 export const moneyInputSchema = z.union([
   z.number().nonnegative(),
@@ -28,7 +34,11 @@ export function validate({ body, query, params } = {}) {
         const parsed = params.safeParse(req.params);
         if (!parsed.success) {
           return next(
-            AppError.badRequest('VALIDATION_ERROR', 'Tham số đường dẫn không hợp lệ.', formatZodIssues(parsed.error))
+            AppError.badRequest(
+              'VALIDATION_ERROR',
+              'Tham số đường dẫn không hợp lệ.',
+              formatZodIssues(parsed.error)
+            )
           );
         }
         req.validatedParams = parsed.data;
@@ -37,7 +47,11 @@ export function validate({ body, query, params } = {}) {
         const parsed = query.safeParse(req.query);
         if (!parsed.success) {
           return next(
-            AppError.badRequest('VALIDATION_ERROR', 'Tham số truy vấn không hợp lệ.', formatZodIssues(parsed.error))
+            AppError.badRequest(
+              'VALIDATION_ERROR',
+              'Tham số truy vấn không hợp lệ.',
+              formatZodIssues(parsed.error)
+            )
           );
         }
         req.validatedQuery = parsed.data;
@@ -46,7 +60,11 @@ export function validate({ body, query, params } = {}) {
         const parsed = body.safeParse(req.body);
         if (!parsed.success) {
           return next(
-            AppError.badRequest('VALIDATION_ERROR', 'Dữ liệu gửi lên không hợp lệ.', formatZodIssues(parsed.error))
+            AppError.badRequest(
+              'VALIDATION_ERROR',
+              'Dữ liệu gửi lên không hợp lệ.',
+              formatZodIssues(parsed.error)
+            )
           );
         }
         req.validatedBody = parsed.data;

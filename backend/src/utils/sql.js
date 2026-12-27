@@ -53,14 +53,12 @@ export function generateDocCode(prefix) {
  */
 export async function insertWithDocCodeRetry(
   client,
-  {
-    constraintName,
-    generateCode,
-    insertFn,
-    maxAttempts = DEFAULT_DOC_CODE_MAX_ATTEMPTS,
-  }
+  { constraintName, generateCode, insertFn, maxAttempts = DEFAULT_DOC_CODE_MAX_ATTEMPTS }
 ) {
-  const attemptsLimit = Math.max(1, Math.min(10, Number(maxAttempts) || DEFAULT_DOC_CODE_MAX_ATTEMPTS));
+  const attemptsLimit = Math.max(
+    1,
+    Math.min(10, Number(maxAttempts) || DEFAULT_DOC_CODE_MAX_ATTEMPTS)
+  );
   for (let attempt = 1; attempt <= attemptsLimit; attempt += 1) {
     const savepoint = `sp_doc_code_${attempt}`;
     const code = generateCode(attempt);

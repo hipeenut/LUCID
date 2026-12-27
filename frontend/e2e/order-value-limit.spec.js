@@ -1,11 +1,22 @@
 import { expect, test } from '@playwright/test';
 import { api, login, selectedLines } from './helpers.js';
 
-test('checkout blocks gross merchandise over the limit even with a voucher', async ({ page, browser }) => {
+test('checkout blocks gross merchandise over the limit even with a voucher', async ({
+  page,
+  browser,
+}) => {
   const admin = await browser.newPage();
-  const setLimit = (orderValueLimit) => api(admin, 'patch', '/admin/membership/tiers/MEMBER', {
-    minimumSpend: '0', orderValueLimit,
-  }, 204);
+  const setLimit = (orderValueLimit) =>
+    api(
+      admin,
+      'patch',
+      '/admin/membership/tiers/MEMBER',
+      {
+        minimumSpend: '0',
+        orderValueLimit,
+      },
+      204
+    );
   await login(admin, 'admin');
   await login(page, 'customer1');
   await api(page, 'delete', '/cart', undefined, 204);
@@ -13,7 +24,9 @@ test('checkout blocks gross merchandise over the limit even with a voucher', asy
     const product = await api(page, 'get', '/products/giay-loafer-da-be-aurelia');
     const { variantId } = product.variants.find((variant) => variant.availableQuantity > 0);
     await api(page, 'post', '/cart/items', { variantId, quantity: 1 });
-    const before = await api(page, 'post', '/checkout/preview', { selectedCartItemIds: await selectedLines(page),});
+    const before = await api(page, 'post', '/checkout/preview', {
+      selectedCartItemIds: await selectedLines(page),
+    });
     const initialLimit = (BigInt(before.subtotal.split('.')[0]) - 1n).toString();
     await setLimit(initialLimit);
 

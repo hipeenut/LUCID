@@ -48,7 +48,9 @@ describe('T39.2 Deployment & Runtime Configuration Verification', () => {
     vi.resetModules();
     vi.stubEnv('DB_SSL', 'true');
     vi.stubEnv('JWT_REFRESH_SECRET', 'a_very_strong_test_access_secret_at_least_32_chars');
-    await expect(import('../src/config/env.js')).rejects.toThrow('distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET');
+    await expect(import('../src/config/env.js')).rejects.toThrow(
+      'distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET'
+    );
   });
 
   it('backend env.js supports optional DB_SSL_CA / DB_SSL_CA_BASE64 and strips conflicting sslmode for verified Supabase TLS', async () => {
@@ -59,7 +61,10 @@ describe('T39.2 Deployment & Runtime Configuration Verification', () => {
       'DATABASE_URL',
       'postgresql://lucid_test_user:change_me_local_dev_only@db.example.invalid:6543/postgres?sslmode=require'
     );
-    vi.stubEnv('DB_SSL_CA', '-----BEGIN CERTIFICATE-----\\nTEST_CA_BODY\\n-----END CERTIFICATE-----');
+    vi.stubEnv(
+      'DB_SSL_CA',
+      '-----BEGIN CERTIFICATE-----\\nTEST_CA_BODY\\n-----END CERTIFICATE-----'
+    );
     vi.stubEnv('JWT_ACCESS_SECRET', 'a_very_strong_test_access_secret_at_least_32_chars');
     vi.stubEnv('JWT_REFRESH_SECRET', 'b_very_strong_test_refresh_secret_at_least_32_chars');
 
@@ -70,7 +75,10 @@ describe('T39.2 Deployment & Runtime Configuration Verification', () => {
       rejectUnauthorized: true,
       ca: '-----BEGIN CERTIFICATE-----\nTEST_CA_BODY\n-----END CERTIFICATE-----',
     });
-    const probeClient = new pg.Client({ connectionString: env.db.connectionString, ssl: env.db.ssl });
+    const probeClient = new pg.Client({
+      connectionString: env.db.connectionString,
+      ssl: env.db.ssl,
+    });
     expect(probeClient.connectionParameters.ssl?.rejectUnauthorized).toBe(true);
     expect(probeClient.connectionParameters.ssl?.ca).toBe(
       '-----BEGIN CERTIFICATE-----\nTEST_CA_BODY\n-----END CERTIFICATE-----'
