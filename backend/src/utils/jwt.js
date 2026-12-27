@@ -8,12 +8,25 @@ export const CSRF_COOKIE = 'lucid_csrf_token';
 
 function parseDurationMs(expr, fallbackMs) {
   if (typeof expr === 'number' && Number.isFinite(expr) && expr > 0) return expr * 1000;
-  const match = String(expr || '').trim().match(/^(\d+)\s*([smhd])$/i);
+  const match = String(expr || '')
+    .trim()
+    .match(/^(\d+)\s*([smhd])$/i);
   if (!match) return fallbackMs;
   const amount = Number(match[1]);
   const unit = match[2].toLowerCase();
   const mult = { s: 1000, m: 60 * 1000, h: 3600 * 1000, d: 24 * 3600 * 1000 }[unit];
   return amount > 0 && mult ? amount * mult : fallbackMs;
+}
+
+export function hashToken(token) {
+  return crypto
+    .createHash('sha256')
+    .update(String(token || ''), 'utf8')
+    .digest('hex');
+}
+
+export function getRefreshExpiresMs() {
+  return parseDurationMs(env.jwt.refreshExpiresIn, 7 * 24 * 60 * 60 * 1000);
 }
 
 export function signAccessToken(payload) {

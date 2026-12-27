@@ -1,0 +1,25 @@
+# LUCID Fashion Boutique
+
+> Multi-brand minimalist fashion storefront & backoffice platform (Vietnam COD e-commerce, curated apparel & footwear catalog, membership tiers, flash sales, inventory & order fulfillment).
+
+## Public Storefront
+- Home: https://lucid-fashion-boutique.vercel.app/
+- Product Catalog: https://lucid-fashion-boutique.vercel.app/products
+- Women's Collection: https://lucid-fashion-boutique.vercel.app/products?gender=WOMEN
+- Men's Collection: https://lucid-fashion-boutique.vercel.app/products?gender=MEN
+- Partner Brands Directory: https://lucid-fashion-boutique.vercel.app/brands
+- Flash Sale: https://lucid-fashion-boutique.vercel.app/flash-sale
+
+## Public Read-Only REST API (JSON)
+- Health: https://lucid-fashion-boutique.vercel.app/api/v1/health
+- Featured Products: https://lucid-fashion-boutique.vercel.app/api/v1/products/featured?limit=12
+- Catalog Search & Filters: https://lucid-fashion-boutique.vercel.app/api/v1/products?page=1&limit=12
+- Product Detail: https://lucid-fashion-boutique.vercel.app/api/v1/products/{slug}
+- Categories: https://lucid-fashion-boutique.vercel.app/api/v1/categories
+- Brands: https://lucid-fashion-boutique.vercel.app/api/v1/brands
+- Active Flash Sales: https://lucid-fashion-boutique.vercel.app/api/v1/flash-sales
+
+## Store Policies
+- Payment method: Cash on Delivery (COD) in VND
+- Standard shipping fee: 30,000 VND
+- Return & exchange window: 7 days after delivery

@@ -8,18 +8,18 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, ErrorState, LoadingSkeleton } from '../../components/ui/UIKit.jsx';
 import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatDate, formatVnd, GENDER_LABELS } from '../../utils/format.js';
-import { handleOptimizedImageError, isStudioCutoutUrl, optimizeImageUrl } from '../../utils/imageUrl.js';
+import { isSafeExternalUrl } from '../../utils/constants.js';
+import {
+  handleOptimizedImageError,
+  isStudioCutoutUrl,
+  optimizeImageUrl,
+} from '../../utils/imageUrl.js';
 
 export function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated, isCustomer } = useAuth();
-  const {
-    cart,
-    addToCart,
-    wishlistIds,
-    toggleWishlist,
-  } = useCart();
+  const { cart, addToCart, wishlistIds, toggleWishlist } = useCart();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
@@ -38,7 +38,9 @@ export function ProductDetailPage() {
     try {
       const data = await api.get(`/products/${slug}`);
       setProduct(data);
-      const firstAvail = (data.variants || []).find((v) => (v.availableQuantity ?? v.quantityAvailable ?? 0) > 0) || data.variants?.[0];
+      const firstAvail =
+        (data.variants || []).find((v) => (v.availableQuantity ?? v.quantityAvailable ?? 0) > 0) ||
+        data.variants?.[0];
       if (firstAvail) {
         setSelectedColorId(firstAvail.colorId);
         setSelectedSizeId(firstAvail.sizeId);
@@ -60,7 +62,11 @@ export function ProductDetailPage() {
     const map = new Map();
     for (const v of product.variants) {
       if (!map.has(v.colorId)) {
-        map.set(v.colorId, { colorId: v.colorId, colorName: v.colorName, hexCode: v.colorHex || v.hexCode });
+        map.set(v.colorId, {
+          colorId: v.colorId,
+          colorName: v.colorName,
+          hexCode: v.colorHex || v.hexCode,
+        });
       }
     }
     return [...map.values()];
@@ -82,8 +88,16 @@ export function ProductDetailPage() {
 
   const activePromo = useMemo(() => {
     if (!selectedVariant || !product?.activePromotions) return null;
-    const found = product.activePromotions.find((p) => String(p.variantId) === String(selectedVariant.variantId)) || null;
-    if (found && found.type === 'FLASH_SALE' && found.quotaRemaining != null && Number(found.quotaRemaining) <= 0) {
+    const found =
+      product.activePromotions.find(
+        (p) => String(p.variantId) === String(selectedVariant.variantId)
+      ) || null;
+    if (
+      found &&
+      found.type === 'FLASH_SALE' &&
+      found.quotaRemaining != null &&
+      Number(found.quotaRemaining) <= 0
+    ) {
       return null;
     }
     return found;
@@ -109,9 +123,14 @@ export function ProductDetailPage() {
   const handleSelectColor = (colorId) => {
     setSelectedColorId(colorId);
     const matches = (product?.variants || []).filter((v) => v.colorId === colorId);
+    const sameSizeInStock = matches.find(
+      (v) => v.sizeId === selectedSizeId && (v.availableQuantity ?? v.quantityAvailable ?? 0) > 0
+    );
+    const firstInStock = matches.find((v) => (v.availableQuantity ?? v.quantityAvailable ?? 0) > 0);
     const sameSize = matches.find((v) => v.sizeId === selectedSizeId);
-    if (!sameSize && matches[0]) {
-      setSelectedSizeId(matches[0].sizeId);
+    const chosen = sameSizeInStock || firstInStock || sameSize || matches[0];
+    if (chosen) {
+      setSelectedSizeId(chosen.sizeId);
     }
     setQty(1);
   };
@@ -123,10 +142,14 @@ export function ProductDetailPage() {
       return;
     }
     if (!isCustomer) {
-      toast.error('Tài khoản nhân sự không thực hiện mua hàng. Vui lòng dùng tài khoản Khách hàng.');
+      toast.error(
+        'Tài khoản nhân sự không thực hiện mua hàng. Vui lòng dùng tài khoản Khách hàng.'
+      );
       return;
     }
-    const avail = selectedVariant ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0) : 0;
+    const avail = selectedVariant
+      ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0)
+      : 0;
     if (!selectedVariant || avail <= 0) {
       toast.error('Phiên bản này hiện đã hết hàng.');
       return;
@@ -135,7 +158,9 @@ export function ProductDetailPage() {
     try {
       await addToCart(selectedVariant.variantId, effectiveQty);
       setQty(1);
-      toast.success(`Đã thêm ${effectiveQty} × ${product.name} (${selectedVariant.sizeCode}) vào giỏ hàng.`);
+      toast.success(
+        `Đã thêm ${effectiveQty} × ${product.name} (${selectedVariant.sizeCode}) vào giỏ hàng.`
+      );
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -175,7 +200,9 @@ export function ProductDetailPage() {
   const selectedAvailable = selectedVariant
     ? (selectedVariant.availableQuantity ?? selectedVariant.quantityAvailable ?? 0)
     : 0;
-  const alreadyInCart = cart?.items?.find((item) => String(item.variantId) === String(selectedVariant?.variantId))?.quantity || 0;
+  const alreadyInCart =
+    cart?.items?.find((item) => String(item.variantId) === String(selectedVariant?.variantId))
+      ?.quantity || 0;
   const availableToAdd = Math.max(0, selectedAvailable - alreadyInCart);
   const maxQty = Math.max(1, availableToAdd);
   const effectiveQty = Math.min(qty, maxQty);
@@ -183,7 +210,10 @@ export function ProductDetailPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-strong">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-strong"
+      >
         <Link to="/" className="hover:text-ink">
           Trang chủ
         </Link>
@@ -255,9 +285,13 @@ export function ProductDetailPage() {
               >
                 {product.brand.name}
               </Link>
-              <span className="text-xs text-muted-strong">{GENDER_LABELS[product.gender] || product.gender}</span>
+              <span className="text-xs text-muted-strong">
+                {GENDER_LABELS[product.gender] || product.gender}
+              </span>
             </div>
-            <h1 className="mt-2 font-serif text-3xl font-semibold text-ink sm:text-4xl">{product.name}</h1>
+            <h1 className="mt-2 font-serif text-3xl font-semibold text-ink sm:text-4xl">
+              {product.name}
+            </h1>
 
             <div className="mt-2.5 flex items-center gap-3 text-xs text-muted-strong">
               <span className="inline-flex items-center gap-1 font-medium text-ink">
@@ -265,7 +299,8 @@ export function ProductDetailPage() {
                 {product.ratingSummary?.average ?? product.reviewSummary?.averageRating ?? 0} / 5
               </span>
               <span>
-                ({product.ratingSummary?.count ?? product.reviewSummary?.totalReviews ?? 0} đánh giá đã xác thực)
+                ({product.ratingSummary?.count ?? product.reviewSummary?.totalReviews ?? 0} đánh giá
+                đã xác thực)
               </span>
             </div>
           </div>
@@ -273,12 +308,16 @@ export function ProductDetailPage() {
           {/* Price & Active Promo */}
           <div className="border-y border-border py-4">
             <div className="flex items-baseline gap-3 tabular-nums">
-              <span className="text-2xl font-semibold text-ink">{formatVnd(displayPrices.final)}</span>
+              <span className="text-2xl font-semibold text-ink">
+                {formatVnd(displayPrices.final)}
+              </span>
               {product.priceBasis === 'SIMULATED_VND' && (
                 <span className="text-xs text-muted-strong">Giá mô phỏng</span>
               )}
               {displayPrices.hasDiscount && (
-                <span className="text-base text-muted line-through">{formatVnd(displayPrices.original)}</span>
+                <span className="text-base text-muted line-through">
+                  {formatVnd(displayPrices.original)}
+                </span>
               )}
             </div>
             {activePromo && (
@@ -287,7 +326,9 @@ export function ProductDetailPage() {
                   <Zap className="h-3.5 w-3.5" />
                   {activePromo.name}
                   {activePromo.discountType === 'PERCENT' && (
-                    <span className="font-semibold text-red-700">(-{Number(activePromo.discountValue)}%)</span>
+                    <span className="font-semibold text-red-700">
+                      (-{Number(activePromo.discountValue)}%)
+                    </span>
                   )}
                   {activePromo.type === 'FLASH_SALE' && activePromo.quotaRemaining != null && (
                     <span className="ml-1 text-ink">(Còn {activePromo.quotaRemaining} suất)</span>
@@ -317,9 +358,12 @@ export function ProductDetailPage() {
                   <button
                     key={c.colorId}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => handleSelectColor(c.colorId)}
-                    className={`inline-flex min-h-[38px] items-center gap-2 border px-3 text-xs transition-colors ${
-                      active ? 'border-ink bg-ink text-canvas' : 'border-border bg-canvas text-ink hover:border-ink'
+                    className={`inline-flex min-h-[38px] cursor-pointer items-center gap-2 border px-3 text-xs transition-colors ${
+                      active
+                        ? 'border-ink bg-ink text-canvas'
+                        : 'border-border bg-canvas text-ink hover:border-ink'
                     }`}
                   >
                     {c.hexCode && (
@@ -346,11 +390,12 @@ export function ProductDetailPage() {
                   <button
                     key={v.variantId}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       setSelectedSizeId(v.sizeId);
                       setQty(1);
                     }}
-                    className={`min-h-[40px] min-w-[48px] border px-3 text-xs font-medium transition-colors ${
+                    className={`min-h-[40px] min-w-[48px] cursor-pointer border px-3 text-xs font-medium transition-colors ${
                       active
                         ? 'border-ink bg-ink text-canvas'
                         : outOfStock
@@ -359,6 +404,7 @@ export function ProductDetailPage() {
                     }`}
                   >
                     {v.sizeCode}
+                    {outOfStock && <span className="sr-only"> (Hết hàng)</span>}
                   </button>
                 );
               })}
@@ -427,14 +473,53 @@ export function ProductDetailPage() {
               <Heart className={`h-5 w-5 ${isWishlisted ? 'fill-red-600 text-red-600' : ''}`} />
             </button>
           </div>
+          {selectedAvailable > 0 && availableToAdd === 0 && (
+            <p role="status" className="text-xs font-medium text-amber-800">
+              Bạn đã thêm tối đa {selectedAvailable} sản phẩm khả dụng của phiên bản này vào giỏ
+              hàng.
+            </p>
+          )}
           {/* Description */}
           {product.attribution && (
             <p className="text-xs text-muted-strong">
               Tư liệu sản phẩm và ảnh: {product.attribution.credit}.{' '}
-              <a className="underline" href={product.attribution.sourceUrl} target="_blank" rel="noopener noreferrer">Hồ sơ nguồn</a>{' · '}
-              <a className="underline" href={product.attribution.datasetUrl} target="_blank" rel="noopener noreferrer">Bộ dữ liệu</a>{' · '}
-              <a className="underline" href={product.attribution.licenseUrl} target="_blank" rel="noopener noreferrer">Giấy phép</a>.
-              Ảnh có thể được xoay, thay kích thước và chuyển sang WebP để hiển thị.
+              {isSafeExternalUrl(product.attribution.sourceUrl) && (
+                <>
+                  <a
+                    className="underline"
+                    href={product.attribution.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Hồ sơ nguồn
+                  </a>
+                  {' · '}
+                </>
+              )}
+              {isSafeExternalUrl(product.attribution.datasetUrl) && (
+                <>
+                  <a
+                    className="underline"
+                    href={product.attribution.datasetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Bộ dữ liệu
+                  </a>
+                  {' · '}
+                </>
+              )}
+              {isSafeExternalUrl(product.attribution.licenseUrl) && (
+                <a
+                  className="underline"
+                  href={product.attribution.licenseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Giấy phép
+                </a>
+              )}
+              . Ảnh có thể được xoay, thay kích thước và chuyển sang WebP để hiển thị.
             </p>
           )}
           {product.description && (
@@ -454,12 +539,16 @@ export function ProductDetailPage() {
       <Reveal as="section" className="mt-16 border-t border-border pt-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Đánh giá thực tế</p>
+            <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+              Đánh giá thực tế
+            </p>
             <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">
               Khách hàng đã mua nói gì ({product.reviews?.length || 0})
             </h2>
           </div>
-          <p className="text-xs text-muted-strong">Chỉ khách hàng đã nhận hàng thành công mới có thể đánh giá.</p>
+          <p className="text-xs text-muted-strong">
+            Chỉ khách hàng đã nhận hàng thành công mới có thể đánh giá.
+          </p>
         </div>
 
         {!product.reviews || product.reviews.length === 0 ? (
@@ -486,7 +575,9 @@ export function ProductDetailPage() {
                   </div>
                   <span className="text-xs text-muted">{formatDate(rv.createdAt)}</span>
                 </div>
-                {rv.content && <p className="mt-2 text-sm leading-relaxed text-muted-strong">{rv.content}</p>}
+                {rv.content && (
+                  <p className="mt-2 text-sm leading-relaxed text-muted-strong">{rv.content}</p>
+                )}
               </div>
             ))}
           </div>

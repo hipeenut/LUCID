@@ -20,30 +20,49 @@ export function MembershipHistory({ endpoint }) {
   useEffect(() => {
     let active = true;
     setResult({ loading: true });
-    api.get(endpoint, { query: { page, limit: 10 } })
-      .then((data) => { if (active) setResult(data); })
-      .catch((error) => { if (active) setResult({ error: error.message }); });
-    return () => { active = false; };
+    api
+      .get(endpoint, { query: { page, limit: 10 } })
+      .then((data) => {
+        if (active) setResult(data);
+      })
+      .catch((error) => {
+        if (active) setResult({ error: error.message });
+      });
+    return () => {
+      active = false;
+    };
   }, [endpoint, page, retry]);
 
   if (result.loading) return <LoadingSkeleton rows={3} />;
-  if (result.error) return <ErrorState message={result.error} onRetry={() => setRetry((value) => value + 1)} />;
+  if (result.error)
+    return <ErrorState message={result.error} onRetry={() => setRetry((value) => value + 1)} />;
 
   return (
     <>
       {result.data.length ? (
         <ol className="divide-y divide-border border border-border bg-canvas">
           {result.data.map((entry) => (
-            <li key={entry.historyId} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
+            <li
+              key={entry.historyId}
+              className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm"
+            >
               <div>
-                <p className="font-medium">{entry.oldTier ? `${entry.oldTier} → ${entry.newTier}` : entry.newTier}</p>
-                <p className="text-xs text-muted-strong">{REASONS[entry.reason] || entry.reason} · {formatVndExact(entry.spending)}</p>
+                <p className="font-medium">
+                  {entry.oldTier ? `${entry.oldTier} → ${entry.newTier}` : entry.newTier}
+                </p>
+                <p className="text-xs text-muted-strong">
+                  {REASONS[entry.reason] || entry.reason} · {formatVndExact(entry.spending)}
+                </p>
               </div>
-              <time dateTime={entry.createdAt} className="text-xs text-muted-strong">{formatDateTime(entry.createdAt)}</time>
+              <time dateTime={entry.createdAt} className="text-xs text-muted-strong">
+                {formatDateTime(entry.createdAt)}
+              </time>
             </li>
           ))}
         </ol>
-      ) : <EmptyState title="Chưa có lịch sử thay đổi hạng" />}
+      ) : (
+        <EmptyState title="Chưa có lịch sử thay đổi hạng" />
+      )}
       <Pagination pagination={result.pagination} onPageChange={setPage} />
     </>
   );

@@ -31,7 +31,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     await owner.connect();
 
     const login = async (email) => {
-      const res = await request(app).post('/api/v1/auth/login').send({ email, password: DEMO_PASSWORD });
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email, password: DEMO_PASSWORD });
       expect(res.status).toBe(200);
       return res.body;
     };
@@ -42,16 +44,20 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     orderStaffToken = (await login('orders@lucid.local')).accessToken;
     warehouseToken = (await login('warehouse@lucid.local')).accessToken;
     promoToken = (await login('promo@lucid.local')).accessToken;
-    const custReg = await request(app).post('/api/v1/auth/register').send({
-      email: `audit-026-${Date.now()}@lucid.test`,
-      fullName: 'Khách kiểm thử 026',
-      password: DEMO_PASSWORD,
-    });
+    const custReg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: `audit-026-${Date.now()}@lucid.test`,
+        fullName: 'Khách kiểm thử 026',
+        password: DEMO_PASSWORD,
+      });
     expect(custReg.status).toBe(201);
     customerToken = custReg.body.accessToken;
     customerId = custReg.body.user?.userId || custReg.body.userId;
     if (!customerId) {
-      const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${customerToken}`);
+      const me = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${customerToken}`);
       customerId = me.body.user?.userId || me.body.userId;
     }
 
@@ -71,7 +77,10 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     addressId = addrRes.body.addressId;
 
     const slug = `audit-026-${Date.now()}`;
-    const { rows: [v] } = await owner.query(`
+    const {
+      rows: [v],
+    } = await owner.query(
+      `
       WITH prod AS (
         INSERT INTO products (category_id, brand_id, name, slug, gender, status)
         SELECT category_id, brand_id, 'Audit 026 Fixture', $1, 'UNISEX', 'ACTIVE'
@@ -82,10 +91,14 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       INSERT INTO product_variants (product_id, color_id, size_id, sku, selling_price, status)
       SELECT prod.product_id, opts.color_id, opts.size_id, upper($1), 900000, 'ACTIVE'
       FROM prod CROSS JOIN opts RETURNING variant_id
-    `, [slug]);
+    `,
+      [slug]
+    );
     variantId = v.variant_id;
     await owner.query('INSERT INTO inventory (variant_id) VALUES ($1)', [variantId]);
-    const { rows: [rec] } = await owner.query(
+    const {
+      rows: [rec],
+    } = await owner.query(
       `INSERT INTO stock_receipts (receipt_code, supplier_id, created_by)
        SELECT $1, min(supplier_id), $2 FROM suppliers RETURNING receipt_id`,
       [`RC-${slug}`, adminId]
@@ -110,13 +123,17 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
   });
 
   it('BUG-H01: /admin/reports/membership & vw_membership_tier_summary reconcile with independent SQL and enforce RBAC', async () => {
-    const res = await request(app).get('/api/v1/admin/reports/membership').set('Authorization', `Bearer ${adminToken}`);
+    const res = await request(app)
+      .get('/api/v1/admin/reports/membership')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
     expect(res.body.tiers).toHaveLength(4);
     expect(res.body.tiers.map((t) => t.tier_code)).toEqual(['MEMBER', 'SILVER', 'GOLD', 'DIAMOND']);
 
     // Independent SQL reconciliation against fn_membership_spending & customer_memberships
-    const { rows: [indep] } = await owner.query(`
+    const {
+      rows: [indep],
+    } = await owner.query(`
       SELECT count(*)::int AS total_customers,
              COALESCE(SUM(public.fn_membership_spending(ur.user_id)), 0.00)::numeric(15,2)::text AS total_spend
       FROM user_roles ur JOIN roles r USING (role_id) WHERE r.role_code = 'CUSTOMER'
@@ -125,9 +142,13 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     expect(res.body.summary.totalNetSpend).toBe(indep.total_spend);
 
     // RBAC: non-ADMIN denied
-    const orderDenied = await request(app).get('/api/v1/admin/reports/membership').set('Authorization', `Bearer ${orderStaffToken}`);
+    const orderDenied = await request(app)
+      .get('/api/v1/admin/reports/membership')
+      .set('Authorization', `Bearer ${orderStaffToken}`);
     expect(orderDenied.status).toBe(403);
-    const custDenied = await request(app).get('/api/v1/admin/reports/membership').set('Authorization', `Bearer ${customerToken}`);
+    const custDenied = await request(app)
+      .get('/api/v1/admin/reports/membership')
+      .set('Authorization', `Bearer ${customerToken}`);
     expect(custDenied.status).toBe(403);
   });
 
@@ -148,7 +169,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     createdOrderIds.push(ord.body.order_id);
 
     // ADMIN and ORDER_STAFF can read pending-orders report; WAREHOUSE_STAFF & CUSTOMER denied
-    const adminPending = await request(app).get('/api/v1/admin/reports/pending-orders').set('Authorization', `Bearer ${adminToken}`);
+    const adminPending = await request(app)
+      .get('/api/v1/admin/reports/pending-orders')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(adminPending.status).toBe(200);
     const custRow = adminPending.body.data.find((r) => String(r.user_id) === String(customerId));
     expect(custRow).toBeTruthy();
@@ -156,9 +179,13 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     expect(custRow.pending_order_limit).toBe(5);
     expect(custRow.remaining_slots).toBe(5 - custRow.pending_order_count);
 
-    const orderPending = await request(app).get('/api/v1/admin/reports/pending-orders').set('Authorization', `Bearer ${orderStaffToken}`);
+    const orderPending = await request(app)
+      .get('/api/v1/admin/reports/pending-orders')
+      .set('Authorization', `Bearer ${orderStaffToken}`);
     expect(orderPending.status).toBe(200);
-    const whDenied = await request(app).get('/api/v1/admin/reports/pending-orders').set('Authorization', `Bearer ${warehouseToken}`);
+    const whDenied = await request(app)
+      .get('/api/v1/admin/reports/pending-orders')
+      .set('Authorization', `Bearer ${warehouseToken}`);
     expect(whDenied.status).toBe(403);
 
     // Customers report supports ?tier= and includes tier_code/tier_name/pending_order_count
@@ -177,15 +204,23 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       expect(lastPage.status).toBe(200);
       allMemberRows = allMemberRows.concat(lastPage.body.data);
     }
-    expect(allMemberRows.some((r) => String(r.user_id) === String(customerId) && r.pending_order_count >= 1)).toBe(true);
+    expect(
+      allMemberRows.some(
+        (r) => String(r.user_id) === String(customerId) && r.pending_order_count >= 1
+      )
+    ).toBe(true);
 
     // Dashboard scoping
-    const adminDash = await request(app).get('/api/v1/admin/dashboard').set('Authorization', `Bearer ${adminToken}`);
+    const adminDash = await request(app)
+      .get('/api/v1/admin/dashboard')
+      .set('Authorization', `Bearer ${adminToken}`);
     expect(adminDash.status).toBe(200);
     expect(adminDash.body.membership?.tiers).toHaveLength(4);
     expect(adminDash.body.pendingQueue?.summary.totalPendingOrders).toBeGreaterThanOrEqual(1);
 
-    const orderDash = await request(app).get('/api/v1/admin/dashboard').set('Authorization', `Bearer ${orderStaffToken}`);
+    const orderDash = await request(app)
+      .get('/api/v1/admin/dashboard')
+      .set('Authorization', `Bearer ${orderStaffToken}`);
     expect(orderDash.status).toBe(200);
     expect(orderDash.body.membership).toBeUndefined();
     expect(orderDash.body.pendingQueue?.summary.totalPendingOrders).toBeGreaterThanOrEqual(1);
@@ -203,19 +238,31 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       expect(tiers.rows).toHaveLength(4);
       const pending = await reader.query('SELECT * FROM vw_pending_orders_summary');
       expect(Array.isArray(pending.rows)).toBe(true);
-      const custs = await reader.query('SELECT user_id, tier_code, net_spend, pending_order_count FROM vw_customer_statistics LIMIT 5');
+      const custs = await reader.query(
+        'SELECT user_id, tier_code, net_spend, pending_order_count FROM vw_customer_statistics LIMIT 5'
+      );
       expect(custs.rows.length).toBeGreaterThan(0);
 
-      await expect(reader.query('SELECT public.fn_membership_spending($1)', [customerId])).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT public.fn_cart_sku_limit($1)', [customerId])).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT public.fn_assert_order_value_limit($1, 1000)', [customerId])).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(/permission denied/i);
+      await expect(
+        reader.query('SELECT public.fn_membership_spending($1)', [customerId])
+      ).rejects.toThrow(/permission denied/i);
+      await expect(
+        reader.query('SELECT public.fn_cart_sku_limit($1)', [customerId])
+      ).rejects.toThrow(/permission denied/i);
+      await expect(
+        reader.query('SELECT public.fn_assert_order_value_limit($1, 1000)', [customerId])
+      ).rejects.toThrow(/permission denied/i);
+      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
     } finally {
       await reader.end();
     }
 
     // Also verify lucid_app cannot directly execute internal trigger functions
-    const { rows: [privs] } = await pool.query(`
+    const {
+      rows: [privs],
+    } = await pool.query(`
       SELECT
         to_regprocedure('public.fn_enforce_cart_sku_growth()') IS NOT NULL AS cart_trig,
         has_function_privilege('lucid_app', 'public.fn_enforce_order_value_limit()', 'EXECUTE') AS ord_trig,
@@ -230,14 +277,16 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     await owner.query('BEGIN');
     try {
       await owner.query('SAVEPOINT sp_null_total');
-      await expect(owner.query('SELECT public.fn_assert_order_value_limit($1, NULL)', [customerId])).rejects.toThrow(
-        /ORDER_VALUE_LIMIT_EXCEEDED/
-      );
+      await expect(
+        owner.query('SELECT public.fn_assert_order_value_limit($1, NULL)', [customerId])
+      ).rejects.toThrow(/ORDER_VALUE_LIMIT_EXCEEDED/);
       await owner.query('ROLLBACK TO SAVEPOINT sp_null_total');
 
       await owner.query('SAVEPOINT sp_upd_total');
       await expect(
-        owner.query('UPDATE public.orders SET subtotal = 999999999.00 WHERE order_id = $1', [orderId])
+        owner.query('UPDATE public.orders SET subtotal = 999999999.00 WHERE order_id = $1', [
+          orderId,
+        ])
       ).rejects.toThrow(/ORDER_VALUE_LIMIT_EXCEEDED/);
       await owner.query('ROLLBACK TO SAVEPOINT sp_upd_total');
     } finally {
@@ -337,7 +386,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     // Trigger auto-removes product from recommended_products when deactivated, and blocks re-adding INACTIVE
     const targetId = fifteenIds[14];
     try {
-      await owner.query(`UPDATE products SET status = 'INACTIVE' WHERE product_id = $1`, [targetId]);
+      await owner.query(`UPDATE products SET status = 'INACTIVE' WHERE product_id = $1`, [
+        targetId,
+      ]);
       const afterDeact = await request(app).get('/api/v1/products/recommended');
       expect(afterDeact.status).toBe(200);
       expect(afterDeact.body.data.map((r) => String(r.productId))).not.toContain(targetId);
@@ -354,7 +405,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
   });
 
   it('Migration 028: Dedicated flash_sales table applies per-product %, stacks with Voucher, deducts & releases quota on cancel', async () => {
-    const { rows: [prod] } = await owner.query(`
+    const {
+      rows: [prod],
+    } = await owner.query(`
       SELECT p.product_id, p.slug, pv.variant_id, pv.selling_price
       FROM products p
       JOIN product_variants pv ON pv.product_id = p.product_id AND pv.status = 'ACTIVE'
@@ -366,7 +419,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     expect(prod).toBeTruthy();
 
     // Clean any existing flash sales on this product
-    await owner.query("UPDATE flash_sales SET status = 'ENDED' WHERE product_id = $1", [prod.product_id]);
+    await owner.query("UPDATE flash_sales SET status = 'ENDED' WHERE product_id = $1", [
+      prod.product_id,
+    ]);
 
     // RBAC: customer denied
     const denied = await request(app)
@@ -420,7 +475,10 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
 
     const detail = await request(app).get(`/api/v1/products/${prod.slug}`);
     expect(detail.status).toBe(200);
-    expect(detail.body.flashSale).toMatchObject({ flashSaleId: String(fsId), stackableWithVoucher: true });
+    expect(detail.body.flashSale).toMatchObject({
+      flashSaleId: String(fsId),
+      stackableWithVoucher: true,
+    });
 
     // Create a stackable voucher and checkout with BOTH Flash Sale + Voucher!
     const vCode = `FSSTACK${Date.now().toString().slice(-5)}`;
@@ -472,7 +530,11 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const preview = await request(app)
       .post('/api/v1/checkout/preview')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, freshToken),
+        addressId: addr.body.addressId,
+        voucherCode: vCode,
+      });
     expect(preview.status, JSON.stringify(preview.body)).toBe(200);
     expect(Number(preview.body.directDiscountAmount)).toBeGreaterThan(0);
     expect(Number(preview.body.voucherDiscountAmount)).toBe(50000);
@@ -482,11 +544,17 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const orderRes = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${freshToken}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, freshToken), addressId: addr.body.addressId, voucherCode: vCode });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, freshToken),
+        addressId: addr.body.addressId,
+        voucherCode: vCode,
+      });
     expect(orderRes.status, JSON.stringify(orderRes.body)).toBe(201);
 
     // Quota incremented to 2
-    const { rows: [afterBuy] } = await owner.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
+    const {
+      rows: [afterBuy],
+    } = await owner.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
     expect(afterBuy.quantity_used).toBe(2);
 
     // Cancel order -> sp_cancel_order atomically releases flash_sales.quantity_used back to 0!
@@ -496,7 +564,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       .send({ reason: 'Kiểm thử hoàn suất Flash Sale' });
     expect(cancelRes.status, JSON.stringify(cancelRes.body)).toBe(200);
 
-    const { rows: [afterCancel] } = await owner.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
+    const {
+      rows: [afterCancel],
+    } = await owner.query('SELECT quantity_used FROM flash_sales WHERE flash_sale_id = $1', [fsId]);
     expect(afterCancel.quantity_used).toBe(0);
 
     await owner.query("UPDATE flash_sales SET status = 'ENDED' WHERE flash_sale_id = $1", [fsId]);
@@ -506,13 +576,19 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const sharp = (await import('sharp')).default;
     const portraitBuf = await sharp({
       create: { width: 400, height: 600, channels: 3, background: { r: 20, g: 20, b: 20 } },
-    }).jpeg().toBuffer();
+    })
+      .jpeg()
+      .toBuffer();
     const squareBuf = await sharp({
       create: { width: 500, height: 500, channels: 3, background: { r: 20, g: 20, b: 20 } },
-    }).jpeg().toBuffer();
+    })
+      .jpeg()
+      .toBuffer();
     const landscapeBuf = await sharp({
       create: { width: 800, height: 450, channels: 3, background: { r: 25, g: 25, b: 25 } },
-    }).jpeg().toBuffer();
+    })
+      .jpeg()
+      .toBuffer();
 
     // Non-admin rejected
     const forbidden = await request(app)
@@ -597,7 +673,11 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const created = await request(app)
       .post('/api/v1/admin/brands')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Atelier Test Banner', slug, description: 'Kiểm thử cắt ảnh banner thương hiệu' });
+      .send({
+        name: 'Atelier Test Banner',
+        slug,
+        description: 'Kiểm thử cắt ảnh banner thương hiệu',
+      });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body.bannerImageUrl).toBeNull();
     expect(created.body.bannerOriginalImageUrl).toBeNull();
@@ -605,7 +685,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
 
     const tallImage = await sharp({
       create: { width: 600, height: 900, channels: 3, background: { r: 45, g: 30, b: 20 } },
-    }).png().toBuffer();
+    })
+      .png()
+      .toBuffer();
 
     try {
       // Non-admin cannot upload brand banner
@@ -653,7 +735,12 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       expect(recropped.status, JSON.stringify(recropped.body)).toBe(200);
       expect(recropped.body.bannerOriginalImageUrl).toBe(preservedOriginalUrl);
       expect(recropped.body.bannerImageUrl).not.toBe(firstCroppedUrl);
-      expect(recropped.body.bannerCropConfig).toMatchObject({ x: 0.1, y: 0.5, width: 0.8, height: 0.2 });
+      expect(recropped.body.bannerCropConfig).toMatchObject({
+        x: 0.1,
+        y: 0.5,
+        width: 0.8,
+        height: 0.2,
+      });
 
       // Delete banner -> reverts cleanly to null (solid black backdrop)
       const cleared = await request(app)
@@ -672,7 +759,9 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
     const { default: sharp } = await import('sharp');
     const wideImage = await sharp({
       create: { width: 1600, height: 1000, channels: 3, background: { r: 18, g: 16, b: 14 } },
-    }).jpeg().toBuffer();
+    })
+      .jpeg()
+      .toBuffer();
 
     await owner.query('DELETE FROM hero_banners');
     try {
@@ -718,7 +807,12 @@ describe('v1.1.0 Reporting Views, Security Hardening & Audit Remediations (026)'
       expect(recropped.body.originalImageUrl).toBe(originalUrl);
       expect(recropped.body.imageUrl).not.toBe(firstCroppedUrl);
       expect(recropped.body.width).toBeGreaterThan(recropped.body.height);
-      expect(recropped.body.cropConfig).toMatchObject({ x: 0.05, y: 0.05, width: 0.9, height: 0.81 });
+      expect(recropped.body.cropConfig).toMatchObject({
+        x: 0.05,
+        y: 0.05,
+        width: 0.9,
+        height: 0.81,
+      });
     } finally {
       await owner.query('DELETE FROM hero_banners');
     }

@@ -27,7 +27,8 @@ export function SystemStatusPage() {
         </p>
         <h1 className="mt-3 font-serif text-4xl font-normal tracking-[0.2em]">L U C I D</h1>
         <p className="mt-4 text-sm leading-relaxed text-muted-strong">
-          Kiểm tra trực tiếp trạng thái hoạt động của máy chủ API và kết nối cơ sở dữ liệu PostgreSQL.
+          Kiểm tra trực tiếp trạng thái hoạt động của máy chủ API và kết nối cơ sở dữ liệu
+          PostgreSQL.
         </p>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">

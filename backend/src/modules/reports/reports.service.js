@@ -97,7 +97,10 @@ export async function getRevenueReport({ granularity = 'day', from = null, to = 
     };
   }
 
-  const res = await pool.query(`SELECT * FROM vw_daily_revenue ${where} ORDER BY report_date ASC`, params);
+  const res = await pool.query(
+    `SELECT * FROM vw_daily_revenue ${where} ORDER BY report_date ASC`,
+    params
+  );
   return {
     granularity: 'day',
     timezone: 'Asia/Ho_Chi_Minh',
@@ -263,7 +266,9 @@ export async function getInventoryReport() {
        FROM vw_inventory_summary`
     ),
     pool.query('SELECT * FROM vw_low_stock LIMIT 50'),
-    pool.query('SELECT * FROM vw_inventory_summary ORDER BY inventory_value DESC, variant_id ASC LIMIT 30'),
+    pool.query(
+      'SELECT * FROM vw_inventory_summary ORDER BY inventory_value DESC, variant_id ASC LIMIT 30'
+    ),
   ]);
 
   return {
@@ -273,14 +278,24 @@ export async function getInventoryReport() {
   };
 }
 
-export async function getCustomersReport({ page, limit, offset, from = null, to = null, tier = null }) {
+export async function getCustomersReport({
+  page,
+  limit,
+  offset,
+  from = null,
+  to = null,
+  tier = null,
+}) {
   if (!from && !to) {
     const whereTier = tier ? 'WHERE tier_code = $1' : '';
     const countParams = tier ? [tier] : [];
     const dataParams = tier ? [tier, limit, offset] : [limit, offset];
     const limitOffsetSql = tier ? 'LIMIT $2 OFFSET $3' : 'LIMIT $1 OFFSET $2';
     const [countRes, dataRes] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS total FROM vw_customer_statistics ${whereTier}`, countParams),
+      pool.query(
+        `SELECT COUNT(*)::int AS total FROM vw_customer_statistics ${whereTier}`,
+        countParams
+      ),
       pool.query(
         `SELECT * FROM vw_customer_statistics ${whereTier} ORDER BY net_spend DESC, user_id ASC ${limitOffsetSql}`,
         dataParams
@@ -401,7 +416,7 @@ export async function getMembershipReport() {
 
 export async function getPendingOrdersReport() {
   const res = await pool.query(
-    'SELECT * FROM vw_pending_orders_summary ORDER BY pending_order_count DESC, oldest_pending_at ASC, user_id ASC'
+    'SELECT * FROM vw_pending_orders_summary ORDER BY pending_order_count DESC, oldest_pending_at ASC, user_id ASC LIMIT 500'
   );
   const totals = res.rows.reduce(
     (acc, r) => ({
@@ -422,7 +437,9 @@ export async function getPendingOrdersReport() {
       customersWithPending: totals.customersWithPending,
       customersAtLimit: totals.customersAtLimit,
       totalPendingOrders: totals.totalPendingOrders,
-      totalPendingAmount: totals.totalPendingAmount.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+      totalPendingAmount: totals.totalPendingAmount
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+        .toFixed(2),
     },
     data: res.rows,
   };
@@ -430,7 +447,7 @@ export async function getPendingOrdersReport() {
 
 export async function getPromotionsReport({ from = null, to = null } = {}) {
   if (!from && !to) {
-    const res = await pool.query('SELECT * FROM vw_promotion_performance');
+    const res = await pool.query('SELECT * FROM vw_promotion_performance LIMIT 500');
     return { data: res.rows };
   }
 
@@ -463,7 +480,8 @@ export async function getPromotionsReport({ from = null, to = null } = {}) {
      WHERE ($2::date IS NULL OR (pr.start_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $2::date)
        AND ($1::date IS NULL OR (pr.end_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $1::date)
      GROUP BY pr.promotion_id
-     ORDER BY pr.promotion_id DESC`,
+     ORDER BY pr.promotion_id DESC
+     LIMIT 500`,
     [from, to]
   );
   return { data: res.rows };
@@ -475,11 +493,15 @@ export async function getOrderStatusReport({ from = null, to = null }) {
 
   if (from) {
     params.push(from);
-    conditions.push(`(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $${params.length}::date`);
+    conditions.push(
+      `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $${params.length}::date`
+    );
   }
   if (to) {
     params.push(to);
-    conditions.push(`(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $${params.length}::date`);
+    conditions.push(
+      `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $${params.length}::date`
+    );
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const res = await pool.query(
@@ -503,12 +525,28 @@ export async function getDashboardOverview(roles = []) {
 
   const payload = { roles };
 
-  if (isAdmin) {
-    const [rev, prof, mem] = await Promise.all([
-      getRevenueReport({ granularity: 'month' }),
-      getProfitReport({}),
-      getMembershipReport(),
+  // P1 Optimization: run all independent role-authorized dashboard queries concurrently
+  const [rev, prof, mem, statusCounts, pendingReport, pendingReturns, inv, promos] =
+    await Promise.all([
+      isAdmin ? getRevenueReport({ granularity: 'month' }) : null,
+      isAdmin ? getProfitReport({}) : null,
+      isAdmin ? getMembershipReport() : null,
+      isOrder ? getOrderStatusReport({}) : null,
+      isOrder ? getPendingOrdersReport() : null,
+      isOrder || isWarehouse
+        ? pool.query(
+            `SELECT COUNT(*) FILTER (WHERE status = 'REQUESTED')::int AS requested,
+                  COUNT(*) FILTER (WHERE status = 'APPROVED')::int AS approved,
+                  COUNT(*) FILTER (WHERE status = 'RECEIVED')::int AS received,
+                  COUNT(*) FILTER (WHERE status = 'INSPECTED')::int AS inspected
+           FROM returns`
+          )
+        : null,
+      isWarehouse ? getInventoryReport() : null,
+      isPromo ? getPromotionsReport() : null,
     ]);
+
+  if (isAdmin) {
     payload.revenue = rev;
     payload.profit = prof;
     payload.membership = { summary: mem.summary, tiers: mem.tiers };
@@ -516,10 +554,6 @@ export async function getDashboardOverview(roles = []) {
 
   // M-08: Align with ACCESS_MATRIX — orderStatus & pendingQueue are ADMIN/ORDER_STAFF only; pendingReturns is shared with WAREHOUSE_STAFF
   if (isOrder) {
-    const [statusCounts, pendingReport] = await Promise.all([
-      getOrderStatusReport({}),
-      getPendingOrdersReport(),
-    ]);
     payload.orderStatus = statusCounts.data;
     payload.pendingQueue = {
       summary: pendingReport.summary,
@@ -528,23 +562,14 @@ export async function getDashboardOverview(roles = []) {
   }
 
   if (isOrder || isWarehouse) {
-    const pendingReturns = await pool.query(
-      `SELECT COUNT(*) FILTER (WHERE status = 'REQUESTED')::int AS requested,
-              COUNT(*) FILTER (WHERE status = 'APPROVED')::int AS approved,
-              COUNT(*) FILTER (WHERE status = 'RECEIVED')::int AS received,
-              COUNT(*) FILTER (WHERE status = 'INSPECTED')::int AS inspected
-       FROM returns`
-    );
     payload.pendingReturns = pendingReturns.rows[0];
   }
 
   if (isWarehouse) {
-    const inv = await getInventoryReport();
     payload.inventory = { summary: inv.summary, lowStock: inv.lowStock.slice(0, 10) };
   }
 
   if (isPromo) {
-    const promos = await getPromotionsReport();
     payload.promotions = promos.data.slice(0, 10);
   }
 

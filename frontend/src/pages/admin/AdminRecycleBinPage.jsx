@@ -47,10 +47,7 @@ const PURGE_PRESETS = [
   'Sai danh mục / nhập nhầm',
 ];
 
-const RESTORE_PRESETS = [
-  'Khôi phục dữ liệu hoạt động',
-  'Mở bán trở lại',
-];
+const RESTORE_PRESETS = ['Khôi phục dữ liệu hoạt động', 'Mở bán trở lại'];
 
 function PurgeImpactBox({ impact }) {
   if (!impact) return null;
@@ -102,6 +99,7 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
   const { rows, action } = dialog;
   const purge = action === 'purge';
   const [detail, setDetail] = useState(null);
+  const [bulkImpact, setBulkImpact] = useState(null);
   const [reason, setReason] = useState(
     purge ? PURGE_PRESETS[0] : action === 'restore' ? RESTORE_PRESETS[0] : ''
   );
@@ -113,20 +111,49 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
   const single = rows.length === 1;
   const blocked = detail?.[action + 'Reason'];
   useEffect(() => {
-    if (!single) return;
     let active = true;
-    api
-      .get(`/admin/recycle-bin/${rows[0].kind}/${rows[0].id}`)
-      .then((data) => {
-        if (active) setDetail(data);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
+    if (single) {
+      api
+        .get(`/admin/recycle-bin/${rows[0].kind}/${rows[0].id}`)
+        .then((data) => {
+          if (active) setDetail(data);
+        })
+        .catch((err) => {
+          if (active) setError(err.message);
+        });
+    } else if (purge && rows.length > 1) {
+      Promise.all(
+        rows
+          .slice(0, 25)
+          .map((r) => api.get(`/admin/recycle-bin/${r.kind}/${r.id}`).catch(() => null))
+      ).then((details) => {
+        if (!active) return;
+        const agg = {
+          childCategories: 0,
+          products: 0,
+          variants: 0,
+          vouchers: 0,
+          stockOnHandToWriteOff: 0,
+          historicalOrdersPreserved: 0,
+          historicalReceiptsPreserved: 0,
+        };
+        for (const d of details) {
+          if (!d?.purgeImpact) continue;
+          agg.childCategories += Number(d.purgeImpact.childCategories || 0);
+          agg.products += Number(d.purgeImpact.products || 0);
+          agg.variants += Number(d.purgeImpact.variants || 0);
+          agg.vouchers += Number(d.purgeImpact.vouchers || 0);
+          agg.stockOnHandToWriteOff += Number(d.purgeImpact.stockOnHandToWriteOff || 0);
+          agg.historicalOrdersPreserved += Number(d.purgeImpact.historicalOrdersPreserved || 0);
+          agg.historicalReceiptsPreserved += Number(d.purgeImpact.historicalReceiptsPreserved || 0);
+        }
+        setBulkImpact(agg);
       });
+    }
     return () => {
       active = false;
     };
-  }, [rows, single]);
+  }, [rows, single, purge]);
 
   async function submit(event) {
     event.preventDefault();
@@ -197,7 +224,9 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
           : `Đã khôi phục thành công ${succeeded} bản ghi.`
       );
     } else if (succeeded > 0) {
-      toast.info(`Đã xử lý ${succeeded}/${changes.length} bản ghi (${blockedCount} bản ghi bị chặn).`);
+      toast.info(
+        `Đã xử lý ${succeeded}/${changes.length} bản ghi (${blockedCount} bản ghi bị chặn).`
+      );
     } else if (changes.length > 0) {
       toast.error(changes[0].reason || 'Không thể xử lý bản ghi đã chọn.');
     }
@@ -275,6 +304,7 @@ function ArchiveDialog({ dialog, close, refresh, trigger }) {
             </ul>
           )}
           {purge && detail && !blocked && <PurgeImpactBox impact={detail.purgeImpact} />}
+          {purge && !single && bulkImpact && <PurgeImpactBox impact={bulkImpact} />}
           {action !== 'detail' && !blocked && (
             <>
               {purge ? (
@@ -566,7 +596,7 @@ export function AdminRecycleBinPage() {
           <Pagination
             pagination={{
               page: query.page,
-              totalPages: Math.ceil(data.total / data.limit),
+              totalPages: Math.ceil(data.total / (data.limit || 15)),
               total: data.total,
             }}
             onPageChange={(page) => setQuery({ ...query, page })}

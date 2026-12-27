@@ -11,7 +11,9 @@ describe('Storefront Enhancements: Saved Vouchers Wallet, Flash Sale Grouping & 
   const tokens = {};
 
   async function loginAs(email) {
-    const res = await request(app).post('/api/v1/auth/login').send({ email, password: demoPassword });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email, password: demoPassword });
     expect(res.status).toBe(200);
     return res.body.accessToken;
   }
@@ -137,14 +139,18 @@ describe('Storefront Enhancements: Saved Vouchers Wallet, Flash Sale Grouping & 
         startAt: new Date(now.getTime() - 3600_000).toISOString(),
         endAt: new Date(now.getTime() + 86400_000).toISOString(),
         status: 'ACTIVE',
-        products: variantIds.slice(0, 3).map((vid) => ({ variantId: String(vid), quantityLimit: 10 })),
+        products: variantIds
+          .slice(0, 3)
+          .map((vid) => ({ variantId: String(vid), quantityLimit: 10 })),
       });
     expect(fsRes.status).toBe(201);
     const promotionId = fsRes.body.promotionId;
 
     const publicFs = await request(app).get('/api/v1/flash-sales');
     expect(publicFs.status).toBe(200);
-    const forPromo = publicFs.body.data.filter((item) => String(item.promotionId) === String(promotionId));
+    const forPromo = publicFs.body.data.filter(
+      (item) => String(item.promotionId) === String(promotionId)
+    );
     expect(forPromo).toHaveLength(1);
     expect(String(forPromo[0].productId)).toBe(String(productId));
     expect(Number(forPromo[0].variantCount)).toBe(3);

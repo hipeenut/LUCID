@@ -54,7 +54,11 @@ async function uploadToCloudinary(buffer, detected) {
   const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
 
   const form = new FormData();
-  form.append('file', new Blob([buffer], { type: detected.mime }), `${crypto.randomUUID()}${detected.ext}`);
+  form.append(
+    'file',
+    new Blob([buffer], { type: detected.mime }),
+    `${crypto.randomUUID()}${detected.ext}`
+  );
   form.append('folder', folder);
   form.append('timestamp', String(timestamp));
   form.append('api_key', apiKey);
@@ -207,10 +211,16 @@ export async function prepareProductImage(file, { optimize = false } = {}) {
   }
 
   // Decode before storage. Header-only checks cannot detect truncated images.
-  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[
+    detected.mime
+  ];
   let decodedBuffer;
   try {
-    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 16000000, animated: false });
+    const image = sharp(file.buffer, {
+      failOn: 'warning',
+      limitInputPixels: 16000000,
+      animated: false,
+    });
     const meta = await image.metadata();
     if (
       meta.format !== expectedSharpFormat ||
@@ -223,10 +233,16 @@ export async function prepareProductImage(file, { optimize = false } = {}) {
       throw new Error('Invalid image dimensions or format');
     }
     image.rotate();
-    if (optimize) image.resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).withIccProfile('srgb');
+    if (optimize)
+      image
+        .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+        .withIccProfile('srgb');
     decodedBuffer = await image.toBuffer();
   } catch {
-    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh bị hỏng hoặc vượt giới hạn 16 triệu pixel / 8192 px mỗi chiều. Chỉ nhận JPEG, PNG, WebP tĩnh.');
+    throw AppError.badRequest(
+      'INVALID_IMAGE_DATA',
+      'Ảnh bị hỏng hoặc vượt giới hạn 16 triệu pixel / 8192 px mỗi chiều. Chỉ nhận JPEG, PNG, WebP tĩnh.'
+    );
   }
   if (decodedBuffer.length > env.storage.maxSizeBytes) {
     throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh sau xử lý vượt giới hạn dung lượng.');
@@ -249,12 +265,18 @@ export async function prepareHeroBannerImage(file) {
     );
   }
 
-  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[
+    detected.mime
+  ];
   let decodedBuffer;
   let finalWidth;
   let finalHeight;
   try {
-    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const image = sharp(file.buffer, {
+      failOn: 'warning',
+      limitInputPixels: 25000000,
+      animated: false,
+    });
     const meta = await image.metadata();
     if (
       meta.format !== expectedSharpFormat ||
@@ -277,7 +299,10 @@ export async function prepareHeroBannerImage(file) {
     finalHeight = info.height;
   } catch (err) {
     if (err instanceof AppError) throw err;
-    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh bìa bị hỏng hoặc vượt giới hạn kích thước cho phép.');
+    throw AppError.badRequest(
+      'INVALID_IMAGE_DATA',
+      'Ảnh bìa bị hỏng hoặc vượt giới hạn kích thước cho phép.'
+    );
   }
 
   if (!(finalWidth > finalHeight)) {
@@ -370,17 +395,26 @@ export async function readOwnedImageBuffer(imageUrl) {
     try {
       return await fs.readFile(path.join(env.storage.uploadDir, base));
     } catch {
-      throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy tệp ảnh banner gốc trên máy chủ.');
+      throw AppError.notFound(
+        'ORIGINAL_BANNER_NOT_FOUND',
+        'Không tìm thấy tệp ảnh banner gốc trên máy chủ.'
+      );
     }
   }
-  if (['supabase', 'netlify-blobs'].includes(env.storage.driver) && imageUrl.startsWith('/api/v1/uploads/')) {
+  if (
+    ['supabase', 'netlify-blobs'].includes(env.storage.driver) &&
+    imageUrl.startsWith('/api/v1/uploads/')
+  ) {
     const asset = await readUploadedImage(path.basename(imageUrl));
     if (!asset?.buffer) {
       throw AppError.notFound('ORIGINAL_BANNER_NOT_FOUND', 'Không tìm thấy ảnh banner gốc.');
     }
     return asset.buffer;
   }
-  throw AppError.badRequest('ORIGINAL_BANNER_UNREADABLE', 'Không hỗ trợ đọc lại ảnh gốc với cấu hình lưu trữ hiện tại.');
+  throw AppError.badRequest(
+    'ORIGINAL_BANNER_UNREADABLE',
+    'Không hỗ trợ đọc lại ảnh gốc với cấu hình lưu trữ hiện tại.'
+  );
 }
 
 export function normalizeBannerCrop(rawCrop, origWidth, origHeight, targetAspect = 16 / 9) {
@@ -457,12 +491,21 @@ export async function prepareBrandBannerSource(file) {
   }
   const detected = detectImageType(file.buffer);
   if (!detected) {
-    throw AppError.badRequest('INVALID_IMAGE_TYPE', 'Chỉ chấp nhận định dạng ảnh hợp lệ JPEG, PNG hoặc WebP.');
+    throw AppError.badRequest(
+      'INVALID_IMAGE_TYPE',
+      'Chỉ chấp nhận định dạng ảnh hợp lệ JPEG, PNG hoặc WebP.'
+    );
   }
 
-  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[detected.mime];
+  const expectedSharpFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[
+    detected.mime
+  ];
   try {
-    const image = sharp(file.buffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const image = sharp(file.buffer, {
+      failOn: 'warning',
+      limitInputPixels: 25000000,
+      animated: false,
+    });
     const meta = await image.metadata();
     if (
       meta.format !== expectedSharpFormat ||
@@ -482,7 +525,10 @@ export async function prepareBrandBannerSource(file) {
       .toBuffer({ resolveWithObject: true });
 
     if (data.length > env.storage.maxSizeBytes) {
-      throw AppError.badRequest('FILE_TOO_LARGE', 'Ảnh gốc sau chuẩn hóa vượt giới hạn dung lượng 5 MB.');
+      throw AppError.badRequest(
+        'FILE_TOO_LARGE',
+        'Ảnh gốc sau chuẩn hóa vượt giới hạn dung lượng 5 MB.'
+      );
     }
     return {
       buffer: data,
@@ -492,19 +538,30 @@ export async function prepareBrandBannerSource(file) {
     };
   } catch (err) {
     if (err instanceof AppError) throw err;
-    throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh banner bị hỏng hoặc vượt giới hạn kích thước cho phép.');
+    throw AppError.badRequest(
+      'INVALID_IMAGE_DATA',
+      'Ảnh banner bị hỏng hoặc vượt giới hạn kích thước cho phép.'
+    );
   }
 }
 
 export async function renderCroppedBrandBanner(originalBuffer, rawCrop = null) {
   try {
-    const image = sharp(originalBuffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false });
+    const image = sharp(originalBuffer, {
+      failOn: 'warning',
+      limitInputPixels: 25000000,
+      animated: false,
+    });
     const meta = await image.metadata();
     if (!meta.width || !meta.height) {
       throw AppError.badRequest('INVALID_IMAGE_DATA', 'Ảnh banner gốc không hợp lệ.');
     }
     const { normalizedCrop, extract } = normalizeBannerCrop(rawCrop, meta.width, meta.height);
-    const { data, info } = await sharp(originalBuffer, { failOn: 'warning', limitInputPixels: 25000000, animated: false })
+    const { data, info } = await sharp(originalBuffer, {
+      failOn: 'warning',
+      limitInputPixels: 25000000,
+      animated: false,
+    })
       .extract(extract)
       .resize({ width: 1920, height: 1080, fit: 'inside', withoutEnlargement: true })
       .withIccProfile('srgb')

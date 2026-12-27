@@ -35,7 +35,10 @@ export function errorMiddleware(err, req, res, _next) {
   }
 
   if (handled.statusCode >= 500) {
-    logger.error({ err: err?.message, path: req.originalUrl, method: req.method }, 'Unhandled API error');
+    logger.error(
+      { err: err?.message, path: req.originalUrl, method: req.method },
+      'Unhandled API error'
+    );
   }
 
   const payload = {

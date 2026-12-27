@@ -17,39 +17,73 @@ export function createMembershipRouter() {
   router.get('/membership/me', authenticate, customer, async (req, res) => {
     res.json(await memberships.getMembership(req.user.userId));
   });
-  router.get('/membership/me/history', authenticate, customer, validate({ query: paginationQuery }), async (req, res) => {
-    res.json(await memberships.getMembershipHistory(req.user.userId, parsePagination(req.validatedQuery)));
-  });
+  router.get(
+    '/membership/me/history',
+    authenticate,
+    customer,
+    validate({ query: paginationQuery }),
+    async (req, res) => {
+      res.json(
+        await memberships.getMembershipHistory(req.user.userId, parsePagination(req.validatedQuery))
+      );
+    }
+  );
 
   router.get('/admin/membership/tiers', authenticate, admin, async (_req, res) => {
     res.json({ data: await memberships.listTiers() });
   });
-  router.patch('/admin/membership/tiers/:code', authenticate, admin, validate({
-    params: z.object({ code: tierCode }),
-    body: z.strictObject({
-      minimumSpend: money,
-      cartSkuLimit: z.number().int().optional(), // Deprecated compatibility input; ignored.
-      orderValueLimit: money,
+  router.patch(
+    '/admin/membership/tiers/:code',
+    authenticate,
+    admin,
+    validate({
+      params: z.object({ code: tierCode }),
+      body: z.strictObject({
+        minimumSpend: money,
+        cartSkuLimit: z.number().int().optional(), // Deprecated compatibility input; ignored.
+        orderValueLimit: money,
+      }),
     }),
-  }), async (req, res) => {
-    await memberships.updateTier(req.user.userId, req.validatedParams.code, req.validatedBody);
-    res.status(204).end();
-  });
-  router.get('/admin/membership/customers', authenticate, admin, validate({
-    query: paginationQuery.extend({
-      search: z.string().trim().max(120).optional(),
-      tier: z.union([tierCode, z.literal('')]).optional().transform((v) => (v ? v : undefined)),
+    async (req, res) => {
+      await memberships.updateTier(req.user.userId, req.validatedParams.code, req.validatedBody);
+      res.status(204).end();
+    }
+  );
+  router.get(
+    '/admin/membership/customers',
+    authenticate,
+    admin,
+    validate({
+      query: paginationQuery.extend({
+        search: z.string().trim().max(120).optional(),
+        tier: z
+          .union([tierCode, z.literal('')])
+          .optional()
+          .transform((v) => (v ? v : undefined)),
+      }),
     }),
-  }), async (req, res) => {
-    const query = req.validatedQuery;
-    res.json(await memberships.listCustomers({ ...query, ...parsePagination(query) }));
-  });
-  router.get('/admin/membership/customers/:userId/history', authenticate, admin, validate({
-    params: z.object({ userId: bigIntIdSchema }),
-    query: paginationQuery,
-  }), async (req, res) => {
-    res.json(await memberships.getCustomerMembershipHistory(req.validatedParams.userId, parsePagination(req.validatedQuery)));
-  });
+    async (req, res) => {
+      const query = req.validatedQuery;
+      res.json(await memberships.listCustomers({ ...query, ...parsePagination(query) }));
+    }
+  );
+  router.get(
+    '/admin/membership/customers/:userId/history',
+    authenticate,
+    admin,
+    validate({
+      params: z.object({ userId: bigIntIdSchema }),
+      query: paginationQuery,
+    }),
+    async (req, res) => {
+      res.json(
+        await memberships.getCustomerMembershipHistory(
+          req.validatedParams.userId,
+          parsePagination(req.validatedQuery)
+        )
+      );
+    }
+  );
 
   return router;
 }

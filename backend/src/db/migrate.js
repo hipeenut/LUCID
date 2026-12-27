@@ -47,11 +47,10 @@ export function getMigrationDbConfig(target = 'dev') {
   }
   return {
     host: isTest ? process.env.TEST_DB_HOST || 'localhost' : process.env.DB_HOST || 'localhost',
-    port: Number.parseInt(
-      (isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT) || '5432',
-      10
-    ),
-    database: isTest ? process.env.TEST_DB_NAME || 'lucid_test' : process.env.DB_NAME || 'lucid_dev',
+    port: Number.parseInt((isTest ? process.env.TEST_DB_PORT : process.env.DB_PORT) || '5432', 10),
+    database: isTest
+      ? process.env.TEST_DB_NAME || 'lucid_test'
+      : process.env.DB_NAME || 'lucid_dev',
     user: isTest ? process.env.TEST_DB_USER || 'postgres' : process.env.DB_USER || 'postgres',
     password: isTest ? process.env.TEST_DB_PASSWORD || '' : process.env.DB_PASSWORD || '',
     ssl,
@@ -61,9 +60,12 @@ export function getMigrationDbConfig(target = 'dev') {
 export async function runMigrations({ target = 'dev', migrationsDir } = {}) {
   const dir = migrationsDir || path.join(projectRoot, 'database', 'migrations');
   const config = getMigrationDbConfig(target);
-  if (process.env.NODE_ENV === 'test' && (config.connectionString ||
+  if (
+    process.env.NODE_ENV === 'test' &&
+    (config.connectionString ||
       !['localhost', '127.0.0.1', '::1'].includes(config.host) ||
-      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(config.database))) {
+      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(config.database))
+  ) {
     throw new Error('Test migrations require an explicitly named local test database.');
   }
   const client = new pg.Client(config);

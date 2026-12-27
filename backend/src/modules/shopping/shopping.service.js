@@ -15,7 +15,8 @@ export async function listWishlist(userId) {
      JOIN categories c ON c.category_id = p.category_id
      JOIN brands b ON b.brand_id = p.brand_id
      WHERE w.user_id = $1
-     ORDER BY w.created_at DESC`,
+     ORDER BY w.created_at DESC
+     LIMIT 200`,
     [userId]
   );
   return res.rows.map((r) => ({
@@ -50,12 +51,17 @@ export async function addWishlist(userId, productId) {
 }
 
 export async function removeWishlist(userId, productId) {
-  await pool.query('DELETE FROM wishlists WHERE user_id = $1 AND product_id = $2', [userId, productId]);
+  await pool.query('DELETE FROM wishlists WHERE user_id = $1 AND product_id = $2', [
+    userId,
+    productId,
+  ]);
 }
 
 // ==================== ACTIVE CART ====================
 async function lockActiveCart(client, userId) {
-  const { rows: [cart] } = await client.query(
+  const {
+    rows: [cart],
+  } = await client.query(
     "SELECT cart_id FROM carts WHERE user_id = $1 AND status = 'ACTIVE' FOR UPDATE",
     [userId]
   );
@@ -74,7 +80,10 @@ async function ensureActiveCartId(client, userId) {
     );
     if (ins.rowCount > 0) return ins.rows[0].cart_id;
   }
-  throw AppError.conflict('CART_CONCURRENT_UPDATE', 'Giỏ hàng đang được cập nhật đồng thời. Vui lòng thử lại.');
+  throw AppError.conflict(
+    'CART_CONCURRENT_UPDATE',
+    'Giỏ hàng đang được cập nhật đồng thời. Vui lòng thử lại.'
+  );
 }
 
 export async function getCart(userId) {
@@ -145,7 +154,7 @@ export async function getCart(userId) {
 
 export async function addCartItem(userId, { variantId, quantity }) {
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+    await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
     const vRes = await client.query(
       `SELECT pv.variant_id, pv.selling_price, pv.status AS v_status, p.status AS p_status,
               cat.status AS c_status, b.status AS b_status, co.status AS co_status, sz.status AS sz_status, inv.quantity_available
@@ -169,7 +178,10 @@ export async function addCartItem(userId, { variantId, quantity }) {
       v.co_status !== 'ACTIVE' ||
       v.sz_status !== 'ACTIVE'
     ) {
-      throw AppError.notFound('VARIANT_NOT_AVAILABLE', 'Biến thể sản phẩm không tồn tại hoặc đã ngừng bán.');
+      throw AppError.notFound(
+        'VARIANT_NOT_AVAILABLE',
+        'Biến thể sản phẩm không tồn tại hoặc đã ngừng bán.'
+      );
     }
 
     const cartId = await ensureActiveCartId(client, userId);
@@ -191,11 +203,10 @@ export async function addCartItem(userId, { variantId, quantity }) {
         existing.rows[0].cart_item_id,
       ]);
     } else {
-      await client.query('INSERT INTO cart_items (cart_id, variant_id, quantity) VALUES ($1, $2, $3)', [
-        cartId,
-        variantId,
-        newQty,
-      ]);
+      await client.query(
+        'INSERT INTO cart_items (cart_id, variant_id, quantity) VALUES ($1, $2, $3)',
+        [cartId, variantId, newQty]
+      );
     }
   });
   return getCart(userId);
@@ -203,7 +214,7 @@ export async function addCartItem(userId, { variantId, quantity }) {
 
 export async function updateCartItem(userId, cartItemId, { quantity }) {
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+    await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
     await lockActiveCart(client, userId);
     const ownerCheck = await client.query(
       `SELECT c.user_id, c.status AS cart_status
@@ -248,7 +259,10 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
         row.co_status !== 'ACTIVE' ||
         row.sz_status !== 'ACTIVE'
       ) {
-        throw AppError.conflict('PRODUCT_INACTIVE', 'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.');
+        throw AppError.conflict(
+          'PRODUCT_INACTIVE',
+          'Sản phẩm trong giỏ hàng hiện đã ngừng kinh doanh.'
+        );
       }
       if (quantity > row.quantity_available) {
         throw AppError.conflict(
@@ -257,30 +271,40 @@ export async function updateCartItem(userId, cartItemId, { quantity }) {
         );
       }
     }
-    await client.query('UPDATE cart_items SET quantity = $1 WHERE cart_item_id = $2', [quantity, cartItemId]);
+    await client.query('UPDATE cart_items SET quantity = $1 WHERE cart_item_id = $2', [
+      quantity,
+      cartItemId,
+    ]);
   });
   return getCart(userId);
 }
 
 export async function deleteCartItem(userId, cartItemId) {
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+    await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
     const cartId = await lockActiveCart(client, userId);
-    const res = await client.query('DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = $2', [cartId, cartItemId]);
-    if (res.rowCount === 0) throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Không tìm thấy sản phẩm trong giỏ.');
+    const res = await client.query(
+      'DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = $2',
+      [cartId, cartItemId]
+    );
+    if (res.rowCount === 0)
+      throw AppError.notFound('CART_ITEM_NOT_FOUND', 'Không tìm thấy sản phẩm trong giỏ.');
   });
 }
 
 export async function deleteSelectedCartItems(userId, ids) {
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+    await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
     const cartId = await lockActiveCart(client, userId);
     const result = await client.query(
       'DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = ANY($2::bigint[])',
       [cartId, ids]
     );
     if (result.rowCount !== ids.length) {
-      throw AppError.conflict('CART_SELECTION_CHANGED', 'Một hoặc nhiều dòng giỏ hàng không tồn tại. Vui lòng tải lại.');
+      throw AppError.conflict(
+        'CART_SELECTION_CHANGED',
+        'Một hoặc nhiều dòng giỏ hàng không tồn tại. Vui lòng tải lại.'
+      );
     }
   });
   return getCart(userId);
@@ -288,7 +312,7 @@ export async function deleteSelectedCartItems(userId, ids) {
 
 export async function clearCart(userId) {
   await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+    await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
     const cartId = await lockActiveCart(client, userId);
     if (cartId) {
       await client.query('DELETE FROM cart_items WHERE cart_id = $1', [cartId]);
@@ -297,7 +321,10 @@ export async function clearCart(userId) {
 }
 
 // ==================== CHECKOUT PREVIEW (READ-ONLY) ====================
-export async function previewCheckout(userId, { addressId = null, voucherCode = null, selectedCartItemIds }) {
+export async function previewCheckout(
+  userId,
+  { addressId = null, voucherCode = null, selectedCartItemIds }
+) {
   if (addressId) {
     const addrRes = await pool.query(
       'SELECT address_id FROM addresses WHERE address_id = $1 AND user_id = $2',

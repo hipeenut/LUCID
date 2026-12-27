@@ -1,28 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Zap, Truck, ShieldCheck, RotateCcw } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Zap,
+  Truck,
+  ShieldCheck,
+  RotateCcw,
+} from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useCart } from '../../contexts/CartContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { ButtonLink, EmptyState, ErrorState, ProductCard, ProductGridSkeleton } from '../../components/ui/UIKit.jsx';
+import {
+  ButtonLink,
+  EmptyState,
+  ErrorState,
+  ProductCard,
+  ProductGridSkeleton,
+} from '../../components/ui/UIKit.jsx';
 import { Reveal } from '../../components/ui/Motion.jsx';
 import { formatVnd } from '../../utils/format.js';
+import { computeFlashSalePrice, isSafeInternalPath } from '../../utils/constants.js';
 import { handleOptimizedImageError, optimizeImageUrl } from '../../utils/imageUrl.js';
-
-const PRIORITY_CATEGORY_ORDER = [
-  'ao-thun',
-  'ao-hoodie',
-  'ao-ni',
-  'ao-len',
-  'ao-khoac-gio',
-  'ao-khoac-bomber',
-  'quan-jogger',
-  'do-bo',
-  'giay-sneakers',
-  'balo',
-  'tui-xach',
-];
 
 function useResponsiveVisibleCount() {
   const [visible, setVisible] = useState(() => {
@@ -33,13 +34,19 @@ function useResponsiveVisibleCount() {
   });
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mqLg = window.matchMedia('(min-width: 1024px)');
+    const mqSm = window.matchMedia('(min-width: 640px)');
     const update = () => {
-      if (window.innerWidth >= 1024) setVisible(4);
-      else if (window.innerWidth >= 640) setVisible(3);
-      else setVisible(2);
+      setVisible(mqLg.matches ? 4 : mqSm.matches ? 3 : 2);
     };
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    update();
+    mqLg.addEventListener('change', update);
+    mqSm.addEventListener('change', update);
+    return () => {
+      mqLg.removeEventListener('change', update);
+      mqSm.removeEventListener('change', update);
+    };
   }, []);
 
   return visible;
@@ -60,7 +67,10 @@ function HeroBannerSlider({ banners, loading = false }) {
 
   useEffect(() => {
     if (paused || total <= 1) return undefined;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    ) {
       return undefined;
     }
     const timer = window.setInterval(() => {
@@ -103,7 +113,10 @@ function HeroBannerSlider({ banners, loading = false }) {
         </>
       ) : (
         /* Deep matte black with subtle whisper of warm champagne gold */
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-[#060607]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden bg-[#060607]"
+        >
           <div
             className="absolute inset-0"
             style={{
@@ -136,7 +149,7 @@ function HeroBannerSlider({ banners, loading = false }) {
       )}
 
       <div
-        key={current?.bannerId || 'default-hero'}
+        key={`${current?.title || ''}|${current?.subtitle || ''}|${current?.linkUrl || ''}`}
         className={`relative z-10 mx-auto flex h-full max-w-7xl flex-col items-center px-12 text-center sm:px-16 ${
           useBottomLayout ? 'justify-end pb-12 sm:pb-14 lg:pb-16' : 'justify-center py-14'
         }`}
@@ -162,9 +175,9 @@ function HeroBannerSlider({ banners, loading = false }) {
         )}
 
         <div className="lux-hero-copy-delay-2 mt-7 flex w-full max-w-md flex-col items-stretch justify-center gap-3 sm:mt-9 sm:w-auto sm:max-w-none sm:flex-row sm:items-center sm:gap-3.5">
-          {current?.linkUrl ? (
+          {current?.linkUrl && isSafeInternalPath(current.linkUrl) ? (
             <Link
-              to={current.linkUrl}
+              to={current.linkUrl.trim()}
               className="inline-flex min-h-[46px] min-w-[180px] items-center justify-center bg-canvas px-7 text-xs font-semibold tracking-[0.16em] text-ink uppercase transition-all duration-200 hover:bg-cream active:scale-[0.985]"
             >
               Khám phá ngay
@@ -222,7 +235,9 @@ function HeroBannerSlider({ banners, loading = false }) {
                   <span
                     aria-hidden="true"
                     className={`relative block h-1.5 overflow-hidden transition-all duration-300 ${
-                      idx === safeIndex ? 'w-10 bg-canvas/30' : 'w-3 bg-canvas/45 hover:bg-canvas/80'
+                      idx === safeIndex
+                        ? 'w-10 bg-canvas/30'
+                        : 'w-3 bg-canvas/45 hover:bg-canvas/80'
                     }`}
                   >
                     {idx === safeIndex && (
@@ -363,6 +378,7 @@ function BrandBannerSlider({ slides }) {
             src={optimizeImageUrl(current.img, { width: 1920, quality: 84 })}
             onError={handleOptimizedImageError(current.img)}
             alt={`Banner thương hiệu ${current.title} tại LUCID`}
+            loading="lazy"
             decoding="async"
             className="lux-ken-burns lux-modal-backdrop h-full w-full object-cover object-center opacity-50"
           />
@@ -457,7 +473,6 @@ export function HomePage() {
   const [showAllCategories, setShowAllCategories] = useState(false);
   const [brands, setBrands] = useState([]);
   const [showAllBrands, setShowAllBrands] = useState(false);
-  const [catalogSample, setCatalogSample] = useState([]);
   const [products, setProducts] = useState([]);
   const [suggestedProducts, setSuggestedProducts] = useState([]);
   const [flashSales, setFlashSales] = useState([]);
@@ -471,7 +486,7 @@ export function HomePage() {
       const [catRes, brRes, prodRes, fsRes, recRes, bannerRes] = await Promise.all([
         api.get('/categories'),
         api.get('/brands'),
-        api.get('/products', { query: { limit: 100, sort: 'newest' } }),
+        api.get('/products/featured', { query: { limit: 12 } }),
         api.get('/flash-sales'),
         api.get('/products/recommended').catch(() => ({ data: [] })),
         api.get('/banners').catch(() => ({ data: [] })),
@@ -479,37 +494,8 @@ export function HomePage() {
       setCategories(catRes?.data || []);
       setBrands(brRes?.data || []);
       setHeroBanners(bannerRes?.data || []);
-      const allProds = prodRes?.data || [];
-      setCatalogSample(allProds);
+      setProducts(prodRes?.data || []);
       setSuggestedProducts(recRes?.data || []);
-
-      // Balance featured 12 items round-robin across categories
-      const buckets = new Map();
-      for (const item of allProds) {
-        const key = item.categorySlug || 'other';
-        if (!buckets.has(key)) buckets.set(key, []);
-        buckets.get(key).push(item);
-      }
-      const featured = [];
-      const keys = [
-        ...PRIORITY_CATEGORY_ORDER.filter((k) => buckets.has(k)),
-        ...Array.from(buckets.keys()).filter((k) => !PRIORITY_CATEGORY_ORDER.includes(k)),
-      ];
-      let round = 0;
-      while (featured.length < 12 && round < 10) {
-        let added = false;
-        for (const k of keys) {
-          const arr = buckets.get(k);
-          if (arr[round]) {
-            featured.push(arr[round]);
-            added = true;
-            if (featured.length >= 12) break;
-          }
-        }
-        if (!added) break;
-        round++;
-      }
-      setProducts(featured);
       setFlashSales(fsRes?.data || []);
     } catch (err) {
       setError(err.message || 'Không thể tải dữ liệu trang chủ.');
@@ -522,24 +508,29 @@ export function HomePage() {
     loadData();
   }, []);
 
-  const handleWishlist = async (productId) => {
-    if (!isAuthenticated || !isCustomer) {
-      toast.info('Vui lòng đăng nhập bằng tài khoản khách hàng để lưu sản phẩm yêu thích.');
-      return;
-    }
-    try {
-      const added = await toggleWishlist(productId);
-      toast.success(added ? 'Đã thêm vào danh sách yêu thích.' : 'Đã bỏ khỏi danh sách yêu thích.');
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
+  const handleWishlist = useCallback(
+    async (productId) => {
+      if (!isAuthenticated || !isCustomer) {
+        toast.info('Vui lòng đăng nhập bằng tài khoản khách hàng để lưu sản phẩm yêu thích.');
+        return;
+      }
+      try {
+        const added = await toggleWishlist(productId);
+        toast.success(
+          added ? 'Đã thêm vào danh sách yêu thích.' : 'Đã bỏ khỏi danh sách yêu thích.'
+        );
+      } catch (err) {
+        toast.error(err.message);
+      }
+    },
+    [isAuthenticated, isCustomer, toggleWishlist, toast]
+  );
 
   const suggestionItems = useMemo(() => {
     if (suggestedProducts.length > 0) return suggestedProducts.slice(0, 15);
-    const withImages = catalogSample.filter((p) => p.primaryImageUrl);
-    return (withImages.length >= 8 ? withImages : catalogSample).slice(0, 15);
-  }, [suggestedProducts, catalogSample]);
+    const withImages = products.filter((p) => p.primaryImageUrl);
+    return (withImages.length >= 4 ? withImages : products).slice(0, 12);
+  }, [suggestedProducts, products]);
 
   const brandSlides = useMemo(() => {
     const sorted = [...brands].sort((a, b) => {
@@ -559,7 +550,10 @@ export function HomePage() {
       description:
         b.description ||
         `Khám phá các mẫu thời trang thuộc thương hiệu ${b.name} đã được chuẩn hóa danh mục, SKU và hình ảnh sản phẩm thực tế.`,
-      primaryCta: { label: `Khám phá ${b.name}`, to: `/products?brand=${encodeURIComponent(b.slug)}` },
+      primaryCta: {
+        label: `Khám phá ${b.name}`,
+        to: `/products?brand=${encodeURIComponent(b.slug)}`,
+      },
       secondaryCta: { label: 'Tất cả thương hiệu', to: '/brands' },
       img: b.bannerImageUrl || null,
     }));
@@ -573,10 +567,16 @@ export function HomePage() {
       <HeroBannerSlider banners={heroBanners} loading={loading} />
 
       {/* 2. "Gợi ý cho bạn" — 15-Product Carousel (Admin / Promotion Staff Curated) */}
-      <Reveal as="section" aria-labelledby="suggestions-heading" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 sm:pt-16 lg:px-8">
+      <Reveal
+        as="section"
+        aria-labelledby="suggestions-heading"
+        className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 sm:pt-16 lg:px-8"
+      >
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
           <div>
-            <p className="text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">For You</p>
+            <p className="text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
+              For You
+            </p>
             <h2
               id="suggestions-heading"
               className="mt-1.5 font-serif text-3xl font-semibold text-ink sm:text-4xl"
@@ -584,14 +584,23 @@ export function HomePage() {
               Gợi ý cho bạn
             </h2>
           </div>
-          <Link to="/products" className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text">
+          <Link
+            to="/products"
+            className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text"
+          >
             Xem tất cả →
           </Link>
         </div>
 
         <div className="mt-8">
           {loading ? (
-            <ProductGridSkeleton count={4} />
+            <div>
+              <ProductGridSkeleton
+                count={4}
+                gridClassName="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4"
+              />
+              <div className="mt-5 h-6" aria-hidden="true" />
+            </div>
           ) : error ? (
             <ErrorState message={error} onRetry={loadData} />
           ) : suggestionItems.length === 0 ? (
@@ -609,52 +618,83 @@ export function HomePage() {
         </div>
       </Reveal>
 
-      {/* 3. All Categories Quick Navigation Strip */}
-      {categories.length > 0 && (
-        <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-            <div>
-              <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
-                Danh mục ({categories.length})
-              </p>
-              <h2 className="mt-1 font-serif text-2xl font-semibold text-ink sm:text-3xl">Mua sắm theo phân loại</h2>
-            </div>
-            <Link to="/products" className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text">
-              Xem tất cả →
-            </Link>
+      {/* 3. All Categories Quick Navigation Strip (with CLS-safe skeleton while loading) */}
+      {loading ? (
+        <section aria-hidden="true" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+          <div className="border-b border-border pb-4">
+            <div className="lux-shimmer h-3 w-28" />
+            <div className="lux-shimmer mt-2 h-8 w-64" />
           </div>
           <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
-            {visibleCategories.map((cat) => (
-              <Link
-                key={cat.categoryId}
-                to={`/products?category=${encodeURIComponent(cat.slug)}`}
-                className="lux-card-lift group relative flex min-h-[48px] items-center justify-between overflow-hidden border border-border bg-canvas px-3.5 py-3 transition-colors hover:border-bronze hover:bg-cream/55 sm:px-4 sm:py-3.5"
-              >
-                <span className="truncate text-xs font-medium text-ink sm:text-sm">{cat.name}</span>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-1 group-hover:text-bronze-text" />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] origin-left scale-x-0 bg-bronze transition-transform duration-300 group-hover:scale-x-100"
-                />
-              </Link>
+            {Array.from({ length: 15 }).map((_, idx) => (
+              <div key={idx} className="lux-shimmer h-[48px] w-full border border-border-subtle" />
             ))}
           </div>
-          {categories.length > 15 && (
-            <div className="mt-5 text-center">
-              <button
-                type="button"
-                onClick={() => setShowAllCategories((v) => !v)}
-                className="cursor-pointer border border-border bg-canvas px-5 py-2.5 text-xs font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:border-ink hover:bg-cream active:scale-[0.98]"
+          <div className="mt-5 h-10" />
+        </section>
+      ) : (
+        categories.length > 0 && (
+          <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+              <div>
+                <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+                  Danh mục ({categories.length})
+                </p>
+                <h2 className="mt-1 font-serif text-2xl font-semibold text-ink sm:text-3xl">
+                  Mua sắm theo phân loại
+                </h2>
+              </div>
+              <Link
+                to="/products"
+                className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text"
               >
-                {showAllCategories ? 'Thu gọn danh mục' : `Xem toàn bộ ${categories.length} danh mục`}
-              </button>
+                Xem tất cả →
+              </Link>
             </div>
-          )}
-        </Reveal>
+            <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+              {visibleCategories.map((cat) => (
+                <Link
+                  key={cat.categoryId}
+                  to={`/products?category=${encodeURIComponent(cat.slug)}`}
+                  className="lux-card-lift group relative flex min-h-[48px] items-center justify-between overflow-hidden border border-border bg-canvas px-3.5 py-3 transition-colors hover:border-bronze hover:bg-cream/55 sm:px-4 sm:py-3.5"
+                >
+                  <span className="truncate text-xs font-medium text-ink sm:text-sm">
+                    {cat.name}
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-1 group-hover:text-bronze-text" />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] origin-left scale-x-0 bg-bronze transition-transform duration-300 group-hover:scale-x-100"
+                  />
+                </Link>
+              ))}
+            </div>
+            {categories.length > 15 && (
+              <div className="mt-5 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllCategories((v) => !v)}
+                  className="cursor-pointer border border-border bg-canvas px-5 py-2.5 text-xs font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:border-ink hover:bg-cream active:scale-[0.98]"
+                >
+                  {showAllCategories
+                    ? 'Thu gọn danh mục'
+                    : `Xem toàn bộ ${categories.length} danh mục`}
+                </button>
+              </div>
+            )}
+          </Reveal>
+        )
       )}
 
-      {/* 4. Multi-Brand Editorial Banner Slider */}
-      <BrandBannerSlider slides={brandSlides} />
+      {/* 4. Multi-Brand Editorial Banner Slider (with CLS-safe dark placeholder while loading) */}
+      {loading ? (
+        <section
+          aria-hidden="true"
+          className="mt-16 min-h-[380px] w-full bg-[#0A0A0A] md:aspect-video"
+        />
+      ) : (
+        <BrandBannerSlider slides={brandSlides} />
+      )}
 
       {/* 5. Active Flash Sale Strip (Dedicated flash_sales table, stackable with Vouchers) */}
       {flashSales.length > 0 && (
@@ -666,7 +706,9 @@ export function HomePage() {
                   <Zap className="h-3.5 w-3.5" />
                   Đang diễn ra • Cộng dồn được với mã Voucher
                 </p>
-                <h2 className="mt-1 font-serif text-3xl font-semibold text-canvas">Flash Sale Giới Hạn</h2>
+                <h2 className="mt-1 font-serif text-3xl font-semibold text-canvas">
+                  Flash Sale Giới Hạn
+                </h2>
               </div>
               <ButtonLink to="/flash-sale" variant="bronze" size="sm">
                 Xem tất cả suất ưu đãi
@@ -675,13 +717,7 @@ export function HomePage() {
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {flashSales.slice(0, 4).map((fs) => {
-                const orig = Number(fs.sellingPrice || fs.selling_price || 0);
-                const dType = fs.discountType || fs.discount_type;
-                const dVal = Number(fs.discountValue || fs.discount_value || 0);
-                const maxCap = fs.maxDiscount ?? fs.max_discount;
-                let discountAmt = dType === 'PERCENT' ? Math.round((orig * dVal) / 100) : Math.round(dVal);
-                if (maxCap != null) discountAmt = Math.min(discountAmt, Math.round(Number(maxCap)));
-                const disc = Math.max(0, orig - Math.max(0, discountAmt));
+                const price = computeFlashSalePrice(fs);
                 const limit = fs.quantityLimit ?? fs.quantity_limit;
                 const used = Number(fs.quantityUsed ?? fs.quantity_used ?? 0);
                 return (
@@ -696,7 +732,7 @@ export function HomePage() {
                           {fs.brandName || fs.sku}
                         </p>
                         <span className="bg-bronze px-1.5 py-0.5 text-[10px] font-semibold text-ink">
-                          {dType === 'PERCENT' ? `-${dVal}%` : `-${formatVnd(dVal)}`}
+                          {price.discountLabel}
                         </span>
                       </div>
                       <h3 className="mt-1.5 line-clamp-2 font-serif text-lg font-medium text-canvas">
@@ -705,8 +741,12 @@ export function HomePage() {
                     </div>
                     <div className="mt-4 space-y-1">
                       <div className="flex items-baseline gap-2.5 tabular-nums">
-                        <span className="text-base font-semibold text-bronze">{formatVnd(disc)}</span>
-                        <span className="text-xs text-neutral-400 line-through">{formatVnd(orig)}</span>
+                        <span className="text-base font-semibold text-bronze">
+                          {formatVnd(price.final)}
+                        </span>
+                        <span className="text-xs text-neutral-400 line-through">
+                          {formatVnd(price.original)}
+                        </span>
                       </div>
                       {limit != null && (
                         <p className="text-[11px] text-neutral-300 tabular-nums">
@@ -726,10 +766,15 @@ export function HomePage() {
       <Reveal as="section" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
         <div className="flex items-end justify-between border-b border-border pb-4">
           <div>
-            <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Tuyển chọn mới nhất</p>
+            <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+              Tuyển chọn mới nhất
+            </p>
             <h2 className="mt-1 font-serif text-3xl font-semibold text-ink">Thiết kế nổi bật</h2>
           </div>
-          <Link to="/products" className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text">
+          <Link
+            to="/products"
+            className="text-xs font-medium tracking-wider text-ink uppercase hover:text-bronze-text"
+          >
             Xem bộ sưu tập →
           </Link>
         </div>
@@ -740,7 +785,10 @@ export function HomePage() {
           ) : error ? (
             <ErrorState message={error} onRetry={loadData} />
           ) : products.length === 0 ? (
-            <EmptyState title="Chưa có sản phẩm nổi bật" description="Vui lòng quay lại sau khi danh mục được cập nhật." />
+            <EmptyState
+              title="Chưa có sản phẩm nổi bật"
+              description="Vui lòng quay lại sau khi danh mục được cập nhật."
+            />
           ) : (
             <div className="grid grid-cols-2 gap-3.5 sm:gap-6 lg:grid-cols-4">
               {products.map((product) => (
@@ -790,9 +838,14 @@ export function HomePage() {
                   onClick={() => setShowAllBrands((v) => !v)}
                   className="cursor-pointer border border-border bg-canvas px-4 py-2.5 text-xs font-medium tracking-wider text-ink uppercase transition-all duration-200 hover:border-ink hover:bg-cream active:scale-[0.98]"
                 >
-                  {showAllBrands ? 'Thu gọn danh sách thương hiệu' : `Hiện toàn bộ ${brands.length} thương hiệu`}
+                  {showAllBrands
+                    ? 'Thu gọn danh sách thương hiệu'
+                    : `Hiện toàn bộ ${brands.length} thương hiệu`}
                 </button>
-                <Link to="/brands" className="text-xs font-medium tracking-wider text-bronze-text uppercase hover:underline">
+                <Link
+                  to="/brands"
+                  className="text-xs font-medium tracking-wider text-bronze-text uppercase hover:underline"
+                >
                   Trang thương hiệu →
                 </Link>
               </div>
@@ -809,8 +862,12 @@ export function HomePage() {
               <Truck className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-xs font-semibold tracking-wider text-ink uppercase">Giao hàng tiêu chuẩn 30.000 ₫</p>
-              <p className="text-xs text-muted-strong">Miễn phí vận chuyển cho đơn từ 1.500.000 ₫</p>
+              <p className="text-xs font-semibold tracking-wider text-ink uppercase">
+                Giao hàng tiêu chuẩn 30.000 ₫
+              </p>
+              <p className="text-xs text-muted-strong">
+                Miễn phí vận chuyển cho đơn từ 1.500.000 ₫
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3.5 py-6 sm:px-6">
@@ -818,8 +875,12 @@ export function HomePage() {
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-xs font-semibold tracking-wider text-ink uppercase">Thanh toán COD minh bạch</p>
-              <p className="text-xs text-muted-strong">Kiểm tra đơn và thanh toán tiền mặt khi nhận hàng</p>
+              <p className="text-xs font-semibold tracking-wider text-ink uppercase">
+                Thanh toán COD minh bạch
+              </p>
+              <p className="text-xs text-muted-strong">
+                Kiểm tra đơn và thanh toán tiền mặt khi nhận hàng
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3.5 py-6 sm:px-6">
@@ -827,8 +888,12 @@ export function HomePage() {
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-xs font-semibold tracking-wider text-ink uppercase">Đổi trả linh hoạt 07 ngày</p>
-              <p className="text-xs text-muted-strong">Hỗ trợ đổi kích cỡ hoặc hoàn tiền nhanh chóng</p>
+              <p className="text-xs font-semibold tracking-wider text-ink uppercase">
+                Đổi trả linh hoạt 07 ngày
+              </p>
+              <p className="text-xs text-muted-strong">
+                Hỗ trợ đổi kích cỡ hoặc hoàn tiền nhanh chóng
+              </p>
             </div>
           </div>
         </div>

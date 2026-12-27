@@ -16,7 +16,9 @@ async function maybeShot(page, name) {
   await page.screenshot({ path: path.join(evidenceDir, name), fullPage: false });
 }
 
-test('v1.1.0 HomePage renders DB-driven catalog imagery and passes WCAG 2.1 AA', async ({ page }) => {
+test('v1.1.0 HomePage renders DB-driven catalog imagery and passes WCAG 2.1 AA', async ({
+  page,
+}) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -56,17 +58,25 @@ test('v1.1.0 HomePage renders DB-driven catalog imagery and passes WCAG 2.1 AA',
       ).toBe(true);
     }
     if (img.inViewport && img.complete) {
-      expect(img.naturalWidth, `Visible HomePage image failed to decode: ${img.src}`).toBeGreaterThan(0);
+      expect(
+        img.naturalWidth,
+        `Visible HomePage image failed to decode: ${img.src}`
+      ).toBeGreaterThan(0);
     }
   }
   await maybeShot(page, 'uat_home_desktop.png');
 
-  const homeAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const homeAxe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
   expect(homeAxe.violations, 'HomePage WCAG violations').toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 
-test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async ({ page, context }) => {
+test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async ({
+  page,
+  context,
+}) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -88,7 +98,9 @@ test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async
   await expect(page.getByText('Kích hoạt thành viên')).toBeVisible();
   await maybeShot(page, 'uat_membership_customer.png');
 
-  const memberAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const memberAxe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
   expect(memberAxe.violations, 'AccountMembershipPage WCAG violations').toEqual([]);
 
   const rolePage = await context.newPage();
@@ -105,7 +117,9 @@ test('v1.1.0 Customer Membership & Orders capacity UI passes WCAG 2.1 AA', async
   expect(pageErrors).toEqual([]);
 });
 
-test('v1.1.0 Admin Dashboard, Membership & Reports (Hạng thành viên + Đơn chờ xác nhận) pass WCAG 2.1 AA', async ({ page }) => {
+test('v1.1.0 Admin Dashboard, Membership & Reports (Hạng thành viên + Đơn chờ xác nhận) pass WCAG 2.1 AA', async ({
+  page,
+}) => {
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -122,7 +136,9 @@ test('v1.1.0 Admin Dashboard, Membership & Reports (Hạng thành viên + Đơn 
   await expect(page.getByRole('cell', { name: 'Thành viên' }).first()).toBeVisible();
   await maybeShot(page, 'uat_admin_reports_membership.png');
 
-  const reportsAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const reportsAxe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
   expect(reportsAxe.violations, 'AdminReports Membership WCAG violations').toEqual([]);
 
   await page.getByRole('button', { name: 'Đơn chờ xác nhận', exact: true }).click();
@@ -134,7 +150,9 @@ test('v1.1.0 Admin Dashboard, Membership & Reports (Hạng thành viên + Đơn 
   expect(pageErrors).toEqual([]);
 });
 
-test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Order Staff -> Upgrade/Downgrade -> Admin Reports & PostgreSQL check', async ({ browser }) => {
+test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Order Staff -> Upgrade/Downgrade -> Admin Reports & PostgreSQL check', async ({
+  browser,
+}) => {
   const stamp = Date.now();
   const guestCtx = await browser.newContext();
   const whCtx = await browser.newContext();
@@ -165,47 +183,77 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
     const sizes = await api(admin, 'get', '/admin/sizes');
     const suppliers = await api(admin, 'get', '/admin/suppliers');
 
-    const product = await api(admin, 'post', '/admin/products', {
-      name: `UAT 6-Actor Coat ${stamp}`,
-      slug: `uat-6-actor-coat-${stamp}`,
-      categoryId: categories.data[0].categoryId,
-      brandId: brands.data[0].brandId,
-      gender: 'UNISEX',
-    }, 201);
-    const sku = await api(admin, 'post', `/admin/products/${product.productId}/variants`, {
-      colorId: colors.data[0].colorId,
-      sizeId: sizes.data[0].sizeId,
-      sku: `UAT6-${stamp}`,
-      sellingPrice: '12000000',
-    }, 201);
+    const product = await api(
+      admin,
+      'post',
+      '/admin/products',
+      {
+        name: `UAT 6-Actor Coat ${stamp}`,
+        slug: `uat-6-actor-coat-${stamp}`,
+        categoryId: categories.data[0].categoryId,
+        brandId: brands.data[0].brandId,
+        gender: 'UNISEX',
+      },
+      201
+    );
+    const sku = await api(
+      admin,
+      'post',
+      `/admin/products/${product.productId}/variants`,
+      {
+        colorId: colors.data[0].colorId,
+        sizeId: sizes.data[0].sizeId,
+        sku: `UAT6-${stamp}`,
+        sellingPrice: '12000000',
+      },
+      201
+    );
 
     // 2. Warehouse Staff: receives stock via sp_receive_stock & verifies PostgreSQL inventory + RBAC denial
     await login(warehouse, 'warehouse');
     await api(warehouse, 'get', '/admin/users', undefined, 403);
-    const receipt = await api(warehouse, 'post', '/admin/stock-receipts', {
-      supplierId: suppliers.data[0].supplierId,
-      items: [{ variantId: sku.variantId, quantity: 10, unitCost: '5000000' }],
-    }, 201);
+    const receipt = await api(
+      warehouse,
+      'post',
+      '/admin/stock-receipts',
+      {
+        supplierId: suppliers.data[0].supplierId,
+        items: [{ variantId: sku.variantId, quantity: 10, unitCost: '5000000' }],
+      },
+      201
+    );
     await api(warehouse, 'post', `/admin/stock-receipts/${receipt.receiptId}/post`);
-    const invAfterReceipt = (await pool.query(
-      'SELECT quantity_on_hand, quantity_reserved, average_cost FROM inventory WHERE variant_id = $1',
-      [sku.variantId]
-    )).rows[0];
-    expect(invAfterReceipt).toEqual({ quantity_on_hand: 10, quantity_reserved: 0, average_cost: '5000000.0000' });
+    const invAfterReceipt = (
+      await pool.query(
+        'SELECT quantity_on_hand, quantity_reserved, average_cost FROM inventory WHERE variant_id = $1',
+        [sku.variantId]
+      )
+    ).rows[0];
+    expect(invAfterReceipt).toEqual({
+      quantity_on_hand: 10,
+      quantity_reserved: 0,
+      average_cost: '5000000.0000',
+    });
 
     // 3. Promotion Staff: creates 10% voucher (net merchandise = 10,800,000 >= 10,000,000 Silver cap)
     await login(promo, 'promo');
     await api(promo, 'get', '/admin/users', undefined, 403);
     const voucherCode = `UAT6V${String(stamp).slice(-6)}`;
-    await api(promo, 'post', '/admin/promotions', {
-      name: `UAT6 Voucher ${stamp}`,
-      type: 'VOUCHER',
-      discountType: 'PERCENT',
-      discountValue: '10',
-      voucherCode,
-      startAt: new Date(Date.now() - 86400000).toISOString(),
-      endAt: new Date(Date.now() + 86400000).toISOString(),
-    }, 201);
+    await api(
+      promo,
+      'post',
+      '/admin/promotions',
+      {
+        name: `UAT6 Voucher ${stamp}`,
+        type: 'VOUCHER',
+        discountType: 'PERCENT',
+        discountValue: '10',
+        voucherCode,
+        startAt: new Date(Date.now() - 86400000).toISOString(),
+        endAt: new Date(Date.now() + 86400000).toISOString(),
+      },
+      201
+    );
 
     // 4. Customer: registers, adds to cart, applies voucher, places order
     await customer.goto('/register');
@@ -219,59 +267,90 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
 
     await api(customer, 'post', '/vouchers/saved', { code: voucherCode }, 201);
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 1 });
-    const addr = await api(customer, 'post', '/addresses', {
-      recipientName: 'UAT Six Actor Customer',
-      phone: '0909123456',
-      province: 'TP. Hồ Chí Minh',
-      district: 'Quận 1',
-      ward: 'Phường Bến Nghé',
-      streetAddress: '68 Nguyễn Huệ',
-      isDefault: true,
-    }, 201);
+    const addr = await api(
+      customer,
+      'post',
+      '/addresses',
+      {
+        recipientName: 'UAT Six Actor Customer',
+        phone: '0909123456',
+        province: 'TP. Hồ Chí Minh',
+        district: 'Quận 1',
+        ward: 'Phường Bến Nghé',
+        streetAddress: '68 Nguyễn Huệ',
+        isDefault: true,
+      },
+      201
+    );
 
-    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer),
-      addressId: addr.addressId ?? addr.address_id,
-      voucherCode,
-    }, 201);
+    const order = await api(
+      customer,
+      'post',
+      '/orders',
+      {
+        selectedCartItemIds: await selectedLines(customer),
+        addressId: addr.addressId ?? addr.address_id,
+        voucherCode,
+      },
+      201
+    );
     // 12,000,000 - 10% voucher (1,200,000) + free shipping promo = 10,800,000.00
     expect(order.total_amount).toBe('10800000.00');
 
     await customer.goto('/account/orders');
     await expect(customer.getByText('1/5')).toBeVisible();
 
-    const custUser = (await pool.query('SELECT user_id FROM users WHERE email = $1', [`uat6-${stamp}@lucid.test`])).rows[0];
+    const custUser = (
+      await pool.query('SELECT user_id FROM users WHERE email = $1', [`uat6-${stamp}@lucid.test`])
+    ).rows[0];
 
     // 5. Order Staff + Warehouse Staff collaborate strictly within RBAC:
     //    Order Staff confirms & packs -> Warehouse Staff issues stock -> Order Staff ships, delivers & collects COD!
     await login(orderStaff, 'orders');
     await api(orderStaff, 'get', '/admin/users', undefined, 403);
-    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, {
+      status: 'CONFIRMED',
+    });
     await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
     await api(warehouse, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});
-    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'SHIPPING' });
-    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'DELIVERED' });
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, {
+      status: 'SHIPPING',
+    });
+    await api(orderStaff, 'patch', `/admin/orders/${order.order_id}/status`, {
+      status: 'DELIVERED',
+    });
     await api(orderStaff, 'post', `/admin/orders/${order.order_id}/confirm-cod`, {});
 
-    const memUp = (await pool.query(
-      `SELECT mt.code AS tier_code, public.fn_membership_spending(cm.user_id)::TEXT AS total_spending
+    const memUp = (
+      await pool.query(
+        `SELECT mt.code AS tier_code, public.fn_membership_spending(cm.user_id)::TEXT AS total_spending
        FROM customer_memberships cm JOIN membership_tiers mt USING (tier_id)
        WHERE cm.user_id = $1`,
-      [custUser.user_id]
-    )).rows[0];
+        [custUser.user_id]
+      )
+    ).rows[0];
     expect(memUp).toEqual({ tier_code: 'SILVER', total_spending: '10800000.00' });
 
     await customer.goto('/account/membership');
-    await expect(customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText(/40\.000\.000/)).toBeVisible();
+    await expect(
+      customer.getByRole('region', { name: 'Quyền lợi thành viên' }).getByText(/40\.000\.000/)
+    ).toBeVisible();
     await expect(customer.getByText(/để lên hạng Vàng/)).toBeVisible();
 
     // Customer submits full return -> Order Staff approves -> Warehouse receives & inspects -> Order Staff resolves refund -> auto-downgrade SILVER -> MEMBER!
     const orderDetail = await api(customer, 'get', `/orders/${order.order_id}`);
-    const ret = await api(customer, 'post', '/returns', {
-      orderId: order.order_id,
-      type: 'RETURN',
-      reason: 'UAT 6-actor full return',
-      items: [{ orderItemId: orderDetail.items[0].order_item_id, quantity: 1 }],
-    }, 201);
+    const ret = await api(
+      customer,
+      'post',
+      '/returns',
+      {
+        orderId: order.order_id,
+        type: 'RETURN',
+        reason: 'UAT 6-actor full return',
+        items: [{ orderItemId: orderDetail.items[0].order_item_id, quantity: 1 }],
+      },
+      201
+    );
     const retId = ret.returnId ?? ret.return_id;
     await api(orderStaff, 'post', `/admin/returns/${retId}/approve`, {});
     await api(warehouse, 'post', `/admin/returns/${retId}/receive`, {});
@@ -282,23 +361,42 @@ test('6-actor cross-role journey: Guest -> Warehouse -> Promo -> Customer -> Ord
     });
     await api(orderStaff, 'post', `/admin/returns/${retId}/resolve`, {});
 
-    const memDown = (await pool.query(
-      `SELECT mt.code AS tier_code, public.fn_membership_spending(cm.user_id)::TEXT AS total_spending
+    const memDown = (
+      await pool.query(
+        `SELECT mt.code AS tier_code, public.fn_membership_spending(cm.user_id)::TEXT AS total_spending
        FROM customer_memberships cm JOIN membership_tiers mt USING (tier_id)
        WHERE cm.user_id = $1`,
-      [custUser.user_id]
-    )).rows[0];
+        [custUser.user_id]
+      )
+    ).rows[0];
     expect(memDown).toEqual({ tier_code: 'MEMBER', total_spending: '0.00' });
 
     // 6. Admin: cross-checks live Membership & Pending Orders reports against independent PostgreSQL SQL
     const memReport = await api(admin, 'get', '/admin/reports/membership');
     const pendingReport = await api(admin, 'get', '/admin/reports/pending-orders');
-    const dbTierRows = (await pool.query('SELECT tier_code, customer_count FROM vw_membership_tier_summary ORDER BY minimum_spend ASC')).rows;
-    const dbPendingTotal = (await pool.query('SELECT COALESCE(SUM(pending_order_count), 0)::int AS total FROM vw_pending_orders_summary')).rows[0].total;
+    const dbTierRows = (
+      await pool.query(
+        'SELECT tier_code, customer_count FROM vw_membership_tier_summary ORDER BY minimum_spend ASC'
+      )
+    ).rows;
+    const dbPendingTotal = (
+      await pool.query(
+        'SELECT COALESCE(SUM(pending_order_count), 0)::int AS total FROM vw_pending_orders_summary'
+      )
+    ).rows[0].total;
 
-    expect(memReport.tiers.map((t) => ({ tier_code: t.tier_code, customer_count: t.customer_count }))).toEqual(dbTierRows);
+    expect(
+      memReport.tiers.map((t) => ({ tier_code: t.tier_code, customer_count: t.customer_count }))
+    ).toEqual(dbTierRows);
     expect(pendingReport.summary.totalPendingOrders).toBe(dbPendingTotal);
   } finally {
-    await Promise.all([guestCtx.close(), whCtx.close(), promoCtx.close(), orderCtx.close(), adminCtx.close(), custCtx.close()]);
+    await Promise.all([
+      guestCtx.close(),
+      whCtx.close(),
+      promoCtx.close(),
+      orderCtx.close(),
+      adminCtx.close(),
+      custCtx.close(),
+    ]);
   }
 });

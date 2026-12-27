@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { formatVnd, formatVndExact, formatDate, getStatusMeta, PROMO_TYPE_LABELS, ROLE_LABELS } from '../src/utils/format.js';
+import {
+  formatVnd,
+  formatVndExact,
+  formatDate,
+  getStatusMeta,
+  PROMO_TYPE_LABELS,
+  ROLE_LABELS,
+} from '../src/utils/format.js';
 
 describe('LUCID Frontend Formatting & Status Metadata', () => {
   it('định dạng tiền tệ VND nhất quán với phân tách hàng nghìn vi-VN', () => {

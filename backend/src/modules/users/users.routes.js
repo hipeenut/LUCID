@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
+import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
 import { bigIntIdSchema, validate } from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as usersService from './users.service.js';
@@ -39,10 +39,15 @@ export function createUsersRouter() {
     res.status(200).json(req.user);
   });
 
-  router.patch('/users/me', authenticate, validate({ body: profilePatchSchema }), async (req, res) => {
-    const updated = await usersService.updateMyProfile(req.user.userId, req.validatedBody);
-    res.status(200).json(updated);
-  });
+  router.patch(
+    '/users/me',
+    authenticate,
+    validate({ body: profilePatchSchema }),
+    async (req, res) => {
+      const updated = await usersService.updateMyProfile(req.user.userId, req.validatedBody);
+      res.status(200).json(updated);
+    }
+  );
 
   // Customer Addresses (strict ownership)
   router.get('/addresses', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
@@ -54,6 +59,7 @@ export function createUsersRouter() {
     '/addresses',
     authenticate,
     requireRoles('CUSTOMER'),
+    writeRateLimiter,
     validate({ body: addressCreateSchema }),
     async (req, res) => {
       const created = await usersService.createAddress(req.user.userId, req.validatedBody);

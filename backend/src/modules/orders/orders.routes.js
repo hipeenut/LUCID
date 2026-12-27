@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { dateRangeError } from '../../../../shared/dateRange.js';
 import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, cartSelectionSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import {
+  bigIntIdSchema,
+  cartSelectionSchema,
+  moneyInputSchema,
+  validate,
+} from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/errors.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as ordersService from './orders.service.js';
@@ -25,7 +30,10 @@ export function createOrdersRouter() {
       body: z.object({
         addressId: bigIntIdSchema,
         selectedCartItemIds: cartSelectionSchema,
-        expectedPreviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+        expectedPreviewToken: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
         voucherCode: z.string().trim().max(50).nullable().optional(),
         expectedTotal: moneyInputSchema.nullable().optional(),
         expectedGiftCount: z.number().int().min(0).max(1000).nullable().optional(),
@@ -91,9 +99,14 @@ export function createOrdersRouter() {
     }
   );
 
-  router.get('/orders/pending-capacity', authenticate, requireRoles('CUSTOMER'), async (req, res) => {
-    res.json(await ordersService.getPendingOrderCapacity(req.user.userId));
-  });
+  router.get(
+    '/orders/pending-capacity',
+    authenticate,
+    requireRoles('CUSTOMER'),
+    async (req, res) => {
+      res.json(await ordersService.getPendingOrderCapacity(req.user.userId));
+    }
+  );
 
   router.get(
     '/orders/:orderId',
@@ -101,9 +114,11 @@ export function createOrdersRouter() {
     requireRoles('CUSTOMER'),
     validate({ params: z.object({ orderId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.getCustomerOrderDetail(req.user.userId, req.validatedParams.orderId)
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.getCustomerOrderDetail(req.user.userId, req.validatedParams.orderId)
+        );
     }
   );
 
@@ -116,13 +131,15 @@ export function createOrdersRouter() {
       body: z.object({ reason: z.string().trim().max(500).optional() }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.cancelCustomerOrder(
-          req.user.userId,
-          req.validatedParams.orderId,
-          req.validatedBody
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.cancelCustomerOrder(
+            req.user.userId,
+            req.validatedParams.orderId,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -138,11 +155,24 @@ export function createOrdersRouter() {
           status: z.string().max(40).optional(),
           search: z.string().max(120).optional(),
           from: z
-            .union([z.string().refine((v) => !dateRangeError(v, null), 'Ngày bắt đầu không hợp lệ (YYYY-MM-DD).'), z.literal('')])
+            .union([
+              z
+                .string()
+                .refine((v) => !dateRangeError(v, null), 'Ngày bắt đầu không hợp lệ (YYYY-MM-DD).'),
+              z.literal(''),
+            ])
             .optional()
             .transform((v) => (v ? v : undefined)),
           to: z
-            .union([z.string().refine((v) => !dateRangeError(v, null), 'Ngày kết thúc không hợp lệ (YYYY-MM-DD).'), z.literal('')])
+            .union([
+              z
+                .string()
+                .refine(
+                  (v) => !dateRangeError(v, null),
+                  'Ngày kết thúc không hợp lệ (YYYY-MM-DD).'
+                ),
+              z.literal(''),
+            ])
             .optional()
             .transform((v) => (v ? v : undefined)),
           page: z.string().optional(),
@@ -174,9 +204,9 @@ export function createOrdersRouter() {
     requireRoles(...ORDER_READ_ROLES),
     validate({ params: z.object({ orderId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.getAdminOrderDetail(req.validatedParams.orderId, req.user.roles)
-      );
+      res
+        .status(200)
+        .json(await ordersService.getAdminOrderDetail(req.validatedParams.orderId, req.user.roles));
     }
   );
 
@@ -192,14 +222,16 @@ export function createOrdersRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.updateAdminOrderStatus(
-          req.validatedParams.orderId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.updateAdminOrderStatus(
+            req.validatedParams.orderId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -212,14 +244,16 @@ export function createOrdersRouter() {
       body: z.object({ note: z.string().trim().max(500).nullable().optional() }).optional(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.issueStockForOrder(
-          req.validatedParams.orderId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody || {}
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.issueStockForOrder(
+            req.validatedParams.orderId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody || {}
+          )
+        );
     }
   );
 
@@ -229,13 +263,15 @@ export function createOrdersRouter() {
     requireRoles(...ORDER_MANAGE_ROLES),
     validate({ params: z.object({ orderId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.confirmCodPayment(
-          req.validatedParams.orderId,
-          req.user.userId,
-          req.user.roles
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.confirmCodPayment(
+            req.validatedParams.orderId,
+            req.user.userId,
+            req.user.roles
+          )
+        );
     }
   );
 
@@ -262,14 +298,16 @@ export function createOrdersRouter() {
         .optional(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.reconcileFailedDeliveryReturn(
-          req.validatedParams.orderId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody || {}
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.reconcileFailedDeliveryReturn(
+            req.validatedParams.orderId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody || {}
+          )
+        );
     }
   );
 
@@ -282,14 +320,16 @@ export function createOrdersRouter() {
       body: z.object({ reason: z.string().trim().min(3).max(500) }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await ordersService.cancelAdminOrder(
-          req.validatedParams.orderId,
-          req.user.userId,
-          req.user.roles,
-          req.validatedBody
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await ordersService.cancelAdminOrder(
+            req.validatedParams.orderId,
+            req.user.userId,
+            req.user.roles,
+            req.validatedBody
+          )
+        );
     }
   );
 

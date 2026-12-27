@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { api } from '../services/apiClient.js';
 import { useAuth } from './AuthContext.jsx';
 
@@ -14,8 +22,14 @@ export function CartProvider({ children }) {
   const [cartError, setCartError] = useState(null);
   const cartSeqRef = useRef(0);
   const wishlistSeqRef = useRef(0);
+  const wishlistIdsRef = useRef(wishlistIds);
+  const lastFocusSyncRef = useRef(0);
 
   const cartLoadedRef = useRef(false);
+
+  useEffect(() => {
+    wishlistIdsRef.current = wishlistIds;
+  }, [wishlistIds]);
 
   const applyCartData = useCallback((data) => {
     const items = data?.items || [];
@@ -86,44 +100,50 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     if (!isAuthenticated || !isCustomer || !userId) return;
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshCart();
+    const syncWithCooldown = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 2000) return;
+      lastFocusSyncRef.current = now;
+      refreshCart();
     };
-    window.addEventListener('focus', refreshCart);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncWithCooldown();
+    };
+    window.addEventListener('focus', syncWithCooldown);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      window.removeEventListener('focus', refreshCart);
+      window.removeEventListener('focus', syncWithCooldown);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [isAuthenticated, isCustomer, userId, refreshCart]);
 
   const addToCart = useCallback(
     async (variantId, quantity = 1) => {
-      const updated = await api.post('/cart/items', { variantId: String(variantId), quantity: Number(quantity) });
+      const updated = await api.post('/cart/items', {
+        variantId: String(variantId),
+        quantity: Number(quantity),
+      });
       if (updated?.items) return applyCartData(updated);
       return await refreshCart();
     },
     [refreshCart, applyCartData]
   );
 
-  const toggleWishlist = useCallback(
-    async (productId) => {
-      const key = String(productId);
-      if (wishlistIds.has(key)) {
-        await api.delete(`/wishlists/${key}`);
-        setWishlistIds((prev) => {
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-        return false;
-      }
-      await api.post('/wishlists', { productId: key });
-      setWishlistIds((prev) => new Set(prev).add(key));
-      return true;
-    },
-    [wishlistIds]
-  );
+  const toggleWishlist = useCallback(async (productId) => {
+    const key = String(productId);
+    if (wishlistIdsRef.current.has(key)) {
+      await api.delete(`/wishlists/${key}`);
+      setWishlistIds((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+      return false;
+    }
+    await api.post('/wishlists', { productId: key });
+    setWishlistIds((prev) => new Set(prev).add(key));
+    return true;
+  }, []);
 
   const value = useMemo(() => {
     const items = cart.items || [];
@@ -131,7 +151,10 @@ export function CartProvider({ children }) {
     const cartValue =
       cart.cartValue != null
         ? Number(cart.cartValue)
-        : items.reduce((sum, it) => sum + Number(it.sellingPrice || 0) * Number(it.quantity || 0), 0);
+        : items.reduce(
+            (sum, it) => sum + Number(it.sellingPrice || 0) * Number(it.quantity || 0),
+            0
+          );
     const orderValueLimit = cart.orderValueLimit != null ? Number(cart.orderValueLimit) : null;
     return {
       cart,
@@ -148,7 +171,17 @@ export function CartProvider({ children }) {
       addToCart,
       toggleWishlist,
     };
-  }, [cart, wishlistIds, loadingCart, cartError, refreshCart, applyCartData, refreshWishlist, addToCart, toggleWishlist]);
+  }, [
+    cart,
+    wishlistIds,
+    loadingCart,
+    cartError,
+    refreshCart,
+    applyCartData,
+    refreshWishlist,
+    addToCart,
+    toggleWishlist,
+  ]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

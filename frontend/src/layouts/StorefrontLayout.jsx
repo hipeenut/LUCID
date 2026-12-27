@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -14,7 +14,7 @@ import {
 import { api } from '../services/apiClient.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { useCart } from '../contexts/CartContext.jsx';
-import { Drawer } from '../components/ui/UIKit.jsx';
+import { Drawer, LoadingSkeleton } from '../components/ui/UIKit.jsx';
 
 const HEADER_TIER_META = {
   MEMBER: {
@@ -86,7 +86,10 @@ function isNavItemActive(item, location) {
     case 'men':
       return pathname === '/products' && gender === 'MEN';
     case 'collection':
-      return (pathname === '/products' && gender !== 'WOMEN' && gender !== 'MEN') || pathname.startsWith('/products/');
+      return (
+        (pathname === '/products' && gender !== 'WOMEN' && gender !== 'MEN') ||
+        pathname.startsWith('/products/')
+      );
     case 'brands':
       return pathname === '/brands' || pathname.startsWith('/brands/');
     case 'flash-sale':
@@ -104,8 +107,36 @@ export function StorefrontLayout() {
   const [searchQuery, setSearchQuery] = useState('');
   const [liveTier, setLiveTier] = useState(null);
   const [scrolled, setScrolled] = useState(false);
+  const searchButtonRef = useRef(null);
+  const searchBoxRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!searchOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSearchOpen(false);
+        searchButtonRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e) => {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target) &&
+        !searchButtonRef.current?.contains(e.target)
+      ) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [searchOpen]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -161,6 +192,12 @@ export function StorefrontLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      <a
+        href="#storefront-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:border focus:border-ink focus:bg-canvas focus:px-4 focus:py-2.5 focus:text-xs focus:font-medium focus:text-ink"
+      >
+        Đến nội dung chính
+      </a>
       {/* Main Sticky Header */}
       <header
         className={`sticky top-0 z-40 border-b transition-all duration-300 ${
@@ -181,7 +218,10 @@ export function StorefrontLayout() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <nav aria-label="Điều hướng chính" className="hidden h-full items-center gap-5 lg:flex xl:gap-6">
+            <nav
+              aria-label="Điều hướng chính"
+              className="hidden h-full items-center gap-5 lg:flex xl:gap-6"
+            >
               {NAV_LINKS.map((item) => {
                 const active = isNavItemActive(item, location);
                 return (
@@ -225,6 +265,7 @@ export function StorefrontLayout() {
           {/* Right: Utility Icons */}
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
             <button
+              ref={searchButtonRef}
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="Tìm kiếm sản phẩm"
@@ -319,7 +360,10 @@ export function StorefrontLayout() {
 
         {/* Expandable Search Bar */}
         {searchOpen && (
-          <div className="lux-search-drop border-t border-border bg-cream/75 px-4 py-3.5 backdrop-blur-sm">
+          <div
+            ref={searchBoxRef}
+            className="lux-search-drop border-t border-border bg-cream/75 px-4 py-3.5 backdrop-blur-sm"
+          >
             <form onSubmit={handleSearch} className="mx-auto flex max-w-2xl items-center gap-2">
               <label htmlFor="header-search-input" className="sr-only">
                 Tìm kiếm sản phẩm
@@ -388,7 +432,9 @@ export function StorefrontLayout() {
           {isAuthenticated ? (
             <>
               <div className="mb-2 border-b border-border pb-3">
-                <p className="text-sm font-semibold text-ink">{user?.fullName || user?.full_name}</p>
+                <p className="text-sm font-semibold text-ink">
+                  {user?.fullName || user?.full_name}
+                </p>
                 {isCustomer && (
                   <div className="mt-1">
                     <HeaderTierTag tier={activeTier} />
@@ -428,9 +474,17 @@ export function StorefrontLayout() {
       </Drawer>
 
       {/* Page Content */}
-      <main className="flex-1">
+      <main id="storefront-main" tabIndex={-1} className="flex-1 outline-none">
         <div key={topRouteKey} className="lux-page-enter">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+                <LoadingSkeleton rows={6} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </div>
       </main>
 
@@ -438,14 +492,19 @@ export function StorefrontLayout() {
       <footer className="mt-20 border-t border-bronze/35 bg-ink text-cream">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-10 px-4 pt-14 pb-12 sm:px-6 lg:grid-cols-4 lg:gap-10 lg:px-8 lg:pt-16">
           <div className="col-span-2 space-y-4 lg:col-span-1">
-            <p className="text-[11px] font-medium tracking-[0.22em] text-bronze uppercase">Maison &amp; Curation</p>
+            <p className="text-[11px] font-medium tracking-[0.22em] text-bronze uppercase">
+              Maison &amp; Curation
+            </p>
             <p className="text-sm leading-relaxed text-neutral-300">
-              Không gian thời trang nam nữ đa thương hiệu theo tinh thần tối giản đương đại. Tuyển chọn thiết kế tinh xảo từ các nhà mốt và thương hiệu thể thao hàng đầu.
+              Không gian thời trang nam nữ đa thương hiệu theo tinh thần tối giản đương đại. Tuyển
+              chọn thiết kế tinh xảo từ các nhà mốt và thương hiệu thể thao hàng đầu.
             </p>
           </div>
 
           <div>
-            <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">Khám phá</h3>
+            <h3 className="font-sans text-[11px] font-semibold tracking-[0.2em] text-neutral-400 uppercase">
+              Khám phá
+            </h3>
             <ul className="mt-4 space-y-2.5 text-sm text-neutral-300">
               <li>
                 <Link to="/products" className="transition-colors hover:text-canvas">
@@ -500,7 +559,10 @@ export function StorefrontLayout() {
               <li>Mở cửa: 24/7</li>
               <li>
                 Email:{' '}
-                <a href="mailto:lam75dcht21338@st.utt.edu.vn" className="transition-colors hover:text-canvas">
+                <a
+                  href="mailto:lam75dcht21338@st.utt.edu.vn"
+                  className="transition-colors hover:text-canvas"
+                >
                   lam75dcht21338@st.utt.edu.vn
                 </a>
               </li>

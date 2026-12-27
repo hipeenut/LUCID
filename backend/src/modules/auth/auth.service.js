@@ -1,13 +1,14 @@
+import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import {
+  getRefreshExpiresMs,
+  hashToken,
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
 } from '../../utils/jwt.js';
-
-
 
 // Valid 60-char cost-12 bcrypt dummy hash for constant-time missing-user login verification (M-04)
 const DUMMY_PASSWORD_HASH =
@@ -51,12 +52,35 @@ export async function getUserWithRolesById(client, userId) {
   return res.rows[0] || null;
 }
 
-function issueTokenPair(userRow) {
-  const payload = { sub: userRow.user_id, tokenVersion: userRow.token_version };
-  return {
-    accessToken: signAccessToken(payload),
-    refreshToken: signRefreshToken(payload),
-  };
+async function issueTrackedTokenPair(client, userRow, { familyId = null } = {}) {
+  const sessionId = crypto.randomUUID();
+  const fam = familyId || crypto.randomUUID();
+  const accessToken = signAccessToken({
+    sub: userRow.user_id,
+    tokenVersion: userRow.token_version,
+  });
+  const refreshToken = signRefreshToken({
+    sub: userRow.user_id,
+    tokenVersion: userRow.token_version,
+    jti: sessionId,
+    fam,
+  });
+  const expiresAt = new Date(Date.now() + getRefreshExpiresMs());
+
+  await client.query(
+    `INSERT INTO refresh_sessions (session_id, user_id, family_id, token_hash, expires_at)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [sessionId, userRow.user_id, fam, hashToken(refreshToken), expiresAt]
+  );
+
+  await client.query(
+    `DELETE FROM refresh_sessions
+     WHERE user_id = $1
+       AND (expires_at < now() OR revoked_at < now() - interval '7 days')`,
+    [userRow.user_id]
+  );
+
+  return { sessionId, familyId: fam, accessToken, refreshToken };
 }
 
 export async function registerCustomer({ email, password, fullName, phone }) {
@@ -64,7 +88,9 @@ export async function registerCustomer({ email, password, fullName, phone }) {
   const passwordHash = await hashPassword(password);
 
   const userRow = await withTransaction(async (client) => {
-    const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [normalizedEmail]);
+    const existing = await client.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [
+      normalizedEmail,
+    ]);
     if (existing.rowCount > 0) {
       throw AppError.conflict('EMAIL_ALREADY_EXISTS', 'Email đã được sử dụng.');
     }
@@ -92,12 +118,14 @@ export async function registerCustomer({ email, password, fullName, phone }) {
       [userId]
     );
 
-    return getUserWithRolesById(client, userId);
+    const profileRow = await getUserWithRolesById(client, userId);
+    const tokens = await issueTrackedTokenPair(client, profileRow);
+    return { profileRow, tokens };
   });
 
   return {
-    user: formatUserProfile(userRow),
-    tokens: issueTokenPair(userRow),
+    user: formatUserProfile(userRow.profileRow),
+    tokens: { accessToken: userRow.tokens.accessToken, refreshToken: userRow.tokens.refreshToken },
   };
 }
 
@@ -132,14 +160,15 @@ export async function loginUser({ email, password }) {
     throw AppError.forbidden('ACCOUNT_LOCKED', 'Tài khoản của bạn đã bị khóa.');
   }
 
+  const tokens = await issueTrackedTokenPair(pool, userRow);
   return {
     user: formatUserProfile(userRow),
-    tokens: issueTokenPair(userRow),
+    tokens: { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken },
   };
 }
 
 export async function refreshSession(refreshToken) {
-  if (!refreshToken) {
+  if (!refreshToken || typeof refreshToken !== 'string') {
     throw AppError.unauthorized('UNAUTHORIZED', 'Thiếu refresh token.');
   }
   let payload;
@@ -149,19 +178,87 @@ export async function refreshSession(refreshToken) {
     throw AppError.unauthorized('INVALID_TOKEN', 'Refresh token không hợp lệ hoặc đã hết hạn.');
   }
 
-  const userRow = await getUserWithRolesById(pool, payload.sub);
-  if (!userRow || userRow.status !== 'ACTIVE' || userRow.token_version !== payload.tokenVersion) {
-    throw AppError.unauthorized('TOKEN_REVOKED', 'Phiên đăng nhập đã bị thu hồi.');
+  let reuseDetectedFamilyId = null;
+  let result;
+  try {
+    result = await withTransaction(async (client) => {
+      const userRow = await getUserWithRolesById(client, payload.sub);
+      if (
+        !userRow ||
+        userRow.status !== 'ACTIVE' ||
+        userRow.token_version !== payload.tokenVersion
+      ) {
+        throw AppError.unauthorized('TOKEN_REVOKED', 'Phiên đăng nhập đã bị thu hồi.');
+      }
+
+      if (payload.jti) {
+        const tokenHash = hashToken(refreshToken);
+        const sessRes = await client.query(
+          `SELECT session_id, user_id, family_id, token_hash, expires_at, revoked_at, replaced_by
+           FROM refresh_sessions
+           WHERE session_id = $1
+           FOR UPDATE`,
+          [payload.jti]
+        );
+        const sess = sessRes.rows[0];
+        if (
+          !sess ||
+          String(sess.user_id) !== String(userRow.user_id) ||
+          sess.token_hash !== tokenHash
+        ) {
+          throw AppError.unauthorized(
+            'TOKEN_REVOKED',
+            'Phiên đăng nhập không hợp lệ hoặc đã bị thu hồi.'
+          );
+        }
+        if (sess.revoked_at) {
+          reuseDetectedFamilyId = sess.family_id;
+          throw AppError.unauthorized(
+            'TOKEN_REVOKED',
+            'Phiên đăng nhập đã bị thu hồi do phát hiện sử dụng lại mã làm mới.'
+          );
+        }
+        if (new Date(sess.expires_at).getTime() <= Date.now()) {
+          throw AppError.unauthorized('INVALID_TOKEN', 'Refresh token đã hết hạn.');
+        }
+
+        const nextTokens = await issueTrackedTokenPair(client, userRow, {
+          familyId: sess.family_id,
+        });
+        await client.query(
+          `UPDATE refresh_sessions
+           SET revoked_at = now(), replaced_by = $2
+           WHERE session_id = $1`,
+          [sess.session_id, nextTokens.sessionId]
+        );
+        return { userRow, tokens: nextTokens };
+      }
+
+      const upgraded = await issueTrackedTokenPair(client, userRow);
+      return { userRow, tokens: upgraded };
+    });
+  } catch (err) {
+    if (reuseDetectedFamilyId) {
+      await pool
+        .query(
+          `UPDATE refresh_sessions
+           SET revoked_at = now()
+           WHERE family_id = $1 AND revoked_at IS NULL`,
+          [reuseDetectedFamilyId]
+        )
+        .catch(() => {});
+    }
+    throw err;
   }
 
   return {
-    user: formatUserProfile(userRow),
-    tokens: issueTokenPair(userRow),
+    user: formatUserProfile(result.userRow),
+    tokens: { accessToken: result.tokens.accessToken, refreshToken: result.tokens.refreshToken },
   };
 }
 
 export async function changePassword({ userId, currentPassword, newPassword }) {
-  const userRow = await withTransaction(async (client) => {
+  const { profileRow, tokens } = await withTransaction(async (client) => {
     const res = await client.query(
       'SELECT user_id, password_hash, status FROM users WHERE user_id = $1 FOR UPDATE',
       [userId]
@@ -179,15 +276,39 @@ export async function changePassword({ userId, currentPassword, newPassword }) {
       `UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE user_id = $2`,
       [newHash, userId]
     );
-    return getUserWithRolesById(client, userId);
+    await client.query(
+      `UPDATE refresh_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+      [userId]
+    );
+    const updatedUser = await getUserWithRolesById(client, userId);
+    const nextTokens = await issueTrackedTokenPair(client, updatedUser);
+    return { profileRow: updatedUser, tokens: nextTokens };
   });
 
   return {
-    user: formatUserProfile(userRow),
-    tokens: issueTokenPair(userRow),
+    user: formatUserProfile(profileRow),
+    tokens: { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken },
   };
 }
 
+export async function revokeSingleSession(userId, refreshToken) {
+  if (!refreshToken || typeof refreshToken !== 'string') return;
+  await pool.query(
+    `UPDATE refresh_sessions
+     SET revoked_at = now()
+     WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL`,
+    [userId, hashToken(refreshToken)]
+  );
+}
+
 export async function revokeAllSessions(userId) {
-  await pool.query('UPDATE users SET token_version = token_version + 1 WHERE user_id = $1', [userId]);
+  await withTransaction(async (client) => {
+    await client.query('UPDATE users SET token_version = token_version + 1 WHERE user_id = $1', [
+      userId,
+    ]);
+    await client.query(
+      'UPDATE refresh_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+      [userId]
+    );
+  });
 }

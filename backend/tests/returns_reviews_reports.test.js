@@ -15,7 +15,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
   let addrCust1;
 
   async function loginAs(email) {
-    const res = await request(app).post('/api/v1/auth/login').send({ email, password: demoPassword });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email, password: demoPassword });
     expect(res.status).toBe(200);
     return res.body.accessToken;
   }
@@ -23,7 +25,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
   async function createVariantWithStock(price, qty, unitCost, tag) {
     const cRes = await pool.query('SELECT color_id FROM colors ORDER BY color_id ASC LIMIT 1');
     const sRes = await pool.query('SELECT size_id FROM sizes ORDER BY size_id ASC LIMIT 1');
-    const catRes = await pool.query('SELECT category_id FROM categories ORDER BY category_id ASC LIMIT 1');
+    const catRes = await pool.query(
+      'SELECT category_id FROM categories ORDER BY category_id ASC LIMIT 1'
+    );
     const brRes = await pool.query('SELECT brand_id FROM brands ORDER BY brand_id ASC LIMIT 1');
 
     const pRes = await request(app)
@@ -61,7 +65,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
   }
 
   async function placeAndCompleteOrder(variantId, qty) {
-    const cart = await request(app).get('/api/v1/cart').set('Authorization', `Bearer ${tokens.cust1}`);
+    const cart = await request(app)
+      .get('/api/v1/cart')
+      .set('Authorization', `Bearer ${tokens.cust1}`);
     for (const item of cart.body.items || []) {
       await request(app)
         .delete(`/api/v1/cart/items/${item.cartItemId}`)
@@ -75,7 +81,10 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     const ord = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
     expect(ord.status).toBe(201);
     const orderId = ord.body.order_id;
 
@@ -124,8 +133,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     expect(regCust.status).toBe(201);
     tokens.cust1 = regCust.body.accessToken || (await loginAs(custEmail));
 
-    supplierId = (await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')).rows[0]
-      .supplier_id;
+    supplierId = (
+      await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')
+    ).rows[0].supplier_id;
     const addrRes = await request(app)
       .post('/api/v1/addresses')
       .set('Authorization', `Bearer ${tokens.cust1}`)
@@ -207,8 +217,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
       ).status
     ).toBe(200);
 
-    const invBeforeInspect = (await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [variantId]))
-      .rows[0].quantity_on_hand;
+    const invBeforeInspect = (
+      await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [variantId])
+    ).rows[0].quantity_on_hand;
 
     // Thử gian lận restockQty = 1 khi condition = DEFECTIVE_STORE -> bị chặn 400
     const badInspect = await request(app)
@@ -229,8 +240,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     expect(okInspect.status).toBe(200);
 
     // Tồn kho tuyệt đối không tăng (TC-13)
-    const invAfterInspect = (await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [variantId]))
-      .rows[0].quantity_on_hand;
+    const invAfterInspect = (
+      await pool.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [variantId])
+    ).rows[0].quantity_on_hand;
     expect(invAfterInspect).toBe(invBeforeInspect);
 
     // Resolve -> Hoàn 500.000đ (không hoàn ship vì mới trả 1/2 sản phẩm)
@@ -259,9 +271,10 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     expect(Number(afterProfitRes.body.summary.grossProfit) - profitBefore).toBe(100000);
 
     // TC-12: Đơn giao quá 7 ngày bị từ chối tạo phiếu trả hàng (422 RETURN_WINDOW_EXPIRED)
-    await pool.query("UPDATE orders SET delivered_at = NOW() - INTERVAL '8 days' WHERE order_id = $1", [
-      order.order_id,
-    ]);
+    await pool.query(
+      "UPDATE orders SET delivered_at = NOW() - INTERVAL '8 days' WHERE order_id = $1",
+      [order.order_id]
+    );
     const expiredRet = await request(app)
       .post('/api/v1/returns')
       .set('Authorization', `Bearer ${tokens.cust1}`)
@@ -280,7 +293,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     const vNew = await createVariantWithStock('400000.00', 5, '160000.0000', 'EXNEW');
 
     // Đặt 1 đơn đang PENDING -> thử gửi review -> bị chặn 422 REVIEW_NOT_ELIGIBLE (TC-14)
-    const cart = await request(app).get('/api/v1/cart').set('Authorization', `Bearer ${tokens.cust1}`);
+    const cart = await request(app)
+      .get('/api/v1/cart')
+      .set('Authorization', `Bearer ${tokens.cust1}`);
     for (const item of cart.body.items || []) {
       await request(app)
         .delete(`/api/v1/cart/items/${item.cartItemId}`)
@@ -293,12 +308,19 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
     const pendingOrd = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
 
     const revBlocked = await request(app)
       .post('/api/v1/reviews')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ orderItemId: pendingOrd.body.items[0].order_item_id, rating: 5, content: 'Chưa nhận đã khen' });
+      .send({
+        orderItemId: pendingOrd.body.items[0].order_item_id,
+        rating: 5,
+        content: 'Chưa nhận đã khen',
+      });
     expect(revBlocked.status).toBe(422);
     expect(revBlocked.body.code).toBe('REVIEW_NOT_ELIGIBLE');
 
@@ -335,7 +357,9 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
         orderId: doneOrd.order_id,
         type: 'EXCHANGE',
         reason: 'Muốn đổi sang mẫu khác cùng giá',
-        items: [{ orderItemId: doneOi.order_item_id, quantity: 1, exchangeVariantId: vNew.variantId }],
+        items: [
+          { orderItemId: doneOi.order_item_id, quantity: 1, exchangeVariantId: vNew.variantId },
+        ],
       });
     expect(exReq.status).toBe(201);
     const exId = exReq.body.return_id;
@@ -369,20 +393,34 @@ describe('T15–T17: Returns, Refunds, Exchange, Reviews, Reports Accuracy & EXP
   it('T16 & T17: Phân quyền báo cáo theo ACCESS_MATRIX, lucid_report_reader đọc 10 Views, và kiểm tra EXPLAIN ANALYZE', async () => {
     // ORDER_STAFF KHÔNG được xem báo cáo doanh thu/lợi nhuận (chỉ ADMIN)
     expect(
-      (await request(app).get('/api/v1/admin/reports/revenue').set('Authorization', `Bearer ${tokens.order}`)).status
+      (
+        await request(app)
+          .get('/api/v1/admin/reports/revenue')
+          .set('Authorization', `Bearer ${tokens.order}`)
+      ).status
     ).toBe(403);
     expect(
-      (await request(app).get('/api/v1/admin/reports/profit').set('Authorization', `Bearer ${tokens.warehouse}`))
-        .status
+      (
+        await request(app)
+          .get('/api/v1/admin/reports/profit')
+          .set('Authorization', `Bearer ${tokens.warehouse}`)
+      ).status
     ).toBe(403);
 
     // Nhưng WAREHOUSE_STAFF được xem /reports/inventory và PROMOTION_STAFF được xem /reports/promotions
     expect(
-      (await request(app).get('/api/v1/admin/reports/inventory').set('Authorization', `Bearer ${tokens.warehouse}`))
-        .status
+      (
+        await request(app)
+          .get('/api/v1/admin/reports/inventory')
+          .set('Authorization', `Bearer ${tokens.warehouse}`)
+      ).status
     ).toBe(200);
     expect(
-      (await request(app).get('/api/v1/admin/reports/promotions').set('Authorization', `Bearer ${tokens.promo}`)).status
+      (
+        await request(app)
+          .get('/api/v1/admin/reports/promotions')
+          .set('Authorization', `Bearer ${tokens.promo}`)
+      ).status
     ).toBe(200);
 
     // Kiểm tra role lucid_report_reader truy vấn thật các Views

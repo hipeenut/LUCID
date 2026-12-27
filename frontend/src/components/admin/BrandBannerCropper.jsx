@@ -181,7 +181,13 @@ export function BrandBannerCropper({
               {imageUrl ? 'Chọn ảnh khác' : 'Chọn ảnh banner'}
             </Button>
             {imageUrl && onRemove && (
-              <Button type="button" variant="subtle" size="sm" disabled={disabled} onClick={onRemove}>
+              <Button
+                type="button"
+                variant="subtle"
+                size="sm"
+                disabled={disabled}
+                onClick={onRemove}
+              >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Xóa banner
               </Button>
@@ -212,7 +218,10 @@ export function BrandBannerCropper({
             </div>
 
             <div className="flex justify-center overflow-hidden border border-border bg-neutral-950 p-2">
-              <div ref={stageRef} className="relative inline-block max-h-[280px] touch-none select-none">
+              <div
+                ref={stageRef}
+                className="relative inline-block max-h-[280px] touch-none select-none"
+              >
                 <img
                   src={imageUrl}
                   alt="Ảnh banner gốc để căn chỉnh cắt xén"
@@ -299,7 +308,9 @@ export function BrandBannerCropper({
                 step={0.005}
                 disabled={disabled || maxX <= 0}
                 value={Math.min(activeCrop.x, maxX)}
-                onChange={(e) => onCropChange(clampCrop({ ...activeCrop, x: Number(e.target.value) }))}
+                onChange={(e) =>
+                  onCropChange(clampCrop({ ...activeCrop, x: Number(e.target.value) }))
+                }
                 className="mt-1 w-full accent-ink disabled:opacity-40"
               />
             </label>
@@ -318,7 +329,9 @@ export function BrandBannerCropper({
                 step={0.005}
                 disabled={disabled || maxY <= 0}
                 value={Math.min(activeCrop.y, maxY)}
-                onChange={(e) => onCropChange(clampCrop({ ...activeCrop, y: Number(e.target.value) }))}
+                onChange={(e) =>
+                  onCropChange(clampCrop({ ...activeCrop, y: Number(e.target.value) }))
+                }
                 className="mt-1 w-full accent-ink disabled:opacity-40"
               />
             </label>
@@ -341,12 +354,16 @@ export function BrandBannerCropper({
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/80" />
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">{previewEyebrow}</p>
+                <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">
+                  {previewEyebrow}
+                </p>
                 <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
                   {previewTitle || brandName || 'Tên thương hiệu'}
                 </p>
                 {previewSubtitle && (
-                  <p className="mt-1.5 max-w-md truncate text-xs text-neutral-300">{previewSubtitle}</p>
+                  <p className="mt-1.5 max-w-md truncate text-xs text-neutral-300">
+                    {previewSubtitle}
+                  </p>
                 )}
               </div>
             </div>
@@ -355,8 +372,12 @@ export function BrandBannerCropper({
       ) : (
         <div className="relative flex aspect-video w-full flex-col items-center justify-center border border-border bg-[#0A0A0A] px-4 text-center text-canvas">
           <p className="text-[9px] tracking-[0.25em] text-bronze uppercase">Chưa chọn ảnh banner</p>
-          <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">{brandName || 'Tên thương hiệu'}</p>
-          <p className="mt-1 text-[11px] text-neutral-400">Hiển thị nền đen tối giản 16:9 (không dùng ảnh)</p>
+          <p className="mt-1 font-serif text-xl font-semibold sm:text-2xl">
+            {brandName || 'Tên thương hiệu'}
+          </p>
+          <p className="mt-1 text-[11px] text-neutral-400">
+            Hiển thị nền đen tối giản 16:9 (không dùng ảnh)
+          </p>
         </div>
       )}
     </div>

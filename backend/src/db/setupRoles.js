@@ -56,7 +56,11 @@ async function ensureLocalEnvSecrets() {
   if (additions.length > 0 && content.length > 0) {
     const suffix = content.endsWith('\n') ? '' : '\n';
     await fs.writeFile(envPath, `${content}${suffix}${additions.join('\n')}\n`, 'utf8');
-  } else if (additions.length > 0 && !process.env.DATABASE_URL && process.env.NODE_ENV !== 'production') {
+  } else if (
+    additions.length > 0 &&
+    !process.env.DATABASE_URL &&
+    process.env.NODE_ENV !== 'production'
+  ) {
     await fs.writeFile(envPath, `${additions.join('\n')}\n`, 'utf8');
   }
 }
@@ -101,7 +105,10 @@ async function acquireClusterLock(cfg) {
 async function releaseClusterLock(lockClient) {
   if (!lockClient) return;
   try {
-    await lockClient.query('SELECT pg_advisory_unlock($1, $2)', [CLUSTER_LOCK_NS, CLUSTER_LOCK_KEY]);
+    await lockClient.query('SELECT pg_advisory_unlock($1, $2)', [
+      CLUSTER_LOCK_NS,
+      CLUSTER_LOCK_KEY,
+    ]);
   } catch {
     // Session close automatically releases any session-scoped advisory lock.
   } finally {
@@ -138,7 +145,10 @@ async function runProvisioningTransaction(cfg, rolesToEnsure, grantsSql, { useCl
     try {
       await client.query("SET LOCAL lock_timeout = '30s'");
       if (useClusterLockInTx) {
-        await client.query('SELECT pg_advisory_xact_lock($1, $2)', [CLUSTER_LOCK_NS, CLUSTER_LOCK_KEY]);
+        await client.query('SELECT pg_advisory_xact_lock($1, $2)', [
+          CLUSTER_LOCK_NS,
+          CLUSTER_LOCK_KEY,
+        ]);
       }
       await client.query('SELECT pg_advisory_xact_lock($1, $2)', [CLUSTER_LOCK_NS, DB_LOCK_KEY]);
 
@@ -199,13 +209,18 @@ export async function setupRolesAndGrants({
   ];
   validateRoles(rolesToEnsure);
 
-  const sqlPath = grantsSqlPath || path.join(projectRoot, 'database', 'permissions', '001_db_roles_and_grants.sql');
+  const sqlPath =
+    grantsSqlPath ||
+    path.join(projectRoot, 'database', 'permissions', '001_db_roles_and_grants.sql');
   const grantsSql = (await fs.readFile(sqlPath, 'utf8')).replace(/\r\n/g, '\n');
 
   const cfg = dbConfig || getMigrationDbConfig(target);
-  if (process.env.NODE_ENV === 'test' && (cfg.connectionString ||
+  if (
+    process.env.NODE_ENV === 'test' &&
+    (cfg.connectionString ||
       !['localhost', '127.0.0.1', '::1'].includes(cfg.host) ||
-      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(cfg.database))) {
+      !/^lucid_(test|e2e|fresh|restore)(_|$)/.test(cfg.database))
+  ) {
     throw new Error('Test role provisioning requires an explicitly named local test database.');
   }
   const clusterLockClient = await acquireClusterLock(cfg);

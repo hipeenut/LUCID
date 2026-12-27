@@ -26,10 +26,20 @@ if (isProduction) {
     (secret) => !secret || secret.trim().length < 32 || secret.startsWith('replace_with_')
   );
   if (hasMissingSecret || accessSecret === refreshSecret) {
-    throw new Error('Production requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values.');
+    throw new Error(
+      'Production requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values.'
+    );
   }
   if (process.env.DB_SSL !== 'true') {
     throw new Error('Production requires DB_SSL=true.');
+  }
+  if (
+    process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false' &&
+    process.env.DB_SSL_ALLOW_INSECURE !== 'true'
+  ) {
+    throw new Error(
+      'Production requires verified DB_SSL_REJECT_UNAUTHORIZED=true (set DB_SSL_ALLOW_INSECURE=true only for controlled break-glass).'
+    );
   }
 }
 
@@ -57,7 +67,9 @@ const dbSslCa = process.env.DB_SSL_CA
   : process.env.DB_SSL_CA_BASE64
     ? Buffer.from(process.env.DB_SSL_CA_BASE64, 'base64').toString('utf8')
     : undefined;
-const cookieSameSite = ['lax', 'strict', 'none'].includes((process.env.COOKIE_SAME_SITE || '').toLowerCase())
+const cookieSameSite = ['lax', 'strict', 'none'].includes(
+  (process.env.COOKIE_SAME_SITE || '').toLowerCase()
+)
   ? process.env.COOKIE_SAME_SITE.toLowerCase()
   : 'lax';
 
@@ -117,7 +129,10 @@ export const env = {
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
   storage: {
-    driver: process.env.STORAGE_DRIVER || 'local',
+    // Isolate automated tests to local storage unless TEST_STORAGE_DRIVER is explicitly provided (Audit S-06 / M-02)
+    driver: isTest
+      ? process.env.TEST_STORAGE_DRIVER || 'local'
+      : process.env.STORAGE_DRIVER || 'local',
     maxSizeBytes: parseIntOrDefault(process.env.UPLOAD_MAX_SIZE_MB, 5) * 1024 * 1024,
     uploadDir: path.join(backendRoot, 'uploads'),
   },

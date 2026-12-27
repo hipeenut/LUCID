@@ -15,7 +15,12 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import { formatVnd, formatVndExact } from '../../utils/format.js';
+import { formatVnd, formatVndExact, getStatusMeta } from '../../utils/format.js';
+
+function usePrefersReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 function formatVndAxis(value) {
   const num = Number(value || 0);
@@ -109,7 +114,13 @@ function ExecutiveTooltip({ active, payload, label }) {
   );
 }
 
-export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary = null, compact = false }) {
+export function ProfitBarChart({
+  data = [],
+  revenueSummary = null,
+  profitSummary = null,
+  compact = false,
+}) {
+  const reducedMotion = usePrefersReducedMotion();
   const [mode, setMode] = useState('compare'); // 'compare' | 'waterfall' | 'trend'
   const [visible, setVisible] = useState({
     revenue: true,
@@ -161,7 +172,18 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
     const cogsPct = rev > 0 ? (cogs / rev) * 100 : 0;
     const refundPct = grossRev > 0 ? (refunded / grossRev) * 100 : 0;
 
-    return { rev, cogs, profit, grossCogs, reversedCogs, grossRev, refunded, marginPct, cogsPct, refundPct };
+    return {
+      rev,
+      cogs,
+      profit,
+      grossCogs,
+      reversedCogs,
+      grossRev,
+      refunded,
+      marginPct,
+      cogsPct,
+      refundPct,
+    };
   }, [enriched, profitSummary, revenueSummary]);
 
   const donutData = useMemo(() => {
@@ -179,7 +201,12 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
     const rows = [
       ...(totals.refunded > 0
         ? [
-            { label: 'Doanh thu hàng gộp', value: totals.grossRev, pct: 100, barColor: 'bg-[#27272A]' },
+            {
+              label: 'Doanh thu hàng gộp',
+              value: totals.grossRev,
+              pct: 100,
+              barColor: 'bg-[#27272A]',
+            },
             {
               label: 'Trừ hoàn tiền hàng',
               value: -totals.refunded,
@@ -263,9 +290,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                 aria-selected={mode === tab.id}
                 onClick={() => setMode(tab.id)}
                 className={`cursor-pointer px-3 py-1.5 font-medium transition-all ${
-                  mode === tab.id
-                    ? 'bg-ink text-white shadow-xs'
-                    : 'text-[#57534E] hover:text-ink'
+                  mode === tab.id ? 'bg-ink text-white shadow-xs' : 'text-[#57534E] hover:text-ink'
                 }`}
               >
                 {tab.label}
@@ -307,7 +332,9 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
               </p>
               <span className="text-xs text-muted-strong tabular-nums">
                 Biên LN gộp:{' '}
-                <strong className="font-semibold text-[#7D633A]">{formatPercent(totals.marginPct)}</strong>
+                <strong className="font-semibold text-[#7D633A]">
+                  {formatPercent(totals.marginPct)}
+                </strong>
               </span>
             </div>
             <div className="space-y-3">
@@ -326,7 +353,9 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       {item.label}
                     </span>
                     <div className="flex items-baseline gap-2.5">
-                      <span className="text-[11px] text-muted-strong">{formatPercent(item.pct)}</span>
+                      <span className="text-[11px] text-muted-strong">
+                        {formatPercent(item.pct)}
+                      </span>
                       <span
                         className={`min-w-[110px] text-right font-semibold ${
                           item.isNegative
@@ -338,7 +367,9 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                                 : 'text-ink'
                         }`}
                       >
-                        {item.value < 0 ? `-${formatVnd(Math.abs(item.value))}` : formatVnd(item.value)}
+                        {item.value < 0
+                          ? `-${formatVnd(Math.abs(item.value))}`
+                          : formatVnd(item.value)}
                       </span>
                     </div>
                   </div>
@@ -353,7 +384,11 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
             </div>
           </div>
         ) : (
-          <div className="h-[310px] w-full sm:h-[330px]">
+          <div
+            role="img"
+            aria-label={`Biểu đồ tài chính theo tháng: Doanh thu thuần ${formatVnd(totals.rev)}, Lợi nhuận gộp ${formatVnd(totals.profit)}`}
+            className="h-[310px] w-full sm:h-[330px]"
+          >
             <ResponsiveContainer width="100%" height="100%">
               {mode === 'compare' ? (
                 <ComposedChart
@@ -416,6 +451,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       fill="url(#lucidRevGrad)"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={44}
+                      isAnimationActive={!reducedMotion}
                     >
                       {showDirectLabels && (
                         <LabelList
@@ -435,6 +471,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       fill="url(#lucidCogsGrad)"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={44}
+                      isAnimationActive={!reducedMotion}
                     >
                       {showDirectLabels && (
                         <LabelList
@@ -454,6 +491,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       fill="url(#lucidProfitGrad)"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={44}
+                      isAnimationActive={!reducedMotion}
                     >
                       {showDirectLabels && (
                         <LabelList
@@ -473,6 +511,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       name="Biên LN (%)"
                       stroke="#7D633A"
                       strokeWidth={2.2}
+                      isAnimationActive={!reducedMotion}
                       dot={{ r: 4.5, fill: '#FFFFFF', stroke: '#7D633A', strokeWidth: 2.2 }}
                       activeDot={{ r: 6, fill: '#B49B72', stroke: '#18181B', strokeWidth: 1.5 }}
                     />
@@ -518,6 +557,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       stroke="#18181B"
                       strokeWidth={2.2}
                       fill="url(#lucidAreaRev)"
+                      isAnimationActive={!reducedMotion}
                       dot={{ r: 4.5, fill: '#18181B', stroke: '#FFFFFF', strokeWidth: 2 }}
                       activeDot={{ r: 6 }}
                     />
@@ -530,6 +570,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       stroke="#8C8478"
                       strokeWidth={2}
                       fill="url(#lucidAreaCogs)"
+                      isAnimationActive={!reducedMotion}
                       dot={{ r: 4, fill: '#8C8478', stroke: '#FFFFFF', strokeWidth: 2 }}
                       activeDot={{ r: 5.5 }}
                     />
@@ -542,6 +583,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                       stroke="#B49B72"
                       strokeWidth={2.4}
                       fill="url(#lucidAreaProfit)"
+                      isAnimationActive={!reducedMotion}
                       dot={{ r: 4.5, fill: '#B49B72', stroke: '#FFFFFF', strokeWidth: 2 }}
                       activeDot={{ r: 6 }}
                     />
@@ -581,6 +623,7 @@ export function ProfitBarChart({ data = [], revenueSummary = null, profitSummary
                     endAngle={-270}
                     paddingAngle={3}
                     strokeWidth={0}
+                    isAnimationActive={!reducedMotion}
                   >
                     {donutData.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />
@@ -650,11 +693,13 @@ const ORDER_STATUS_COLORS = {
 };
 
 export function OrderStatusDonut({ rows = [], totalOrders = 0 }) {
+  const reducedMotion = usePrefersReducedMotion();
   const chartData = useMemo(
     () =>
       (rows || [])
         .map((r) => ({
           status: r.status,
+          name: getStatusMeta(r.status, 'order').label,
           value: Number(r.order_count || 0),
           color: ORDER_STATUS_COLORS[r.status] || '#78716C',
         }))
@@ -665,29 +710,36 @@ export function OrderStatusDonut({ rows = [], totalOrders = 0 }) {
   if (chartData.length === 0) return null;
 
   return (
-    <div className="relative h-36 w-36 shrink-0">
+    <div
+      role="img"
+      aria-label={`Biểu đồ phân bổ ${totalOrders} đơn hàng theo trạng thái`}
+      className="relative h-36 w-36 shrink-0"
+    >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
             data={chartData}
             dataKey="value"
-            nameKey="status"
+            nameKey="name"
             cx="50%"
             cy="50%"
             innerRadius="64%"
             outerRadius="90%"
             paddingAngle={2.5}
             strokeWidth={0}
+            isAnimationActive={!reducedMotion}
           >
             {chartData.map((entry) => (
               <Cell key={entry.status} fill={entry.color} />
             ))}
           </Pie>
-          <Tooltip formatter={(val) => `${val} đơn`} />
+          <Tooltip formatter={(val, name) => [`${val} đơn`, name]} />
         </PieChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-serif text-xl font-semibold text-ink tabular-nums">{totalOrders}</span>
+        <span className="font-serif text-xl font-semibold text-ink tabular-nums">
+          {totalOrders}
+        </span>
         <span className="text-[10px] tracking-[0.1em] text-muted-strong uppercase">Tổng đơn</span>
       </div>
     </div>

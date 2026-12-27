@@ -1,9 +1,13 @@
 import { ReferenceManager } from '../../components/admin/ReferenceManager.jsx';
 import { LifecycleDelete } from '../../components/admin/LifecycleDelete.jsx';
 import { BrandBannerCropper } from '../../components/admin/BrandBannerCropper.jsx';
+import {
+  MAX_SUGGESTIONS as MAX_RECOMMENDED_SLOTS,
+  SuggestionsManager,
+} from '../../components/admin/SuggestionsManager.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3, Star, ArrowUp, ArrowDown, X } from 'lucide-react';
+import { Plus, Upload, Trash2, Layers, Eye, EyeOff, Edit3, Star } from 'lucide-react';
 import { api } from '../../services/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -36,8 +40,6 @@ function slugify(str) {
 }
 
 // ==================== AD-02: ADMIN PRODUCTS ====================
-const MAX_RECOMMENDED_SLOTS = 15;
-
 export function AdminProductsPage() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole('ADMIN');
@@ -69,9 +71,6 @@ export function AdminProductsPage() {
   const [recommended, setRecommended] = useState([]);
   const [recModalOpen, setRecModalOpen] = useState(false);
   const [recDraft, setRecDraft] = useState([]);
-  const [recSearch, setRecSearch] = useState('');
-  const [recCandidates, setRecCandidates] = useState([]);
-  const [recSearchLoading, setRecSearchLoading] = useState(false);
   const [recSaving, setRecSaving] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -103,29 +102,8 @@ export function AdminProductsPage() {
     loadRecommended();
   }, [loadRecommended]);
 
-  useEffect(() => {
-    if (!recModalOpen || !isAdmin) return undefined;
-    let cancelled = false;
-    setRecSearchLoading(true);
-    api
-      .get('/admin/products', { query: { search: recSearch.trim(), status: 'ACTIVE', page: 1, limit: 12 } })
-      .then((res) => {
-        if (!cancelled) setRecCandidates(res?.data || []);
-      })
-      .catch(() => {
-        if (!cancelled) setRecCandidates([]);
-      })
-      .finally(() => {
-        if (!cancelled) setRecSearchLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [recModalOpen, recSearch, isAdmin]);
-
   const openRecModal = () => {
     setRecDraft(recommended);
-    setRecSearch('');
     setRecModalOpen(true);
   };
 
@@ -176,7 +154,9 @@ export function AdminProductsPage() {
       });
       setRecommended(res?.data || []);
       setRecModalOpen(false);
-      toast.success(`Đã lưu ${(res?.data || []).length}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất trang chủ.`);
+      toast.success(
+        `Đã lưu ${(res?.data || []).length}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất trang chủ.`
+      );
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -188,12 +168,16 @@ export function AdminProductsPage() {
     if (!isAdmin || recSaving) return;
     const exists = recommended.some((item) => String(item.productId) === String(p.productId));
     if (!exists && recommended.length >= MAX_RECOMMENDED_SLOTS) {
-      toast.info(`Đã đủ ${MAX_RECOMMENDED_SLOTS}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất. Mở bảng Quản lý đề xuất để thay thế.`);
+      toast.info(
+        `Đã đủ ${MAX_RECOMMENDED_SLOTS}/${MAX_RECOMMENDED_SLOTS} sản phẩm đề xuất. Mở bảng Quản lý đề xuất để thay thế.`
+      );
       openRecModal();
       return;
     }
     const nextIds = exists
-      ? recommended.filter((item) => String(item.productId) !== String(p.productId)).map((i) => String(i.productId))
+      ? recommended
+          .filter((item) => String(item.productId) !== String(p.productId))
+          .map((i) => String(i.productId))
       : [...recommended.map((i) => String(i.productId)), String(p.productId)];
     setRecSaving(true);
     try {
@@ -211,26 +195,35 @@ export function AdminProductsPage() {
     }
   };
 
-  const load = useCallback(async ({ signal } = {}) => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const pRes = await api.get('/admin/products', { signal, query: { search, status, page, limit: 15 } });
-      if (signal?.aborted) return;
-      setProducts(pRes?.data || []);
-      setPagination(pRes?.pagination || null);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setLoadError(err.message || 'Không thể tải danh sách sản phẩm.');
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [search, status, page]);
+  const load = useCallback(
+    async ({ signal } = {}) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const pRes = await api.get('/admin/products', {
+          signal,
+          query: { search, status, page, limit: 15 },
+        });
+        if (signal?.aborted) return;
+        setProducts(pRes?.data || []);
+        setPagination(pRes?.pagination || null);
+      } catch (err) {
+        if (signal?.aborted) return;
+        setLoadError(err.message || 'Không thể tải danh sách sản phẩm.');
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [search, status, page]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => load({ signal: controller.signal }), search ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [load, search]);
 
   const openCreate = () => {
@@ -285,7 +278,9 @@ export function AdminProductsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Danh mục sản phẩm</p>
+          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+            Danh mục sản phẩm
+          </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Sản phẩm</h1>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -309,16 +304,18 @@ export function AdminProductsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Select
-          label="Lọc trạng thái"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
+        <Select label="Lọc trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Tất cả trạng thái</option>
           <option value="ACTIVE">Đang bán</option>
           <option value="INACTIVE">Ngừng bán</option>
         </Select>
-        {isAdmin && <LifecycleDelete kind="products" records={products.map(p => ({ id: p.productId, name: p.name }))} onDone={load} />}
+        {isAdmin && (
+          <LifecycleDelete
+            kind="products"
+            records={products.map((p) => ({ id: p.productId, name: p.name }))}
+            onDone={load}
+          />
+        )}
       </div>
 
       {loading ? (
@@ -343,54 +340,78 @@ export function AdminProductsPage() {
             </thead>
             <tbody className="divide-y divide-border">
               {products.map((p) => {
-                const recSlot = recommended.find((item) => String(item.productId) === String(p.productId))?.slot;
+                const recSlot = recommended.find(
+                  (item) => String(item.productId) === String(p.productId)
+                )?.slot;
                 return (
-                <tr key={p.productId}>
-                  <td data-label="Sản phẩm" className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <p className="font-medium text-ink">{p.name}</p>
-                      {recSlot && (
-                        <span className="inline-flex items-center gap-1 border border-bronze/40 bg-cream px-1.5 py-0.5 text-[10px] font-semibold text-bronze-text">
-                          <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                          Gợi ý #{recSlot}
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-mono text-[11px] text-muted-strong">{p.slug}</p>
-                  </td>
-                  <td data-label="Danh mục" className="px-4 py-3">{p.categoryName}</td>
-                  <td data-label="Thương hiệu" className="px-4 py-3">{p.brandName}</td>
-                  <td data-label="Giới tính" className="px-4 py-3">{GENDER_LABELS[p.gender] || p.gender}</td>
-                  <td data-label="Số SKU" className="px-4 py-3 text-right tabular-nums">{p.variantCount ?? '—'}</td>
-                  <td data-label="Trạng thái" className="px-4 py-3">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td data-label="Thao tác" className="px-4 py-3 text-right">
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      {isAdmin && p.status === 'ACTIVE' && (
-                        <Button
-                          variant={recSlot ? 'primary' : 'subtle'}
+                  <tr key={p.productId}>
+                    <td data-label="Sản phẩm" className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-ink">{p.name}</p>
+                        {recSlot && (
+                          <span className="inline-flex items-center gap-1 border border-bronze/40 bg-cream px-1.5 py-0.5 text-[10px] font-semibold text-bronze-text">
+                            <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                            Gợi ý #{recSlot}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-[11px] text-muted-strong">{p.slug}</p>
+                    </td>
+                    <td data-label="Danh mục" className="px-4 py-3">
+                      {p.categoryName}
+                    </td>
+                    <td data-label="Thương hiệu" className="px-4 py-3">
+                      {p.brandName}
+                    </td>
+                    <td data-label="Giới tính" className="px-4 py-3">
+                      {GENDER_LABELS[p.gender] || p.gender}
+                    </td>
+                    <td data-label="Số SKU" className="px-4 py-3 text-right tabular-nums">
+                      {p.variantCount ?? '—'}
+                    </td>
+                    <td data-label="Trạng thái" className="px-4 py-3">
+                      <StatusBadge status={p.status} />
+                    </td>
+                    <td data-label="Thao tác" className="px-4 py-3 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {isAdmin && p.status === 'ACTIVE' && (
+                          <Button
+                            variant={recSlot ? 'primary' : 'subtle'}
+                            size="xs"
+                            disabled={recSaving}
+                            onClick={() => handleQuickToggleRecommended(p)}
+                            aria-label={recSlot ? `Bỏ đề xuất ${p.name}` : `Chọn đề xuất ${p.name}`}
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${recSlot ? 'fill-current' : ''}`}
+                              aria-hidden="true"
+                            />
+                            {recSlot ? `#${recSlot}` : 'Đề xuất'}
+                          </Button>
+                        )}
+                        <ButtonLink
+                          to={`/admin/variants?productId=${p.productId}`}
+                          variant="subtle"
                           size="xs"
-                          disabled={recSaving}
-                          onClick={() => handleQuickToggleRecommended(p)}
-                          aria-label={recSlot ? `Bỏ đề xuất ${p.name}` : `Chọn đề xuất ${p.name}`}
                         >
-                          <Star className={`h-3.5 w-3.5 ${recSlot ? 'fill-current' : ''}`} aria-hidden="true" />
-                          {recSlot ? `#${recSlot}` : 'Đề xuất'}
+                          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                          SKU &amp; Ảnh
+                        </ButtonLink>
+                        {isAdmin && (
+                          <LifecycleDelete
+                            kind="products"
+                            id={p.productId}
+                            name={p.name}
+                            onDone={load}
+                          />
+                        )}
+                        <Button variant="secondary" size="xs" onClick={() => openEdit(p)}>
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Sửa
                         </Button>
-                      )}
-                      <ButtonLink to={`/admin/variants?productId=${p.productId}`} variant="subtle" size="xs">
-                        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                        SKU &amp; Ảnh
-                      </ButtonLink>
-                      {isAdmin && <LifecycleDelete kind="products" id={p.productId} name={p.name} onDone={load} />}
-                      <Button variant="secondary" size="xs" onClick={() => openEdit(p)}>
-                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Sửa
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
+                      </div>
+                    </td>
+                  </tr>
                 );
               })}
             </tbody>
@@ -448,13 +469,21 @@ export function AdminProductsPage() {
                 </option>
               ))}
             </Select>
-            <Select label="Giới tính" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+            <Select
+              label="Giới tính"
+              value={form.gender}
+              onChange={(e) => setForm({ ...form, gender: e.target.value })}
+            >
               <option value="WOMEN">Nữ</option>
               <option value="MEN">Nam</option>
               <option value="UNISEX">Unisex</option>
               <option value="UNKNOWN">Chưa xác định</option>
             </Select>
-            <Select label="Trạng thái" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <Select
+              label="Trạng thái"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+            >
               <option value="ACTIVE">Đang bán</option>
               <option value="INACTIVE">Ngừng bán</option>
             </Select>
@@ -485,121 +514,14 @@ export function AdminProductsPage() {
           size="lg"
         >
           <div className="space-y-4">
-            <div>
-              <h3 className="text-xs font-semibold tracking-wider text-ink uppercase">
-                Danh sách đang chọn ({recDraft.length}/{MAX_RECOMMENDED_SLOTS})
-              </h3>
-              {recDraft.length === 0 ? (
-                <p className="mt-2 border border-dashed border-border p-4 text-xs text-muted-strong">
-                  Chưa chọn sản phẩm đề xuất nào. Tìm và chọn tối đa {MAX_RECOMMENDED_SLOTS} sản phẩm ở bên dưới.
-                </p>
-              ) : (
-                <ul className="mt-2 max-h-52 divide-y divide-border overflow-y-auto border border-border">
-                  {recDraft.map((item, idx) => (
-                    <li key={item.productId} className="flex items-center justify-between gap-3 p-2 text-xs">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center bg-ink font-mono text-[11px] font-semibold text-canvas">
-                          {idx + 1}
-                        </span>
-                        {item.primaryImageUrl ? (
-                          <img
-                            src={item.primaryImageUrl}
-                            alt={item.name}
-                            className="h-9 w-7 shrink-0 border border-border object-cover"
-                          />
-                        ) : (
-                          <div className="h-9 w-7 shrink-0 border border-border bg-cream" />
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{item.name}</p>
-                          <p className="truncate text-[11px] text-muted-strong">
-                            {item.brandName} • {item.categoryName}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          disabled={idx === 0}
-                          onClick={() => handleMoveDraft(idx, -1)}
-                          aria-label={`Đưa ${item.name} lên vị trí ${idx}`}
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          disabled={idx === recDraft.length - 1}
-                          onClick={() => handleMoveDraft(idx, 1)}
-                          aria-label={`Đưa ${item.name} xuống vị trí ${idx + 2}`}
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="subtle"
-                          size="xs"
-                          onClick={() => handleRemoveDraft(item.productId)}
-                          aria-label={`Xóa ${item.name} khỏi sản phẩm đề xuất`}
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="space-y-2 border-t border-border pt-3">
-              <Input
-                label="Tìm sản phẩm đang bán (ACTIVE) để thêm vào đề xuất"
-                placeholder="Nhập tên sản phẩm hoặc thương hiệu..."
-                value={recSearch}
-                onChange={(e) => setRecSearch(e.target.value)}
-              />
-              {recSearchLoading ? (
-                <LoadingSkeleton rows={3} />
-              ) : recCandidates.length === 0 ? (
-                <p className="py-3 text-xs text-muted-strong">Không tìm thấy sản phẩm ACTIVE phù hợp.</p>
-              ) : (
-                <div className="max-h-40 divide-y divide-border overflow-y-auto border border-border">
-                  {recCandidates.map((cand) => {
-                    const alreadyPicked = recDraft.some((item) => String(item.productId) === String(cand.productId));
-                    const isFull = recDraft.length >= MAX_RECOMMENDED_SLOTS;
-                    return (
-                      <div key={cand.productId} className="flex items-center justify-between gap-3 p-2 text-xs">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {cand.primaryImageUrl ? (
-                            <img
-                              src={cand.primaryImageUrl}
-                              alt={cand.name}
-                              className="h-9 w-7 shrink-0 border border-border object-cover"
-                            />
-                          ) : (
-                            <div className="h-9 w-7 shrink-0 border border-border bg-cream" />
-                          )}
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-ink">{cand.name}</p>
-                            <p className="truncate text-[11px] text-muted-strong">
-                              {cand.brandName} • {cand.categoryName}
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          variant={alreadyPicked ? 'secondary' : 'primary'}
-                          size="xs"
-                          disabled={alreadyPicked || isFull}
-                          onClick={() => handleAddToDraft(cand)}
-                        >
-                          {alreadyPicked ? 'Đã chọn' : '+ Chọn'}
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <SuggestionsManager
+              draft={recDraft}
+              onAdd={handleAddToDraft}
+              onMove={handleMoveDraft}
+              onRemove={handleRemoveDraft}
+              layout="modal"
+              active={recModalOpen}
+            />
 
             <div className="sticky bottom-0 -mx-6 -mb-6 flex justify-end gap-2 border-t border-border bg-canvas px-6 py-3">
               <Button variant="secondary" onClick={() => setRecModalOpen(false)}>
@@ -627,7 +549,13 @@ export function AdminVariantsPage() {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const [newVar, setNewVar] = useState({ colorId: '', sizeId: '', sku: '', sellingPrice: '590000.00', lowStockThreshold: 5 });
+  const [newVar, setNewVar] = useState({
+    colorId: '',
+    sizeId: '',
+    sku: '',
+    sellingPrice: '590000.00',
+    lowStockThreshold: 5,
+  });
   const [creatingVar, setCreatingVar] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [gallerySaving, setGallerySaving] = useState(false);
@@ -646,22 +574,31 @@ export function AdminVariantsPage() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const timer = setTimeout(async () => {
-      try {
-        const response = await api.get('/admin/products', { signal, query: { search: prodSearch, limit: 100 } });
-        if (signal.aborted) return;
-        const list = response.data || [];
-        setProducts(list);
-        if (list.length) setSelectedProductId(current => current || String(list[0].productId));
-        else setLoading(false);
-      } catch (err) {
-        if (!signal.aborted) {
-          toast.error(err.message);
-          setLoading(false);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const response = await api.get('/admin/products', {
+            signal,
+            query: { search: prodSearch, limit: 100 },
+          });
+          if (signal.aborted) return;
+          const list = response.data || [];
+          setProducts(list);
+          if (list.length) setSelectedProductId((current) => current || String(list[0].productId));
+          else setLoading(false);
+        } catch (err) {
+          if (!signal.aborted) {
+            toast.error(err.message);
+            setLoading(false);
+          }
         }
-      }
-    }, prodSearch ? 250 : 0);
-    return () => { clearTimeout(timer); controller.abort(); };
+      },
+      prodSearch ? 250 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [prodSearch, toast]);
 
   useEffect(() => {
@@ -682,21 +619,24 @@ export function AdminVariantsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadDetail = useCallback(async ({ signal } = {}) => {
-    if (!selectedProductId) return;
-    setLoading(true);
-    try {
-      const res = await api.get(`/admin/products/${selectedProductId}`, { signal });
-      if (!signal?.aborted) setDetail(res);
-    } catch (err) {
-      if (!signal?.aborted) {
-        setDetail(null);
-        toast.error(err.message);
+  const loadDetail = useCallback(
+    async ({ signal } = {}) => {
+      if (!selectedProductId) return;
+      setLoading(true);
+      try {
+        const res = await api.get(`/admin/products/${selectedProductId}`, { signal });
+        if (!signal?.aborted) setDetail(res);
+      } catch (err) {
+        if (!signal?.aborted) {
+          setDetail(null);
+          toast.error(err.message);
+        }
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [selectedProductId, toast]);
+    },
+    [selectedProductId, toast]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -738,41 +678,65 @@ export function AdminVariantsPage() {
   };
 
   const savePrice = async (e) => {
-    e.preventDefault(); if (savingPrice) return;
+    e.preventDefault();
+    if (savingPrice) return;
     setSavingPrice(true);
     try {
-      await api.patch(`/admin/variants/${priceDraft.variantId}`, { sellingPrice: priceDraft.sellingPrice });
+      await api.patch(`/admin/variants/${priceDraft.variantId}`, {
+        sellingPrice: priceDraft.sellingPrice,
+      });
       toast.success('Đã cập nhật giá bán SKU. Giá đơn cũ được giữ nguyên.');
-      setPriceDraft(null); await loadDetail();
-    } catch (err) { toast.error(err.message); }
-    finally { setSavingPrice(false); }
+      setPriceDraft(null);
+      await loadDetail();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingPrice(false);
+    }
   };
 
   const saveGallery = async (images, primaryImageId) => {
     if (gallerySaving) return;
     setGallerySaving(true);
     try {
-      await api.patch(`/admin/products/${selectedProductId}/images`, {imageIds:images.map(i=>i.imageId),primaryImageId});
-      toast.success('Đã lưu thứ tự và ảnh chính.');await loadDetail();
-    } catch(err){toast.error(err.message);} finally{setGallerySaving(false);}
+      await api.patch(`/admin/products/${selectedProductId}/images`, {
+        imageIds: images.map((i) => i.imageId),
+        primaryImageId,
+      });
+      toast.success('Đã lưu thứ tự và ảnh chính.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setGallerySaving(false);
+    }
   };
   const moveImage = (index, delta) => {
-    const images=[...detail.images];[images[index],images[index+delta]]=[images[index+delta],images[index]];
-    return saveGallery(images,images.find(i=>i.isPrimary)?.imageId || images[0].imageId);
+    const images = [...detail.images];
+    [images[index], images[index + delta]] = [images[index + delta], images[index]];
+    return saveGallery(images, images.find((i) => i.isPrimary)?.imageId || images[0].imageId);
   };
   const handleUploadImage = async (e) => {
-    const files=Array.from(e.target.files || []);if(!files.length || !selectedProductId || uploading)return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length || !selectedProductId || uploading) return;
     setUploading(true);
     try {
-      for(let index=0;index<files.length;index++){
+      for (let index = 0; index < files.length; index++) {
         const optimizedFile = await prepareImageFileForUpload(files[index]);
-        const formData=new FormData();formData.append('file',optimizedFile);
-        formData.append('isPrimary',String((detail?.images?.length || 0)===0 && index===0));
-        formData.append('sortOrder',String((detail?.images?.length || 0)+index));
-        await api.post(`/admin/products/${selectedProductId}/images`,formData);
+        const formData = new FormData();
+        formData.append('file', optimizedFile);
+        formData.append('isPrimary', String((detail?.images?.length || 0) === 0 && index === 0));
+        formData.append('sortOrder', String((detail?.images?.length || 0) + index));
+        await api.post(`/admin/products/${selectedProductId}/images`, formData);
       }
       toast.success('Đã tải hình ảnh lên.');
-    }catch(err){toast.error(err.message);}finally{await loadDetail();setUploading(false);e.target.value='';}
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      await loadDetail();
+      setUploading(false);
+      e.target.value = '';
+    }
   };
 
   const handleReplaceImage = async (e, imageId) => {
@@ -859,8 +823,12 @@ export function AdminVariantsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">Biến thể &amp; Hình ảnh</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">Quản lý Biến thể SKU &amp; Hình ảnh</h1>
+          <p className="text-[11px] font-medium tracking-[0.2em] text-bronze-text uppercase">
+            Biến thể &amp; Hình ảnh
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">
+            Quản lý Biến thể SKU &amp; Hình ảnh
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" onClick={() => setColorModalOpen(true)}>
@@ -907,15 +875,69 @@ export function AdminVariantsPage() {
         <details className="w-full border border-border p-3 sm:flex-1">
           <summary className="cursor-pointer text-sm font-medium">Quản lý màu sắc</summary>
           <div className="mt-2 space-y-2">
-            <LifecycleDelete kind="colors" records={colors.map(c => ({ id: c.colorId, name: c.name }))} onDone={async () => { setColors((await api.get('/admin/colors')).data || []); await loadDetail(); }} />
-            <ul className="max-h-64 overflow-auto divide-y divide-border">{colors.map(c => <li key={c.colorId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><span>{c.name} <StatusBadge status={c.status} /></span><LifecycleDelete kind="colors" id={c.colorId} name={c.name} onDone={async () => { setColors((await api.get('/admin/colors')).data || []); await loadDetail(); }} /></li>)}</ul>
+            <LifecycleDelete
+              kind="colors"
+              records={colors.map((c) => ({ id: c.colorId, name: c.name }))}
+              onDone={async () => {
+                setColors((await api.get('/admin/colors')).data || []);
+                await loadDetail();
+              }}
+            />
+            <ul className="max-h-64 overflow-auto divide-y divide-border">
+              {colors.map((c) => (
+                <li
+                  key={c.colorId}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                >
+                  <span>
+                    {c.name} <StatusBadge status={c.status} />
+                  </span>
+                  <LifecycleDelete
+                    kind="colors"
+                    id={c.colorId}
+                    name={c.name}
+                    onDone={async () => {
+                      setColors((await api.get('/admin/colors')).data || []);
+                      await loadDetail();
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
         </details>
         <details className="w-full border border-border p-3 sm:flex-1">
           <summary className="cursor-pointer text-sm font-medium">Quản lý kích cỡ</summary>
           <div className="mt-2 space-y-2">
-            <LifecycleDelete kind="sizes" records={sizes.map(s => ({ id: s.sizeId, name: s.sizeCode }))} onDone={async () => { setSizes((await api.get('/admin/sizes')).data || []); await loadDetail(); }} />
-            <ul className="max-h-64 overflow-auto divide-y divide-border">{sizes.map(s => <li key={s.sizeId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><span>{s.sizeCode} <StatusBadge status={s.status} /></span><LifecycleDelete kind="sizes" id={s.sizeId} name={s.sizeCode} onDone={async () => { setSizes((await api.get('/admin/sizes')).data || []); await loadDetail(); }} /></li>)}</ul>
+            <LifecycleDelete
+              kind="sizes"
+              records={sizes.map((s) => ({ id: s.sizeId, name: s.sizeCode }))}
+              onDone={async () => {
+                setSizes((await api.get('/admin/sizes')).data || []);
+                await loadDetail();
+              }}
+            />
+            <ul className="max-h-64 overflow-auto divide-y divide-border">
+              {sizes.map((s) => (
+                <li
+                  key={s.sizeId}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                >
+                  <span>
+                    {s.sizeCode} <StatusBadge status={s.status} />
+                  </span>
+                  <LifecycleDelete
+                    kind="sizes"
+                    id={s.sizeId}
+                    name={s.sizeCode}
+                    onDone={async () => {
+                      setSizes((await api.get('/admin/sizes')).data || []);
+                      await loadDetail();
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
         </details>
       </div>
@@ -924,20 +946,35 @@ export function AdminVariantsPage() {
       ) : detail ? (
         <div className="space-y-8">
           {/* Add Variant Form */}
-          <form onSubmit={handleAddVariant} className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-6">
-            <Select label="Màu sắc" value={newVar.colorId} onChange={(e) => setNewVar({ ...newVar, colorId: e.target.value })}>
-              {colors.filter(c => c.status !== 'INACTIVE').map((c) => (
-                <option key={c.colorId} value={c.colorId}>
-                  {c.name}
-                </option>
-              ))}
+          <form
+            onSubmit={handleAddVariant}
+            className="grid grid-cols-1 gap-3 border border-border bg-canvas p-5 sm:grid-cols-6"
+          >
+            <Select
+              label="Màu sắc"
+              value={newVar.colorId}
+              onChange={(e) => setNewVar({ ...newVar, colorId: e.target.value })}
+            >
+              {colors
+                .filter((c) => c.status !== 'INACTIVE')
+                .map((c) => (
+                  <option key={c.colorId} value={c.colorId}>
+                    {c.name}
+                  </option>
+                ))}
             </Select>
-            <Select label="Kích cỡ" value={newVar.sizeId} onChange={(e) => setNewVar({ ...newVar, sizeId: e.target.value })}>
-              {sizes.filter(s => s.status !== 'INACTIVE').map((s) => (
-                <option key={s.sizeId} value={s.sizeId}>
-                  {s.sizeCode}
-                </option>
-              ))}
+            <Select
+              label="Kích cỡ"
+              value={newVar.sizeId}
+              onChange={(e) => setNewVar({ ...newVar, sizeId: e.target.value })}
+            >
+              {sizes
+                .filter((s) => s.status !== 'INACTIVE')
+                .map((s) => (
+                  <option key={s.sizeId} value={s.sizeId}>
+                    {s.sizeCode}
+                  </option>
+                ))}
             </Select>
             <Input
               label="Mã SKU"
@@ -966,7 +1003,11 @@ export function AdminVariantsPage() {
             </div>
           </form>
 
-          <LifecycleDelete kind="variants" records={(detail.variants || []).map(v => ({id:v.variantId,name:v.sku}))} onDone={loadDetail} />
+          <LifecycleDelete
+            kind="variants"
+            records={(detail.variants || []).map((v) => ({ id: v.variantId, name: v.sku }))}
+            onDone={loadDetail}
+          />
           {/* Variants Table */}
           <div className="overflow-x-auto border border-border bg-canvas">
             <table className="w-full min-w-[720px] text-left text-xs">
@@ -984,18 +1025,40 @@ export function AdminVariantsPage() {
               <tbody className="divide-y divide-border tabular-nums">
                 {(detail.variants || []).map((v) => (
                   <tr key={v.variantId}>
-                    <td data-label="SKU" className="px-4 py-3 font-mono font-medium">{v.sku}</td>
+                    <td data-label="SKU" className="px-4 py-3 font-mono font-medium">
+                      {v.sku}
+                    </td>
                     <td data-label="Màu / Size" className="px-4 py-3">
                       {v.colorName} / {v.sizeCode}
                     </td>
-                    <td data-label="Giá bán" className="px-4 py-3 text-right font-medium">{formatVnd(v.sellingPrice)} <Button size="xs" variant="subtle" onClick={() => setPriceDraft({variantId:v.variantId,sellingPrice:v.sellingPrice})}>Sửa giá</Button></td>
-                    <td data-label="Giá vốn BQ" className="px-4 py-3 text-right text-muted-strong">{formatVnd(v.averageCost || 0)}</td>
-                    <td data-label="Tồn khả dụng" className="px-4 py-3 text-right font-semibold">{v.quantityAvailable}</td>
+                    <td data-label="Giá bán" className="px-4 py-3 text-right font-medium">
+                      {formatVnd(v.sellingPrice)}{' '}
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        onClick={() =>
+                          setPriceDraft({ variantId: v.variantId, sellingPrice: v.sellingPrice })
+                        }
+                      >
+                        Sửa giá
+                      </Button>
+                    </td>
+                    <td data-label="Giá vốn BQ" className="px-4 py-3 text-right text-muted-strong">
+                      {formatVnd(v.averageCost || 0)}
+                    </td>
+                    <td data-label="Tồn khả dụng" className="px-4 py-3 text-right font-semibold">
+                      {v.quantityAvailable}
+                    </td>
                     <td data-label="Trạng thái" className="px-4 py-3">
                       <StatusBadge status={v.status} />
                     </td>
                     <td data-label="Thao tác" className="px-4 py-3 text-right">
-                      <LifecycleDelete kind="variants" id={v.variantId} name={v.sku} onDone={loadDetail} />
+                      <LifecycleDelete
+                        kind="variants"
+                        id={v.variantId}
+                        name={v.sku}
+                        onDone={loadDetail}
+                      />
                       <Button variant="subtle" size="xs" onClick={() => handleToggleVariant(v)}>
                         {v.status === 'ACTIVE' ? 'Ngừng bán' : 'Kích hoạt'}
                       </Button>
@@ -1010,7 +1073,7 @@ export function AdminVariantsPage() {
           <section className="border border-border bg-canvas p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-serif text-2xl font-semibold text-ink">Hình ảnh sản phẩm</h2>
-              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 border border-ink bg-ink px-4 text-xs font-medium tracking-wider text-canvas uppercase hover:bg-neutral-800">
+              <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 border border-ink bg-ink px-4 text-xs font-medium tracking-wider text-canvas uppercase hover:bg-neutral-800 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-bronze-text">
                 <Upload className="h-3.5 w-3.5" />
                 {uploading ? 'Đang tải...' : 'Tải ảnh lên'}
                 <input
@@ -1025,19 +1088,64 @@ export function AdminVariantsPage() {
               </label>
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-              {(detail.images || []).map((img,index) => (
+              {(detail.images || []).map((img, index) => (
                 <div key={img.imageId} className="border border-border bg-cream">
-                  <img src={img.imageUrl} alt={img.altText || detail.name} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-cover" />
+                  <img
+                    src={img.imageUrl}
+                    alt={img.altText || detail.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="aspect-[3/4] w-full object-cover"
+                  />
                   <div className="flex flex-wrap gap-1 p-2">
-                    <label className={`relative cursor-pointer border border-border px-2 py-1 text-xs focus-within:outline ${uploading || gallerySaving ? 'pointer-events-none opacity-50' : ''}`}>
+                    <label
+                      className={`relative cursor-pointer border border-border px-2 py-1 text-xs focus-within:outline ${uploading || gallerySaving ? 'pointer-events-none opacity-50' : ''}`}
+                    >
                       Thay ảnh
-                      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={`Thay ảnh ${index + 1}`}
-                        disabled={uploading || gallerySaving} onChange={(e) => handleReplaceImage(e, img.imageId)} className="sr-only" />
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        aria-label={`Thay ảnh ${index + 1}`}
+                        disabled={uploading || gallerySaving}
+                        onChange={(e) => handleReplaceImage(e, img.imageId)}
+                        className="sr-only"
+                      />
                     </label>
-                    <Button size="xs" variant="subtle" disabled={uploading || gallerySaving || img.isPrimary} onClick={()=>saveGallery(detail.images,img.imageId)}>{img.isPrimary?'Ảnh chính':'Đặt ảnh chính'}</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} lên`} disabled={uploading || gallerySaving || index===0} onClick={()=>moveImage(index,-1)}>↑</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Chuyển ảnh ${index+1} xuống`} disabled={uploading || gallerySaving || index===detail.images.length-1} onClick={()=>moveImage(index,1)}>↓</Button>
-                    <Button size="xs" variant="ghost" aria-label={`Xóa ảnh ${index+1}`} disabled={uploading || gallerySaving} onClick={()=>setDeleteImageId(img.imageId)}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                    <Button
+                      size="xs"
+                      variant="subtle"
+                      disabled={uploading || gallerySaving || img.isPrimary}
+                      onClick={() => saveGallery(detail.images, img.imageId)}
+                    >
+                      {img.isPrimary ? 'Ảnh chính' : 'Đặt ảnh chính'}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Chuyển ảnh ${index + 1} lên`}
+                      disabled={uploading || gallerySaving || index === 0}
+                      onClick={() => moveImage(index, -1)}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Chuyển ảnh ${index + 1} xuống`}
+                      disabled={uploading || gallerySaving || index === detail.images.length - 1}
+                      onClick={() => moveImage(index, 1)}
+                    >
+                      ↓
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-label={`Xóa ảnh ${index + 1}`}
+                      disabled={uploading || gallerySaving}
+                      onClick={() => setDeleteImageId(img.imageId)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -1045,14 +1153,35 @@ export function AdminVariantsPage() {
           </section>
         </div>
       ) : null}
-      <Modal open={Boolean(priceDraft)} onClose={() => !savingPrice && setPriceDraft(null)} title="Chỉnh sửa giá SKU">
-        {priceDraft && <form onSubmit={savePrice} className="space-y-4">
-          <Input label="Giá bán (VND)" type="number" min="0" step="0.01" required value={priceDraft.sellingPrice} onChange={e => setPriceDraft({...priceDraft,sellingPrice:e.target.value})} />
-          <Button type="submit" loading={savingPrice}>Lưu giá bán</Button>
-        </form>}
+      <Modal
+        open={Boolean(priceDraft)}
+        onClose={() => !savingPrice && setPriceDraft(null)}
+        title="Chỉnh sửa giá SKU"
+      >
+        {priceDraft && (
+          <form onSubmit={savePrice} className="space-y-4">
+            <Input
+              label="Giá bán (VND)"
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              value={priceDraft.sellingPrice}
+              onChange={(e) => setPriceDraft({ ...priceDraft, sellingPrice: e.target.value })}
+            />
+            <Button type="submit" loading={savingPrice}>
+              Lưu giá bán
+            </Button>
+          </form>
+        )}
       </Modal>
 
-      <Modal open={colorModalOpen} onClose={() => !savingColor && setColorModalOpen(false)} title="Thêm màu sắc mới" size="sm">
+      <Modal
+        open={colorModalOpen}
+        onClose={() => !savingColor && setColorModalOpen(false)}
+        title="Thêm màu sắc mới"
+        size="sm"
+      >
         <form onSubmit={handleCreateColor} className="space-y-4">
           <Input
             label="Tên màu sắc"
@@ -1071,7 +1200,11 @@ export function AdminVariantsPage() {
             onChange={(e) => setColorForm({ ...colorForm, hexCode: e.target.value })}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setColorModalOpen(false)} disabled={savingColor}>
+            <Button
+              variant="secondary"
+              onClick={() => setColorModalOpen(false)}
+              disabled={savingColor}
+            >
               Hủy
             </Button>
             <Button type="submit" loading={savingColor}>
@@ -1081,7 +1214,12 @@ export function AdminVariantsPage() {
         </form>
       </Modal>
 
-      <Modal open={sizeModalOpen} onClose={() => !savingSize && setSizeModalOpen(false)} title="Thêm kích cỡ mới" size="sm">
+      <Modal
+        open={sizeModalOpen}
+        onClose={() => !savingSize && setSizeModalOpen(false)}
+        title="Thêm kích cỡ mới"
+        size="sm"
+      >
         <form onSubmit={handleCreateSize} className="space-y-4">
           <Input
             label="Mã kích cỡ"
@@ -1108,7 +1246,11 @@ export function AdminVariantsPage() {
             onChange={(e) => setSizeForm({ ...sizeForm, sortOrder: e.target.value })}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setSizeModalOpen(false)} disabled={savingSize}>
+            <Button
+              variant="secondary"
+              onClick={() => setSizeModalOpen(false)}
+              disabled={savingSize}
+            >
               Hủy
             </Button>
             <Button type="submit" loading={savingSize}>
@@ -1153,7 +1295,17 @@ const categoryFields = [
   },
   { key: 'sortOrder', label: 'Thứ tự', type: 'number' },
 ];
-export function AdminCategoriesPage() { return <ReferenceManager allowDelete title="Quản lý Danh mục" endpoint="/admin/categories" idKey="categoryId" fields={categoryFields} />; }
+export function AdminCategoriesPage() {
+  return (
+    <ReferenceManager
+      allowDelete
+      title="Quản lý Danh mục"
+      endpoint="/admin/categories"
+      idKey="categoryId"
+      fields={categoryFields}
+    />
+  );
+}
 
 export function AdminBrandsPage() {
   const toast = useToast();
@@ -1292,9 +1444,16 @@ export function AdminBrandsPage() {
   const q = search.toLocaleLowerCase('vi');
   const filtered = items.filter(
     (b) =>
-      (!brandStatusFilter || b.status === brandStatusFilter) && (String(b.name || '').toLocaleLowerCase('vi').includes(q) ||
-      String(b.slug || '').toLocaleLowerCase('vi').includes(q) ||
-      String(b.description || '').toLocaleLowerCase('vi').includes(q))
+      (!brandStatusFilter || b.status === brandStatusFilter) &&
+      (String(b.name || '')
+        .toLocaleLowerCase('vi')
+        .includes(q) ||
+        String(b.slug || '')
+          .toLocaleLowerCase('vi')
+          .includes(q) ||
+        String(b.description || '')
+          .toLocaleLowerCase('vi')
+          .includes(q))
   );
 
   return (
@@ -1312,9 +1471,27 @@ export function AdminBrandsPage() {
         </Button>
       </div>
 
-      <div className="admin-toolbar"><Input label="Tìm kiếm thương hiệu" value={search} onChange={(e) => setSearch(e.target.value)} />
-      <Select label="Trạng thái thương hiệu" value={brandStatusFilter} onChange={e => setBrandStatusFilter(e.target.value)}><option value="">Tất cả</option><option value="ACTIVE">Hoạt động</option><option value="INACTIVE">Ngừng hoạt động</option></Select>
-      <LifecycleDelete kind="brands" records={filtered.map(item => ({ id: item.brandId, name: item.name }))} onDone={load} /></div>
+      <div className="admin-toolbar">
+        <Input
+          label="Tìm kiếm thương hiệu"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Select
+          label="Trạng thái thương hiệu"
+          value={brandStatusFilter}
+          onChange={(e) => setBrandStatusFilter(e.target.value)}
+        >
+          <option value="">Tất cả</option>
+          <option value="ACTIVE">Hoạt động</option>
+          <option value="INACTIVE">Ngừng hoạt động</option>
+        </Select>
+        <LifecycleDelete
+          kind="brands"
+          records={filtered.map((item) => ({ id: item.brandId, name: item.name }))}
+          onDone={load}
+        />
+      </div>
 
       {loading ? (
         <LoadingSkeleton rows={4} />
@@ -1358,14 +1535,31 @@ export function AdminBrandsPage() {
                         </div>
                       )}
                     </td>
-                    <td data-label="Tên thương hiệu" className="px-4 py-3 font-medium text-ink">{item.name}</td>
-                    <td data-label="Slug" className="px-4 py-3 font-mono text-[11px] text-muted-strong">{item.slug}</td>
-                    <td data-label="Mô tả" className="max-w-xs px-4 py-3 text-muted-strong break-words">{item.description || '—'}</td>
+                    <td data-label="Tên thương hiệu" className="px-4 py-3 font-medium text-ink">
+                      {item.name}
+                    </td>
+                    <td
+                      data-label="Slug"
+                      className="px-4 py-3 font-mono text-[11px] text-muted-strong"
+                    >
+                      {item.slug}
+                    </td>
+                    <td
+                      data-label="Mô tả"
+                      className="max-w-xs px-4 py-3 text-muted-strong break-words"
+                    >
+                      {item.description || '—'}
+                    </td>
                     <td data-label="Trạng thái" className="px-4 py-3">
                       <StatusBadge status={item.status} />
                     </td>
                     <td data-label="Thao tác" className="px-4 py-3 text-right">
-                      <LifecycleDelete kind="brands" id={item.brandId} name={item.name} onDone={load} />
+                      <LifecycleDelete
+                        kind="brands"
+                        id={item.brandId}
+                        name={item.name}
+                        onDone={load}
+                      />
                       <Button size="sm" variant="subtle" onClick={() => openModal(item)}>
                         Chỉnh sửa
                       </Button>
@@ -1507,7 +1701,9 @@ export function AdminReviewsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
-        <h1 className="font-serif text-3xl font-semibold text-ink">Kiểm duyệt Đánh giá Khách hàng</h1>
+        <h1 className="font-serif text-3xl font-semibold text-ink">
+          Kiểm duyệt Đánh giá Khách hàng
+        </h1>
         <div className="w-44">
           <Select
             aria-label="Lọc trạng thái đánh giá"
@@ -1546,19 +1742,29 @@ export function AdminReviewsPage() {
             <tbody className="divide-y divide-border">
               {reviews.map((rv) => (
                 <tr key={rv.review_id}>
-                  <td data-label="Sản phẩm" className="px-4 py-3 font-medium">{rv.product_name}</td>
+                  <td data-label="Sản phẩm" className="px-4 py-3 font-medium">
+                    {rv.product_name}
+                  </td>
                   <td data-label="Khách hàng" className="px-4 py-3">
                     {rv.author_name}
                     <p className="text-[11px] text-muted-strong">{formatDateTime(rv.created_at)}</p>
                   </td>
-                  <td data-label="Sao" className="px-4 py-3 font-semibold text-bronze-text">{rv.rating} ★</td>
-                  <td data-label="Nội dung" className="px-4 py-3 max-w-xs text-muted-strong">{rv.content || '—'}</td>
+                  <td data-label="Sao" className="px-4 py-3 font-semibold text-bronze-text">
+                    {rv.rating} ★
+                  </td>
+                  <td data-label="Nội dung" className="px-4 py-3 max-w-xs text-muted-strong">
+                    {rv.content || '—'}
+                  </td>
                   <td data-label="Trạng thái" className="px-4 py-3">
                     <StatusBadge status={rv.status} />
                   </td>
                   <td data-label="Kiểm duyệt" className="px-4 py-3 text-right">
                     <Button variant="subtle" size="xs" onClick={() => setModerateTarget(rv)}>
-                      {rv.status === 'VISIBLE' ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                      {rv.status === 'VISIBLE' ? (
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
                       {rv.status === 'VISIBLE' ? 'Ẩn' : 'Hiện lại'}
                     </Button>
                   </td>
@@ -1574,7 +1780,11 @@ export function AdminReviewsPage() {
         open={Boolean(moderateTarget)}
         onClose={() => setModerateTarget(null)}
         onConfirm={confirmModerate}
-        title={moderateTarget?.status === 'VISIBLE' ? 'Xác nhận ẩn đánh giá khách hàng' : 'Xác nhận hiển thị lại đánh giá'}
+        title={
+          moderateTarget?.status === 'VISIBLE'
+            ? 'Xác nhận ẩn đánh giá khách hàng'
+            : 'Xác nhận hiển thị lại đánh giá'
+        }
         description={
           moderateTarget?.status === 'VISIBLE'
             ? 'Đánh giá này sẽ không còn hiển thị trên trang chi tiết sản phẩm.'

@@ -25,19 +25,26 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
 
   beforeAll(async () => {
     tokens.warehouse = await login('warehouse@lucid.local');
-    const customer = await request(app).post('/api/v1/auth/register').send({
-      email: `retry-${crypto.randomUUID()}@lucid.test`, fullName: 'L02 Retry Tester', password: demoPassword,
-    });
+    const customer = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: `retry-${crypto.randomUUID()}@lucid.test`,
+        fullName: 'L02 Retry Tester',
+        password: demoPassword,
+      });
     expect(customer.status, JSON.stringify(customer.body)).toBe(201);
     tokens.cust1 = customer.body.accessToken;
     cust1UserId = customer.body.userId;
 
     activeSupplierId = (
-      await pool.query("SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' ORDER BY supplier_id ASC LIMIT 1")
+      await pool.query(
+        "SELECT supplier_id FROM suppliers WHERE status = 'ACTIVE' ORDER BY supplier_id ASC LIMIT 1"
+      )
     ).rows[0].supplier_id;
 
-    warehouseUserId = (await pool.query("SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'")).rows[0]
-      .user_id;
+    warehouseUserId = (
+      await pool.query("SELECT user_id FROM users WHERE email = 'warehouse@lucid.local'")
+    ).rows[0].user_id;
     activeVariantId = (
       await pool.query(
         `SELECT pv.variant_id
@@ -54,7 +61,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     const rcp = await request(app)
       .post('/api/v1/admin/stock-receipts')
       .set('Authorization', `Bearer ${tokens.warehouse}`)
-      .send({ supplierId: activeSupplierId, items: [{ variantId: activeVariantId, quantity: 10, unitCost: '150000' }] });
+      .send({
+        supplierId: activeSupplierId,
+        items: [{ variantId: activeVariantId, quantity: 10, unitCost: '150000' }],
+      });
     expect(rcp.status).toBe(201);
     const posted = await request(app)
       .post(`/api/v1/admin/stock-receipts/${rcp.body.receiptId}/post`)
@@ -118,9 +128,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     expect(attempts).toBe(3);
     expect(code).toBe(freshCode);
 
-    const verify = await pool.query('SELECT receipt_id, receipt_code FROM stock_receipts WHERE receipt_code = $1', [
-      freshCode,
-    ]);
+    const verify = await pool.query(
+      'SELECT receipt_id, receipt_code FROM stock_receipts WHERE receipt_code = $1',
+      [freshCode]
+    );
     expect(verify.rowCount).toBe(1);
     expect(verify.rows[0].receipt_id).toBe(receiptId);
   });
@@ -173,7 +184,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     ).rejects.toMatchObject({ code: '23505', constraint: 'uq_orders_user_idempotency' });
 
     expect(calls).toBe(1);
-    const cnt = await pool.query('SELECT COUNT(*)::int AS c FROM orders WHERE idempotency_key = $1', [idemKey]);
+    const cnt = await pool.query(
+      'SELECT COUNT(*)::int AS c FROM orders WHERE idempotency_key = $1',
+      [idemKey]
+    );
     expect(cnt.rows[0].c).toBe(1);
   });
 
@@ -187,7 +201,8 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
       [activeSupplierId, warehouseUserId, existingCode]
     );
 
-    const beforeCount = (await pool.query('SELECT COUNT(*)::int AS c FROM stock_receipts')).rows[0].c;
+    const beforeCount = (await pool.query('SELECT COUNT(*)::int AS c FROM stock_receipts')).rows[0]
+      .c;
     let calls = 0;
 
     await expect(
@@ -210,7 +225,8 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     ).rejects.toMatchObject({ statusCode: 409, code: 'DOC_CODE_GENERATION_FAILED' });
 
     expect(calls).toBe(3);
-    const afterCount = (await pool.query('SELECT COUNT(*)::int AS c FROM stock_receipts')).rows[0].c;
+    const afterCount = (await pool.query('SELECT COUNT(*)::int AS c FROM stock_receipts')).rows[0]
+      .c;
     expect(afterCount).toBe(beforeCount);
   });
 
@@ -226,7 +242,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `l02-ord1-${Date.now()}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: cust1AddressId });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: cust1AddressId,
+      });
     expect(order1.status).toBe(201);
 
     const existingSuffixHex = order1.body.order_code.split('-').pop();
@@ -241,7 +260,9 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     expect(add2.status).toBe(200);
 
     const invBefore = (
-      await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id = $1', [activeVariantId])
+      await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id = $1', [
+        activeVariantId,
+      ])
     ).rows[0].quantity_reserved;
 
     // Force strictly the first 4-byte randomBytes call inside createOrder to collide with order1.body.order_code
@@ -259,31 +280,41 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `l02-ord2-${Date.now()}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: cust1AddressId });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: cust1AddressId,
+      });
 
     expect(forcedUsed).toBe(true);
     expect(order2.status).toBe(201);
     expect(order2.body.order_code).not.toBe(order1.body.order_code);
 
     const invAfter = (
-      await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id = $1', [activeVariantId])
+      await pool.query('SELECT quantity_reserved FROM inventory WHERE variant_id = $1', [
+        activeVariantId,
+      ])
     ).rows[0].quantity_reserved;
     expect(invAfter).toBe(invBefore + 1);
 
     const movements = (
-      await pool.query("SELECT COUNT(*)::int AS c FROM stock_movements WHERE order_id = $1 AND movement_type = 'ORDER_RESERVE'", [
-        order2.body.order_id,
-      ])
+      await pool.query(
+        "SELECT COUNT(*)::int AS c FROM stock_movements WHERE order_id = $1 AND movement_type = 'ORDER_RESERVE'",
+        [order2.body.order_id]
+      )
     ).rows[0].c;
     expect(movements).toBe(1);
 
     const historyCnt = (
-      await pool.query('SELECT COUNT(*)::int AS c FROM order_status_history WHERE order_id = $1', [order2.body.order_id])
+      await pool.query('SELECT COUNT(*)::int AS c FROM order_status_history WHERE order_id = $1', [
+        order2.body.order_id,
+      ])
     ).rows[0].c;
     expect(historyCnt).toBe(1);
 
     const payCnt = (
-      await pool.query('SELECT COUNT(*)::int AS c FROM payments WHERE order_id = $1', [order2.body.order_id])
+      await pool.query('SELECT COUNT(*)::int AS c FROM payments WHERE order_id = $1', [
+        order2.body.order_id,
+      ])
     ).rows[0].c;
     expect(payCnt).toBe(1);
   });
@@ -292,7 +323,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     const rcp1 = await request(app)
       .post('/api/v1/admin/stock-receipts')
       .set('Authorization', `Bearer ${tokens.warehouse}`)
-      .send({ supplierId: activeSupplierId, items: [{ variantId: activeVariantId, quantity: 1, unitCost: '150000' }] });
+      .send({
+        supplierId: activeSupplierId,
+        items: [{ variantId: activeVariantId, quantity: 1, unitCost: '150000' }],
+      });
     expect(rcp1.status).toBe(201);
 
     const collidingBytes = Buffer.from(rcp1.body.receiptCode.split('-').pop(), 'hex');
@@ -309,7 +343,10 @@ describe('L-02: Bounded SAVEPOINT Document-Code Collision Retry', () => {
     const rcp2 = await request(app)
       .post('/api/v1/admin/stock-receipts')
       .set('Authorization', `Bearer ${tokens.warehouse}`)
-      .send({ supplierId: activeSupplierId, items: [{ variantId: activeVariantId, quantity: 2, unitCost: '155000' }] });
+      .send({
+        supplierId: activeSupplierId,
+        items: [{ variantId: activeVariantId, quantity: 2, unitCost: '155000' }],
+      });
 
     expect(forcedUsed).toBe(true);
     expect(rcp2.status).toBe(201);

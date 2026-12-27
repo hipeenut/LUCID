@@ -114,12 +114,25 @@ async function fetchHydratedOrder(client, orderId, { includeUnitCost = false } =
 
 export async function createOrder(
   userId,
-  { addressId, voucherCode = null, expectedTotal = null, expectedGiftCount = null, idempotencyKey = null, selectedCartItemIds, expectedPreviewToken = null }
+  {
+    addressId,
+    voucherCode = null,
+    expectedTotal = null,
+    expectedGiftCount = null,
+    idempotencyKey = null,
+    selectedCartItemIds,
+    expectedPreviewToken = null,
+  }
 ) {
-  if (!Array.isArray(selectedCartItemIds) || !selectedCartItemIds.length || new Set(selectedCartItemIds).size !== selectedCartItemIds.length) {
+  if (
+    !Array.isArray(selectedCartItemIds) ||
+    !selectedCartItemIds.length ||
+    new Set(selectedCartItemIds).size !== selectedCartItemIds.length
+  ) {
     throw AppError.badRequest('INVALID_SELECTION', 'Hãy chọn các dòng giỏ hàng hợp lệ.');
   }
-  const cleanIdem = idempotencyKey && String(idempotencyKey).trim() ? String(idempotencyKey).trim() : null;
+  const cleanIdem =
+    idempotencyKey && String(idempotencyKey).trim() ? String(idempotencyKey).trim() : null;
 
   if (cleanIdem) {
     const existingRes = await pool.query(
@@ -127,7 +140,9 @@ export async function createOrder(
       [userId, cleanIdem]
     );
     if (existingRes.rowCount > 0) {
-      const order = await fetchHydratedOrder(pool, existingRes.rows[0].order_id, { includeUnitCost: false });
+      const order = await fetchHydratedOrder(pool, existingRes.rows[0].order_id, {
+        includeUnitCost: false,
+      });
       return { order, idempotentReplay: true };
     }
   }
@@ -135,11 +150,12 @@ export async function createOrder(
   try {
     const orderId = await withTransaction(
       async (client) => {
-        await client.query("SELECT pg_advisory_xact_lock_shared(120037)");
+        await client.query('SELECT pg_advisory_xact_lock_shared(120037)');
         // H-03: Serialize concurrent checkouts for the SAME user so duplicate Idempotency-Key replays cleanly (200)
-        await client.query("SELECT pg_advisory_xact_lock(hashtext('lucid_checkout_' || $1::text))", [
-          String(userId),
-        ]);
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtext('lucid_checkout_' || $1::text))",
+          [String(userId)]
+        );
 
         if (cleanIdem) {
           const dup = await client.query(
@@ -219,21 +235,39 @@ export async function createOrder(
         }
 
         // 4. Tính lại toàn bộ giá & ưu đãi ở server dưới khóa tồn kho mới nhất
-        await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR NO KEY UPDATE', [userId]);
-        const pricing = await calculateCartPricing(client, { userId, voucherCode, selectedCartItemIds });
+        await client.query('SELECT user_id FROM users WHERE user_id = $1 FOR NO KEY UPDATE', [
+          userId,
+        ]);
+        const pricing = await calculateCartPricing(client, {
+          userId,
+          voucherCode,
+          selectedCartItemIds,
+        });
 
         if (expectedPreviewToken && expectedPreviewToken !== pricing.previewToken) {
-          throw AppError.conflict('PRICE_CHANGED', 'Giỏ hàng, hạng thành viên hoặc ưu đãi đã thay đổi. Vui lòng xác nhận lại.');
+          throw AppError.conflict(
+            'PRICE_CHANGED',
+            'Giỏ hàng, hạng thành viên hoặc ưu đãi đã thay đổi. Vui lòng xác nhận lại.'
+          );
         }
 
-        if (voucherCode && voucherCode.trim() && (!pricing.voucherStatus || !pricing.voucherStatus.applied)) {
+        if (
+          voucherCode &&
+          voucherCode.trim() &&
+          (!pricing.voucherStatus || !pricing.voucherStatus.applied)
+        ) {
           const reasonCode = pricing.voucherStatus?.reason || 'VOUCHER_INVALID';
-          throw AppError.conflict(reasonCode, 'Mã voucher không hợp lệ hoặc không đủ điều kiện áp dụng.');
+          throw AppError.conflict(
+            reasonCode,
+            'Mã voucher không hợp lệ hoặc không đủ điều kiện áp dụng.'
+          );
         }
 
         // H-04 / DEC-12: Không âm thầm tạo đơn thiếu quà khi quà vừa hết tồn giữa preview và submit
         const actualGiftCount = pricing.gifts.reduce((acc, g) => acc + Number(g.quantity || 0), 0);
-        const hasGiftStockWarning = (pricing.warnings || []).some((w) => w.code === 'GIFT_OUT_OF_STOCK');
+        const hasGiftStockWarning = (pricing.warnings || []).some(
+          (w) => w.code === 'GIFT_OUT_OF_STOCK'
+        );
         if (hasGiftStockWarning && expectedGiftCount !== 0) {
           throw AppError.conflict(
             'GIFT_OUT_OF_STOCK',
@@ -247,7 +281,10 @@ export async function createOrder(
           );
         }
 
-        if (expectedTotal != null && !new Decimal(expectedTotal).equals(new Decimal(pricing.totalAmount))) {
+        if (
+          expectedTotal != null &&
+          !new Decimal(expectedTotal).equals(new Decimal(pricing.totalAmount))
+        ) {
           throw AppError.conflict(
             'PRICE_CHANGED',
             'Giá sản phẩm hoặc khuyến mãi vừa thay đổi. Vui lòng kiểm tra lại tổng tiền trước khi đặt hàng.',
@@ -272,7 +309,10 @@ export async function createOrder(
             [fsId]
           );
           if (fsRes.rowCount === 0) {
-            throw AppError.conflict('FLASH_SALE_QUOTA_EXCEEDED', 'Chương trình Flash Sale không còn tồn tại.');
+            throw AppError.conflict(
+              'FLASH_SALE_QUOTA_EXCEEDED',
+              'Chương trình Flash Sale không còn tồn tại.'
+            );
           }
           const fsRow = fsRes.rows[0];
           if (
@@ -280,7 +320,10 @@ export async function createOrder(
             nowTs < new Date(fsRow.start_at).getTime() ||
             nowTs > new Date(fsRow.end_at).getTime()
           ) {
-            throw AppError.conflict('FLASH_SALE_QUOTA_EXCEEDED', 'Chương trình Flash Sale đã hết hiệu lực.');
+            throw AppError.conflict(
+              'FLASH_SALE_QUOTA_EXCEEDED',
+              'Chương trình Flash Sale đã hết hiệu lực.'
+            );
           }
           if (fsRow.quantity_used + needQty > fsRow.quantity_limit) {
             throw AppError.conflict(
@@ -326,7 +369,10 @@ export async function createOrder(
             [promoId]
           );
           if (pRes.rowCount === 0) {
-            throw AppError.conflict('PROMOTION_UNAVAILABLE', 'Chương trình khuyến mãi không còn tồn tại.');
+            throw AppError.conflict(
+              'PROMOTION_UNAVAILABLE',
+              'Chương trình khuyến mãi không còn tồn tại.'
+            );
           }
           const pr = pRes.rows[0];
           if (
@@ -334,10 +380,14 @@ export async function createOrder(
             nowTs < new Date(pr.start_at).getTime() ||
             nowTs > new Date(pr.end_at).getTime()
           ) {
-            throw AppError.conflict('PROMOTION_EXPIRED', 'Chương trình khuyến mãi đã hết hiệu lực.');
+            throw AppError.conflict(
+              'PROMOTION_EXPIRED',
+              'Chương trình khuyến mãi đã hết hiệu lực.'
+            );
           }
           if (pr.usage_limit != null && pr.usage_count >= pr.usage_limit) {
-            const errCode = pr.type === 'VOUCHER' ? 'VOUCHER_LIMIT_EXCEEDED' : 'PROMOTION_LIMIT_EXCEEDED';
+            const errCode =
+              pr.type === 'VOUCHER' ? 'VOUCHER_LIMIT_EXCEEDED' : 'PROMOTION_LIMIT_EXCEEDED';
             throw AppError.conflict(errCode, 'Chương trình khuyến mãi đã hết lượt sử dụng.');
           }
           if (pr.per_user_limit != null) {
@@ -348,8 +398,14 @@ export async function createOrder(
               [promoId, userId]
             );
             if (uRes.rows[0].cnt >= pr.per_user_limit) {
-              const errCode = pr.type === 'VOUCHER' ? 'VOUCHER_PER_USER_LIMIT_EXCEEDED' : 'PROMOTION_LIMIT_EXCEEDED';
-              throw AppError.conflict(errCode, 'Bạn đã đạt giới hạn lượt sử dụng chương trình khuyến mãi này.');
+              const errCode =
+                pr.type === 'VOUCHER'
+                  ? 'VOUCHER_PER_USER_LIMIT_EXCEEDED'
+                  : 'PROMOTION_LIMIT_EXCEEDED';
+              throw AppError.conflict(
+                errCode,
+                'Bạn đã đạt giới hạn lượt sử dụng chương trình khuyến mãi này.'
+              );
             }
           }
         }
@@ -372,7 +428,10 @@ export async function createOrder(
           );
           const pp = ppRes.rows[0];
           if (!pp) {
-            throw AppError.conflict('FLASH_SALE_QUOTA_EXCEEDED', 'Sản phẩm không còn thuộc suất Flash Sale.');
+            throw AppError.conflict(
+              'FLASH_SALE_QUOTA_EXCEEDED',
+              'Sản phẩm không còn thuộc suất Flash Sale.'
+            );
           }
           if (pp.quantity_limit != null && pp.quantity_used + fi.quantity > pp.quantity_limit) {
             throw AppError.conflict(
@@ -400,9 +459,16 @@ export async function createOrder(
         }
 
         // Recheck pricing after quota locks so changed promotion terms cannot be silently booked.
-        const lockedPricing = await calculateCartPricing(client, { userId, voucherCode, selectedCartItemIds });
+        const lockedPricing = await calculateCartPricing(client, {
+          userId,
+          voucherCode,
+          selectedCartItemIds,
+        });
         if (lockedPricing.previewToken !== pricing.previewToken) {
-          throw AppError.conflict('PRICE_CHANGED', 'Giá hoặc ưu đãi vừa thay đổi. Vui lòng xác nhận lại.');
+          throw AppError.conflict(
+            'PRICE_CHANGED',
+            'Giá hoặc ưu đãi vừa thay đổi. Vui lòng xác nhận lại.'
+          );
         }
 
         // 5. Tạo đơn hàng (trg_order_status_history tự động ghi mốc PENDING; retry bounded nếu trùng order_code)
@@ -529,8 +595,14 @@ export async function createOrder(
         await client.query('CALL sp_create_order($1, $2)', [newOrderId, userId]);
 
         // 10. Chuyển trạng thái giỏ hàng sang CONVERTED và làm sạch cart_items
-        await client.query('DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = ANY($2::bigint[])', [cartId, pricing.selectedCartItemIds]);
-        await client.query("UPDATE carts SET status = 'CONVERTED' WHERE cart_id = $1 AND NOT EXISTS (SELECT 1 FROM cart_items WHERE cart_id = $1)", [cartId]);
+        await client.query(
+          'DELETE FROM cart_items WHERE cart_id = $1 AND cart_item_id = ANY($2::bigint[])',
+          [cartId, pricing.selectedCartItemIds]
+        );
+        await client.query(
+          "UPDATE carts SET status = 'CONVERTED' WHERE cart_id = $1 AND NOT EXISTS (SELECT 1 FROM cart_items WHERE cart_id = $1)",
+          [cartId]
+        );
 
         return { createdId: newOrderId };
       },
@@ -551,7 +623,9 @@ export async function createOrder(
         [userId, cleanIdem]
       );
       if (existingRes.rowCount > 0) {
-        const order = await fetchHydratedOrder(pool, existingRes.rows[0].order_id, { includeUnitCost: false });
+        const order = await fetchHydratedOrder(pool, existingRes.rows[0].order_id, {
+          includeUnitCost: false,
+        });
         return { order, idempotentReplay: true };
       }
     }
@@ -560,9 +634,12 @@ export async function createOrder(
 }
 
 export async function getPendingOrderCapacity(userId) {
-  const { rows: [capacity] } = await pool.query(
+  const {
+    rows: [capacity],
+  } = await pool.query(
     `SELECT pending_order_count AS "pendingOrderCount", pending_order_limit AS "pendingOrderLimit"
-     FROM public.fn_pending_order_capacity($1)`, [userId]
+     FROM public.fn_pending_order_capacity($1)`,
+    [userId]
   );
   return capacity;
 }
@@ -640,7 +717,9 @@ export async function listAdminOrders({ status, search, from, to, page, limit, o
     params.push(status);
   }
   if (search && search.trim()) {
-    conditions.push(`(order_code ILIKE $${idx} ESCAPE '\\' OR customer_name ILIKE $${idx} ESCAPE '\\' OR customer_email ILIKE $${idx} ESCAPE '\\')`);
+    conditions.push(
+      `(order_code ILIKE $${idx} ESCAPE '\\' OR customer_name ILIKE $${idx} ESCAPE '\\' OR customer_email ILIKE $${idx} ESCAPE '\\')`
+    );
     params.push(`%${escapeLike(search.trim())}%`);
     idx += 1;
   }
@@ -672,10 +751,13 @@ export async function getAdminOrderDetail(orderId, actorRoles = []) {
   const order = await fetchHydratedOrder(pool, orderId, { includeUnitCost });
   const review = await pool.query(
     `SELECT reason FROM data_lifecycle_audit WHERE entity_kind='orders' AND entity_id=$1 AND action='staff_review'
-      ORDER BY audit_id DESC LIMIT 1`, [orderId]);
+      ORDER BY audit_id DESC LIMIT 1`,
+    [orderId]
+  );
   return {
     ...order,
-    lifecycleReviewRequired: ['PENDING','CONFIRMED','PACKING'].includes(order.status) && review.rowCount > 0,
+    lifecycleReviewRequired:
+      ['PENDING', 'CONFIRMED', 'PACKING'].includes(order.status) && review.rowCount > 0,
     lifecycleReviewReason: review.rows[0]?.reason || null,
   };
 }
@@ -694,7 +776,11 @@ export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { sta
       if (ordRes.rowCount === 0) {
         throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
       }
-      if (status === 'SHIPPING' && ordRes.rows[0].status === 'DELIVERY_FAILED' && ordRes.rows[0].return_reconciled_at) {
+      if (
+        status === 'SHIPPING' &&
+        ordRes.rows[0].status === 'DELIVERY_FAILED' &&
+        ordRes.rows[0].return_reconciled_at
+      ) {
         throw AppError.conflict(
           'ALREADY_RECONCILED',
           'Đơn giao thất bại đã được kho đối soát và hoàn hàng về kho, không thể tiếp tục giao lại.'
@@ -730,15 +816,19 @@ export async function updateAdminOrderStatus(orderId, actorId, actorRoles, { sta
 export async function issueStockForOrder(orderId, actorId, actorRoles, { note = null } = {}) {
   await withTransaction(
     async (client) => {
-      const ordRes = await client.query('SELECT order_id, order_code, status FROM orders WHERE order_id = $1 FOR UPDATE', [
-        orderId,
-      ]);
+      const ordRes = await client.query(
+        'SELECT order_id, order_code, status FROM orders WHERE order_id = $1 FOR UPDATE',
+        [orderId]
+      );
       if (ordRes.rowCount === 0) {
         throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
       }
       const order = ordRes.rows[0];
       if (order.status !== 'PACKING') {
-        throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được xuất kho cho đơn hàng đang ở trạng thái PACKING.');
+        throw AppError.conflict(
+          'INVALID_STATUS_TRANSITION',
+          'Chỉ được xuất kho cho đơn hàng đang ở trạng thái PACKING.'
+        );
       }
 
       const issuedCheck = await client.query(
@@ -757,7 +847,10 @@ export async function issueStockForOrder(orderId, actorId, actorRoles, { note = 
         [orderId]
       );
       if (itemsRes.rowCount === 0) {
-        throw AppError.badRequest('EMPTY_ORDER', 'Đơn hàng không có chi tiết sản phẩm để xuất kho.');
+        throw AppError.badRequest(
+          'EMPTY_ORDER',
+          'Đơn hàng không có chi tiết sản phẩm để xuất kho.'
+        );
       }
 
       const { result: issRes } = await insertWithDocCodeRetry(client, {
@@ -799,7 +892,12 @@ export async function confirmCodPayment(orderId, actorId, actorRoles) {
   return getAdminOrderDetail(orderId, actorRoles);
 }
 
-export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles, { items = undefined, note = null } = {}) {
+export async function reconcileFailedDeliveryReturn(
+  orderId,
+  actorId,
+  actorRoles,
+  { items = undefined, note = null } = {}
+) {
   await withTransaction(
     async (client) => {
       let spItemsJson = null;
@@ -820,7 +918,10 @@ export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles
           [orderId]
         );
         if (oiRes.rowCount === 0) {
-          throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại hoặc không có chi tiết sản phẩm.');
+          throw AppError.notFound(
+            'ORDER_NOT_FOUND',
+            'Đơn hàng không tồn tại hoặc không có chi tiết sản phẩm.'
+          );
         }
         const oiMap = new Map(oiRes.rows.map((r) => [r.order_item_id, r]));
 
@@ -835,14 +936,21 @@ export async function reconcileFailedDeliveryReturn(orderId, actorId, actorRoles
         const normalized = [];
         for (const it of items) {
           if (seenOrderItemIds.has(it.orderItemId)) {
-            throw AppError.badRequest('DUPLICATE_ORDER_ITEM', 'Danh sách đối soát chứa dòng sản phẩm bị trùng lặp.');
+            throw AppError.badRequest(
+              'DUPLICATE_ORDER_ITEM',
+              'Danh sách đối soát chứa dòng sản phẩm bị trùng lặp.'
+            );
           }
           seenOrderItemIds.add(it.orderItemId);
           const oi = oiMap.get(it.orderItemId);
           if (!oi) {
-            throw AppError.badRequest('INVALID_ORDER_ITEM', 'Dòng sản phẩm không thuộc đơn hàng này.');
+            throw AppError.badRequest(
+              'INVALID_ORDER_ITEM',
+              'Dòng sản phẩm không thuộc đơn hàng này.'
+            );
           }
-          const damagedQty = it.damagedQty !== undefined ? it.damagedQty : oi.quantity - it.restockQty;
+          const damagedQty =
+            it.damagedQty !== undefined ? it.damagedQty : oi.quantity - it.restockQty;
           if (it.restockQty < 0 || damagedQty < 0 || it.restockQty + damagedQty !== oi.quantity) {
             throw AppError.badRequest(
               'INVALID_RESTOCK_QTY',
@@ -878,7 +986,11 @@ export async function cancelAdminOrder(orderId, actorId, actorRoles, { reason })
   }
   await withTransaction(
     async (client) => {
-      await client.query('CALL sp_cancel_order($1, $2, $3, false)', [orderId, actorId, reason.trim()]);
+      await client.query('CALL sp_cancel_order($1, $2, $3, false)', [
+        orderId,
+        actorId,
+        reason.trim(),
+      ]);
     },
     { actorId, reason: reason.trim() }
   );

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArchiveRestore,
@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { ROLE_LABELS } from '../utils/format.js';
-import { Drawer } from '../components/ui/UIKit.jsx';
+import { Drawer, LoadingSkeleton } from '../components/ui/UIKit.jsx';
 
 const ADMIN_NAV_GROUPS = [
   {
@@ -73,20 +73,65 @@ const ADMIN_NAV_GROUPS = [
   {
     title: 'Kho & Tồn kho',
     items: [
-      { to: '/admin/inventory', label: 'Tồn kho & Biến động', icon: Warehouse, roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
-      { to: '/admin/stock-receipts', label: 'Phiếu nhập kho', icon: ArrowDownToLine, roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
-      { to: '/admin/stock-issues', label: 'Phiếu xuất kho', icon: ArrowUpFromLine, roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
-      { to: '/admin/stock-checks', label: 'Kiểm kê kho', icon: ClipboardCheck, roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
-      { to: '/admin/suppliers', label: 'Nhà cung cấp', icon: Truck, roles: ['ADMIN', 'WAREHOUSE_STAFF'] },
+      {
+        to: '/admin/inventory',
+        label: 'Tồn kho & Biến động',
+        icon: Warehouse,
+        roles: ['ADMIN', 'WAREHOUSE_STAFF'],
+      },
+      {
+        to: '/admin/stock-receipts',
+        label: 'Phiếu nhập kho',
+        icon: ArrowDownToLine,
+        roles: ['ADMIN', 'WAREHOUSE_STAFF'],
+      },
+      {
+        to: '/admin/stock-issues',
+        label: 'Phiếu xuất kho',
+        icon: ArrowUpFromLine,
+        roles: ['ADMIN', 'WAREHOUSE_STAFF'],
+      },
+      {
+        to: '/admin/stock-checks',
+        label: 'Kiểm kê kho',
+        icon: ClipboardCheck,
+        roles: ['ADMIN', 'WAREHOUSE_STAFF'],
+      },
+      {
+        to: '/admin/suppliers',
+        label: 'Nhà cung cấp',
+        icon: Truck,
+        roles: ['ADMIN', 'WAREHOUSE_STAFF'],
+      },
     ],
   },
   {
     title: 'Khuyến mãi',
     items: [
-      { to: '/admin/flash-sales', label: 'Flash Sale', icon: Zap, roles: ['ADMIN', 'PROMOTION_STAFF'] },
-      { to: '/admin/promotions', label: 'Chương trình KM', icon: Percent, roles: ['ADMIN', 'PROMOTION_STAFF'] },
-      { to: '/admin/vouchers', label: 'Mã Voucher', icon: Ticket, roles: ['ADMIN', 'PROMOTION_STAFF'] },
-      { to: '/admin/suggestions', label: 'Gợi ý cho bạn', icon: Sparkles, roles: ['ADMIN', 'PROMOTION_STAFF'] },
+      {
+        to: '/admin/flash-sales',
+        label: 'Flash Sale',
+        icon: Zap,
+        roles: ['ADMIN', 'PROMOTION_STAFF'],
+      },
+      {
+        to: '/admin/promotions',
+        label: 'Chương trình KM',
+        icon: Percent,
+        roles: ['ADMIN', 'PROMOTION_STAFF'],
+      },
+      {
+        to: '/admin/vouchers',
+        label: 'Mã Voucher',
+        icon: Ticket,
+        roles: ['ADMIN', 'PROMOTION_STAFF'],
+      },
+      {
+        to: '/admin/suggestions',
+        label: 'Gợi ý cho bạn',
+        icon: Sparkles,
+        roles: ['ADMIN', 'PROMOTION_STAFF'],
+      },
     ],
   },
   {
@@ -248,7 +293,13 @@ export function AdminLayout() {
   const menuButtonRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const [compact, setCompact] = useState(() => localStorage.getItem('lucid.sidebar.compact') === 'true');
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem('lucid.sidebar.compact') === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   const visibleGroups = ADMIN_NAV_GROUPS.map((g) => ({
     ...g,
@@ -314,8 +365,13 @@ export function AdminLayout() {
               aria-label={compact ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
               className="hidden h-10 w-10 cursor-pointer items-center justify-center border border-[#EAE7E0] bg-canvas text-ink transition-all duration-200 hover:border-bronze hover:bg-[#FAF8F4] active:scale-[0.97] lg:flex"
               onClick={() => {
-                localStorage.setItem('lucid.sidebar.compact', String(!compact));
-                setCompact(!compact);
+                const next = !compact;
+                try {
+                  localStorage.setItem('lucid.sidebar.compact', String(next));
+                } catch {
+                  // Ignore storage quota/privacy mode errors
+                }
+                setCompact(next);
               }}
             >
               <PanelLeft size={18} aria-hidden="true" />
@@ -369,7 +425,9 @@ export function AdminLayout() {
 
         <main id="admin-main" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           <div key={location.pathname} className="lux-page-enter mx-auto max-w-[1440px]">
-            <Outlet />
+            <Suspense fallback={<LoadingSkeleton rows={6} />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

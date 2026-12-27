@@ -2,7 +2,12 @@ import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/errors.js';
 import { formatPaginated } from '../../utils/pagination.js';
 import { toCostString } from '../../utils/money.js';
-import { DOC_CODE_CONSTRAINTS, escapeLike, generateDocCode, insertWithDocCodeRetry } from '../../utils/sql.js';
+import {
+  DOC_CODE_CONSTRAINTS,
+  escapeLike,
+  generateDocCode,
+  insertWithDocCodeRetry,
+} from '../../utils/sql.js';
 
 function genDocCode(prefix) {
   return generateDocCode(prefix);
@@ -10,7 +15,9 @@ function genDocCode(prefix) {
 
 // ==================== SUPPLIERS ====================
 export async function listSuppliers() {
-  const res = await pool.query("SELECT * FROM suppliers WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='suppliers' AND z.id=suppliers.supplier_id) ORDER BY supplier_id DESC");
+  const res = await pool.query(
+    "SELECT * FROM suppliers WHERE NOT EXISTS(SELECT FROM recycle_bin z WHERE z.kind='suppliers' AND z.id=suppliers.supplier_id) ORDER BY supplier_id DESC LIMIT 500"
+  );
   return res.rows.map((r) => ({
     supplierId: r.supplier_id,
     name: r.name,
@@ -29,7 +36,14 @@ export async function createSupplier({ name, phone = null, email = null, address
     [name.trim(), phone, email, address]
   );
   const r = res.rows[0];
-  return { supplierId: r.supplier_id, name: r.name, phone: r.phone, email: r.email, address: r.address, status: r.status };
+  return {
+    supplierId: r.supplier_id,
+    name: r.name,
+    phone: r.phone,
+    email: r.email,
+    address: r.address,
+    status: r.status,
+  };
 }
 
 export async function updateSupplier(supplierId, input) {
@@ -56,40 +70,63 @@ export async function updateSupplier(supplierId, input) {
       supplierId,
     ]
   );
-  if (res.rowCount === 0) throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
+  if (res.rowCount === 0)
+    throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
   const r = res.rows[0];
-  return { supplierId: r.supplier_id, name: r.name, phone: r.phone, email: r.email, address: r.address, status: r.status };
+  return {
+    supplierId: r.supplier_id,
+    name: r.name,
+    phone: r.phone,
+    email: r.email,
+    address: r.address,
+    status: r.status,
+  };
 }
 
-
 export async function warehouseDeleteImpact(kind, id, actorId) {
-  const result = await pool.query('SELECT fn_delete_warehouse_entity($1, $2, $3, false, NULL) AS impact', [kind, id, actorId]);
+  const result = await pool.query(
+    'SELECT fn_delete_warehouse_entity($1, $2, $3, false, NULL) AS impact',
+    [kind, id, actorId]
+  );
   return result.rows[0].impact;
 }
 
 export async function deleteWarehouseEntity(kind, id, actorId, reason) {
-  const result = await withTransaction(async (client) => {
-    const response = await client.query('SELECT fn_delete_warehouse_entity($1, $2, $3, true, $4) AS impact', [kind, id, actorId, reason]);
-    return response.rows[0].impact;
-  }, { actorId, reason });
-  if (result?.action === 'BLOCKED') throw AppError.conflict('WAREHOUSE_DELETE_BLOCKED', result.reason);
+  const result = await withTransaction(
+    async (client) => {
+      const response = await client.query(
+        'SELECT fn_delete_warehouse_entity($1, $2, $3, true, $4) AS impact',
+        [kind, id, actorId, reason]
+      );
+      return response.rows[0].impact;
+    },
+    { actorId, reason }
+  );
+  if (result?.action === 'BLOCKED')
+    throw AppError.conflict('WAREHOUSE_DELETE_BLOCKED', result.reason);
   return result;
 }
 
 export async function warehouseDeleteBatch(kind, ids, actorId, { preview, reason }) {
-  const uniqueIds = [...new Set(ids)].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
-  return withTransaction(async (client) => {
-    const results = [];
-    for (const id of uniqueIds) {
-      const response = await client.query(
-        'SELECT fn_delete_warehouse_entity($1, $2, $3, $4, $5) AS impact',
-        [kind, id, actorId, !preview, reason ?? null],
-      );
-      const impact = response.rows[0].impact;
-      results.push({ id, ...(impact ?? { action: 'BLOCKED', reason: 'Bản ghi không tồn tại.' }) });
-    }
-    return { results };
-  }, { actorId, reason });
+  const uniqueIds = [...new Set(ids)].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+  return withTransaction(
+    async (client) => {
+      const results = [];
+      for (const id of uniqueIds) {
+        const response = await client.query(
+          'SELECT fn_delete_warehouse_entity($1, $2, $3, $4, $5) AS impact',
+          [kind, id, actorId, !preview, reason ?? null]
+        );
+        const impact = response.rows[0].impact;
+        results.push({
+          id,
+          ...(impact ?? { action: 'BLOCKED', reason: 'Bản ghi không tồn tại.' }),
+        });
+      }
+      return { results };
+    },
+    { actorId, reason }
+  );
 }
 
 // ==================== INVENTORY SUMMARY, THRESHOLD, LOW STOCK & MOVEMENTS ====================
@@ -122,13 +159,18 @@ export async function listInventory({ search, lowStockOnly, page, limit, offset 
   const conds = [];
   if (search && search.trim()) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
-    conds.push(`(LOWER(sku) LIKE $${params.length} ESCAPE '\\' OR LOWER(product_name) LIKE $${params.length} ESCAPE '\\')`);
+    conds.push(
+      `(LOWER(sku) LIKE $${params.length} ESCAPE '\\' OR LOWER(product_name) LIKE $${params.length} ESCAPE '\\')`
+    );
   }
   if (lowStockOnly) {
     conds.push(`is_low_stock = TRUE`);
   }
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM vw_inventory_summary ${where}`, params);
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM vw_inventory_summary ${where}`,
+    params
+  );
   params.push(limit, offset);
   const res = await pool.query(
     `SELECT * FROM vw_inventory_summary ${where} ORDER BY variant_id ASC LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -138,7 +180,7 @@ export async function listInventory({ search, lowStockOnly, page, limit, offset 
 }
 
 export async function listLowStock() {
-  const res = await pool.query('SELECT * FROM vw_low_stock');
+  const res = await pool.query('SELECT * FROM vw_low_stock LIMIT 500');
   return res.rows.map(formatInventoryRow);
 }
 
@@ -148,7 +190,8 @@ export async function searchVariants({ search = '', limit = 50, includeCost = fa
   let where = '';
   if (search && search.trim()) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
-    where = "WHERE LOWER(sku) LIKE $1 ESCAPE '\\' OR LOWER(product_name) LIKE $1 ESCAPE '\\' OR LOWER(brand_name) LIKE $1 ESCAPE '\\'";
+    where =
+      "WHERE LOWER(sku) LIKE $1 ESCAPE '\\' OR LOWER(product_name) LIKE $1 ESCAPE '\\' OR LOWER(brand_name) LIKE $1 ESCAPE '\\'";
   }
   params.push(safeLimit);
   const res = await pool.query(
@@ -170,7 +213,8 @@ export async function updateLowStockThreshold(variantId, lowStockThreshold) {
     `UPDATE inventory SET low_stock_threshold = $1 WHERE variant_id = $2 RETURNING *`,
     [lowStockThreshold, variantId]
   );
-  if (res.rowCount === 0) throw AppError.notFound('INVENTORY_NOT_FOUND', 'Không tìm thấy tồn kho SKU.');
+  if (res.rowCount === 0)
+    throw AppError.notFound('INVENTORY_NOT_FOUND', 'Không tìm thấy tồn kho SKU.');
   const r = res.rows[0];
   return {
     variantId: r.variant_id,
@@ -193,7 +237,10 @@ export async function listMovements({ variantId, movementType, page, limit, offs
     conds.push(`m.movement_type = $${params.length}`);
   }
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-  const cnt = await pool.query(`SELECT COUNT(*)::int AS total FROM stock_movements m ${where}`, params);
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM stock_movements m ${where}`,
+    params
+  );
   params.push(limit, offset);
   const res = await pool.query(
     `SELECT m.*,
@@ -238,33 +285,48 @@ export async function listMovements({ variantId, movementType, page, limit, offs
   );
 }
 
-
 async function documentMovements(client, sourceColumn, id) {
   const { rows } = await client.query(
     `SELECT m.*, COALESCE(pv.sku, m.sku_snapshot, 'SKU đã xóa') AS sku, u.full_name AS actor_name
      FROM stock_movements m
      LEFT JOIN product_variants pv ON pv.variant_id = m.variant_id
      JOIN users u ON u.user_id = m.actor_id
-     WHERE m.${sourceColumn} = $1 ORDER BY movement_id`, [id]);
+     WHERE m.${sourceColumn} = $1 ORDER BY movement_id`,
+    [id]
+  );
   return rows.map((m) => ({
-    movementId: m.movement_id, sku: m.sku, movementType: m.movement_type,
-    deltaOnHand: m.delta_on_hand, deltaReserved: m.delta_reserved,
-    balanceOnHandAfter: m.balance_on_hand_after, balanceReservedAfter: m.balance_reserved_after,
-    unitCost: m.unit_cost, actorName: m.actor_name, note: m.note, createdAt: m.created_at,
+    movementId: m.movement_id,
+    sku: m.sku,
+    movementType: m.movement_type,
+    deltaOnHand: m.delta_on_hand,
+    deltaReserved: m.delta_reserved,
+    balanceOnHandAfter: m.balance_on_hand_after,
+    balanceReservedAfter: m.balance_reserved_after,
+    unitCost: m.unit_cost,
+    actorName: m.actor_name,
+    note: m.note,
+    createdAt: m.created_at,
   }));
 }
 
 // ==================== STOCK RECEIPTS (T09) ====================
 export async function listStockReceipts({ page, limit, offset, search, status }) {
-  const params=[];const conditions=[];
+  const params = [];
+  const conditions = [];
   if (search && search.trim()) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
     conditions.push(`LOWER(sr.receipt_code) LIKE $${params.length} ESCAPE '\\'`);
   }
-  if(status){params.push(status);conditions.push(`sr.status = $${params.length}`);}
-  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
-  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_receipts sr ${where}`,params);
-  params.push(limit,offset);
+  if (status) {
+    params.push(status);
+    conditions.push(`sr.status = $${params.length}`);
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM stock_receipts sr ${where}`,
+    params
+  );
+  params.push(limit, offset);
   const res = await pool.query(
     `SELECT sr.*, COALESCE(s.name, sr.supplier_name_snapshot, 'Nhà cung cấp đã xóa') AS supplier_name, u.full_name AS created_by_name,
             (SELECT COUNT(*)::int FROM stock_receipt_items sri WHERE sri.receipt_id = sr.receipt_id) AS item_count,
@@ -298,7 +360,7 @@ export async function listStockReceipts({ page, limit, offset, search, status })
 
 export async function getStockReceiptDetail(receiptId) {
   return withTransaction(async (client) => {
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const hRes = await client.query(
       `SELECT sr.*, COALESCE(s.name, sr.supplier_name_snapshot, 'Nhà cung cấp đã xóa') AS supplier_name,
               u.full_name AS created_by_name, confirmer.full_name AS posted_by_name
@@ -309,7 +371,8 @@ export async function getStockReceiptDetail(receiptId) {
        WHERE sr.receipt_id = $1`,
       [receiptId]
     );
-    if (hRes.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
+    if (hRes.rowCount === 0)
+      throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
     const itemsRes = await client.query(
       `SELECT sri.*,
               COALESCE(pv.sku, sri.sku_snapshot, 'SKU đã xóa') AS sku,
@@ -338,9 +401,9 @@ export async function getStockReceiptDetail(receiptId) {
       createdByName: r.created_by_name,
       postedAt: r.posted_at,
       postedByName: r.posted_by_name,
-      totalQuantity: itemsRes.rows[0]?.total_quantity ?? "0",
-      totalCost: itemsRes.rows[0]?.total_cost ?? "0",
-      movements: await documentMovements(client, "receipt_id", receiptId),
+      totalQuantity: itemsRes.rows[0]?.total_quantity ?? '0',
+      totalCost: itemsRes.rows[0]?.total_cost ?? '0',
+      movements: await documentMovements(client, 'receipt_id', receiptId),
       createdAt: r.created_at,
       items: itemsRes.rows.map((it) => ({
         receiptItemId: it.receipt_item_id,
@@ -362,12 +425,18 @@ export async function getStockReceiptDetail(receiptId) {
 export async function createStockReceipt(actorId, { supplierId, note = null, items }) {
   const receiptId = await withTransaction(async (client) => {
     // M-07: Ensure supplier exists and is ACTIVE
-    const supRes = await client.query('SELECT status FROM suppliers WHERE supplier_id = $1 FOR SHARE', [supplierId]);
+    const supRes = await client.query(
+      'SELECT status FROM suppliers WHERE supplier_id = $1 FOR SHARE',
+      [supplierId]
+    );
     if (supRes.rowCount === 0) {
       throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
     }
     if (supRes.rows[0].status !== 'ACTIVE') {
-      throw AppError.conflict('SUPPLIER_INACTIVE', 'Nhà cung cấp đã ngừng hoạt động, không thể tạo phiếu nhập.');
+      throw AppError.conflict(
+        'SUPPLIER_INACTIVE',
+        'Nhà cung cấp đã ngừng hoạt động, không thể tạo phiếu nhập.'
+      );
     }
 
     const { result: hRes } = await insertWithDocCodeRetry(client, {
@@ -397,13 +466,23 @@ export async function updateStockReceipt(receiptId, input) {
   const { supplierId, note, items } = input;
   const hasNote = Object.prototype.hasOwnProperty.call(input, 'note');
   await withTransaction(async (client) => {
-    const cur = await client.query('SELECT status FROM stock_receipts WHERE receipt_id = $1 FOR UPDATE', [receiptId]);
-    if (cur.rowCount === 0) throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
+    const cur = await client.query(
+      'SELECT status FROM stock_receipts WHERE receipt_id = $1 FOR UPDATE',
+      [receiptId]
+    );
+    if (cur.rowCount === 0)
+      throw AppError.notFound('RECEIPT_NOT_FOUND', 'Phiếu nhập kho không tồn tại.');
     if (cur.rows[0].status !== 'DRAFT') {
-      throw AppError.conflict('RECEIPT_IMMUTABLE', 'Phiếu nhập kho đã chốt hoặc đã hủy không thể chỉnh sửa.');
+      throw AppError.conflict(
+        'RECEIPT_IMMUTABLE',
+        'Phiếu nhập kho đã chốt hoặc đã hủy không thể chỉnh sửa.'
+      );
     }
     if (supplierId !== undefined) {
-      const supRes = await client.query('SELECT status FROM suppliers WHERE supplier_id = $1 FOR SHARE', [supplierId]);
+      const supRes = await client.query(
+        'SELECT status FROM suppliers WHERE supplier_id = $1 FOR SHARE',
+        [supplierId]
+      );
       if (supRes.rowCount === 0) {
         throw AppError.notFound('SUPPLIER_NOT_FOUND', 'Nhà cung cấp không tồn tại.');
       }
@@ -449,10 +528,16 @@ export async function listStockIssues({ page, limit, offset, search, status }) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
     conditions.push(`LOWER(si.issue_code) LIKE $${params.length} ESCAPE '\\'`);
   }
-  if(status){params.push(status);conditions.push(`si.status = $${params.length}`);}
-  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
-  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_issues si ${where}`,params);
-  params.push(limit,offset);
+  if (status) {
+    params.push(status);
+    conditions.push(`si.status = $${params.length}`);
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM stock_issues si ${where}`,
+    params
+  );
+  params.push(limit, offset);
   const res = await pool.query(
     `SELECT si.*, u.full_name AS created_by_name, o.order_code,
             (SELECT COUNT(*)::int FROM stock_issue_items sii WHERE sii.issue_id = si.issue_id) AS item_count
@@ -485,14 +570,17 @@ export async function listStockIssues({ page, limit, offset, search, status }) {
 
 export async function getStockIssueDetail(issueId) {
   return withTransaction(async (client) => {
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const hRes = await client.query(
       `SELECT si.*, creator.full_name AS created_by_name, confirmer.full_name AS posted_by_name, o.order_code
        FROM stock_issues si
        JOIN users creator ON creator.user_id = si.created_by
        LEFT JOIN users confirmer ON confirmer.user_id = si.posted_by
-       LEFT JOIN orders o ON o.order_id = si.order_id WHERE si.issue_id = $1`, [issueId]);
-    if (hRes.rowCount === 0) throw AppError.notFound('ISSUE_NOT_FOUND', 'Phiếu xuất kho không tồn tại.');
+       LEFT JOIN orders o ON o.order_id = si.order_id WHERE si.issue_id = $1`,
+      [issueId]
+    );
+    if (hRes.rowCount === 0)
+      throw AppError.notFound('ISSUE_NOT_FOUND', 'Phiếu xuất kho không tồn tại.');
     const iRes = await client.query(
       `SELECT sii.*,
               COALESCE(pv.sku, sii.sku_snapshot, 'SKU đã xóa') AS sku,
@@ -519,9 +607,9 @@ export async function getStockIssueDetail(issueId) {
       orderCode: r.order_code,
       createdByName: r.created_by_name,
       postedByName: r.posted_by_name,
-      totalQuantity: iRes.rows[0]?.total_quantity ?? "0",
-      totalCost: r.status === "POSTED" ? iRes.rows[0]?.total_cost ?? "0" : null,
-      movements: await documentMovements(client, "issue_id", issueId),
+      totalQuantity: iRes.rows[0]?.total_quantity ?? '0',
+      totalCost: r.status === 'POSTED' ? (iRes.rows[0]?.total_cost ?? '0') : null,
+      movements: await documentMovements(client, 'issue_id', issueId),
       status: r.status,
       reason: r.reason,
       postedAt: r.posted_at,
@@ -534,8 +622,8 @@ export async function getStockIssueDetail(issueId) {
         orderItemId: it.order_item_id,
         quantity: it.quantity,
         unitCost: it.unit_cost,
-        historicalUnitCost: r.status === "POSTED" ? it.unit_cost : null,
-        lineTotal: r.status === "POSTED" ? it.line_total : null,
+        historicalUnitCost: r.status === 'POSTED' ? it.unit_cost : null,
+        lineTotal: r.status === 'POSTED' ? it.line_total : null,
         colorName: it.color_name,
         sizeCode: it.size_code,
       })),
@@ -586,10 +674,16 @@ export async function listStockChecks({ page, limit, offset, search, status }) {
     params.push(`%${escapeLike(search.trim().toLowerCase())}%`);
     conditions.push(`LOWER(sc.check_code) LIKE $${params.length} ESCAPE '\\'`);
   }
-  if(status){params.push(status);conditions.push(`sc.status = $${params.length}`);}
-  const where=conditions.length?'WHERE '+conditions.join(' AND '):'';
-  const cnt=await pool.query(`SELECT COUNT(*)::int AS total FROM stock_checks sc ${where}`,params);
-  params.push(limit,offset);
+  if (status) {
+    params.push(status);
+    conditions.push(`sc.status = $${params.length}`);
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  const cnt = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM stock_checks sc ${where}`,
+    params
+  );
+  params.push(limit, offset);
   const res = await pool.query(
     `SELECT sc.*, u.full_name AS created_by_name, u2.full_name AS approved_by_name,
             (SELECT COUNT(*)::int FROM stock_check_items sci WHERE sci.check_id = sc.check_id) AS item_count
@@ -620,14 +714,17 @@ export async function listStockChecks({ page, limit, offset, search, status }) {
 
 export async function getStockCheckDetail(checkId) {
   return withTransaction(async (client) => {
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const hRes = await client.query(
       `SELECT sc.*, creator.full_name AS created_by_name, approver.full_name AS approved_by_name
        FROM stock_checks sc
        JOIN users creator ON creator.user_id = sc.created_by
        LEFT JOIN users approver ON approver.user_id = sc.approved_by
-       WHERE sc.check_id = $1`, [checkId]);
-    if (hRes.rowCount === 0) throw AppError.notFound('STOCK_CHECK_NOT_FOUND', 'Phiếu kiểm kê không tồn tại.');
+       WHERE sc.check_id = $1`,
+      [checkId]
+    );
+    if (hRes.rowCount === 0)
+      throw AppError.notFound('STOCK_CHECK_NOT_FOUND', 'Phiếu kiểm kê không tồn tại.');
     const iRes = await client.query(
       `SELECT sci.*,
               COALESCE(pv.sku, sci.sku_snapshot, 'SKU đã xóa') AS sku,
@@ -655,9 +752,9 @@ export async function getStockCheckDetail(checkId) {
       createdByName: r.created_by_name,
       approvedByName: r.approved_by_name,
       totalSku: iRes.rows.length,
-      totalSurplus: iRes.rows[0]?.total_surplus ?? "0",
-      totalShortage: iRes.rows[0]?.total_shortage ?? "0",
-      movements: await documentMovements(client, "check_id", checkId),
+      totalSurplus: iRes.rows[0]?.total_surplus ?? '0',
+      totalShortage: iRes.rows[0]?.total_shortage ?? '0',
+      movements: await documentMovements(client, 'check_id', checkId),
       approvedAt: r.approved_at,
       items: iRes.rows.map((it) => ({
         checkItemId: it.check_item_id,
@@ -689,11 +786,15 @@ export async function createStockCheck(actorId, { reason, items }) {
     });
     const id = hRes.rows[0].check_id;
     for (const item of items) {
-      const invRes = await client.query('SELECT quantity_on_hand FROM inventory WHERE variant_id = $1', [
-        item.variantId,
-      ]);
+      const invRes = await client.query(
+        'SELECT quantity_on_hand FROM inventory WHERE variant_id = $1',
+        [item.variantId]
+      );
       if (invRes.rowCount === 0) {
-        throw AppError.notFound('INVENTORY_NOT_FOUND', `Không tìm thấy tồn kho SKU ${item.variantId}.`);
+        throw AppError.notFound(
+          'INVENTORY_NOT_FOUND',
+          `Không tìm thấy tồn kho SKU ${item.variantId}.`
+        );
       }
       await client.query(
         `INSERT INTO stock_check_items (check_id, variant_id, expected_qty, counted_qty, note)

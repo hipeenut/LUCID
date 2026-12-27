@@ -2,15 +2,37 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
-import { authenticate, requireRoles, writeRateLimiter } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import {
+  authenticate,
+  publicReadRateLimiter,
+  requireRoles,
+  writeRateLimiter,
+} from '../../middlewares/auth.middleware.js';
+import {
+  bigIntIdSchema,
+  moneyInputSchema,
+  validate,
+} from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
+import { isSafeInternalPath } from '../../utils/url.js';
 import * as catalogService from './catalog.service.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: env.storage.maxSizeBytes },
+  limits: { fileSize: env.storage.maxSizeBytes, files: 1, fields: 20, parts: 25 },
 });
+
+const safeInternalLinkSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .nullable()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || isSafeInternalPath(v), {
+    message:
+      'Đường dẫn liên kết phải là đường dẫn nội bộ hợp lệ bắt đầu bằng / (không dùng http://, // hay javascript:).',
+  });
 
 const STAFF_READ_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
 
@@ -30,6 +52,18 @@ function setFreshCatalogHeaders(res) {
   res.set('Netlify-CDN-Cache-Control', 'no-store');
 }
 
+function setPublicCatalogCache(res, sMaxAge = 30, staleWhileRevalidate = 60) {
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  res.set(
+    'CDN-Cache-Control',
+    `public, s-maxage=${sMaxAge}, stale-while-revalidate=${staleWhileRevalidate}`
+  );
+  res.set(
+    'Netlify-CDN-Cache-Control',
+    `public, s-maxage=${sMaxAge}, stale-while-revalidate=${staleWhileRevalidate}`
+  );
+}
+
 export function createCatalogRouter() {
   const router = Router();
 
@@ -40,12 +74,13 @@ export function createCatalogRouter() {
   });
 
   router.get('/brands', async (_req, res) => {
-    setFreshCatalogHeaders(res);
+    setPublicCatalogCache(res, 60, 120);
     res.status(200).json({ data: await catalogService.listPublicBrands() });
   });
 
   router.get(
     '/products',
+    publicReadRateLimiter,
     validate({
       query: z.object({
         search: z.string().max(120).optional(),
@@ -63,7 +98,7 @@ export function createCatalogRouter() {
     }),
     async (req, res) => {
       const q = req.validatedQuery;
-      const pg = parsePagination(req.query, { defaultLimit: 12 });
+      const pg = parsePagination(req.query, { defaultLimit: 12, maxPage: 1000 });
       const result = await catalogService.listPublicProducts({
         search: q.search,
         category: q.category,
@@ -76,24 +111,68 @@ export function createCatalogRouter() {
         sort: q.sort || undefined,
         ...pg,
       });
-      setFreshCatalogHeaders(res);
+      setPublicCatalogCache(res, 30, 60);
       res.status(200).json(result);
     }
   );
 
+  router.get(
+    '/products/featured',
+    publicReadRateLimiter,
+    validate({
+      query: z.object({
+        limit: z
+          .union([z.string().regex(/^\d+$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? Number.parseInt(v, 10) : 12)),
+      }),
+    }),
+    async (req, res) => {
+      const data = await catalogService.listFeaturedProducts({ limit: req.validatedQuery.limit });
+      setPublicCatalogCache(res, 30, 60);
+      res.status(200).json({ data });
+    }
+  );
+
+  router.get(
+    '/products/variants/search',
+    publicReadRateLimiter,
+    validate({
+      query: z.object({
+        search: z.string().max(120).optional(),
+        limit: z
+          .union([z.string().regex(/^\d+$/), z.literal('')])
+          .optional()
+          .transform((v) => (v ? Number.parseInt(v, 10) : 20)),
+      }),
+    }),
+    async (req, res) => {
+      const data = await catalogService.searchPublicVariants({
+        search: req.validatedQuery.search || '',
+        limit: req.validatedQuery.limit,
+      });
+      setPublicCatalogCache(res, 30, 60);
+      res.status(200).json({ data });
+    }
+  );
+
   router.get('/products/recommended', async (_req, res) => {
-    setFreshCatalogHeaders(res);
+    setPublicCatalogCache(res, 30, 60);
     res.status(200).json(await catalogService.listPublicRecommendedProducts());
   });
 
-  router.get('/products/:slug', async (req, res) => {
-    const product = await catalogService.getPublicProductBySlug(req.params.slug);
-    setFreshCatalogHeaders(res);
-    res.status(200).json(product);
-  });
+  router.get(
+    '/products/:slug',
+    validate({ params: z.object({ slug: z.string().trim().min(1).max(220) }) }),
+    async (req, res) => {
+      const product = await catalogService.getPublicProductBySlug(req.validatedParams.slug);
+      setPublicCatalogCache(res, 30, 60);
+      res.status(200).json(product);
+    }
+  );
 
-  router.get('/flash-sales', async (_req, res) => {
-    setFreshCatalogHeaders(res);
+  router.get('/flash-sales', publicReadRateLimiter, async (_req, res) => {
+    setPublicCatalogCache(res, 30, 60);
     res.status(200).json({ data: await catalogService.listActiveFlashSales() });
   });
 
@@ -103,19 +182,24 @@ export function createCatalogRouter() {
   });
 
   router.get('/colors', async (_req, res) => {
-    setFreshCatalogHeaders(res);
+    setPublicCatalogCache(res, 60, 120);
     res.status(200).json({ data: await catalogService.listColors() });
   });
 
   router.get('/sizes', async (_req, res) => {
-    setFreshCatalogHeaders(res);
+    setPublicCatalogCache(res, 60, 120);
     res.status(200).json({ data: await catalogService.listSizes() });
   });
 
   // ==================== ADMIN CATALOG ====================
-  router.get('/admin/categories', authenticate, requireRoles(...STAFF_READ_ROLES), async (_req, res) => {
-    res.status(200).json({ data: await catalogService.listAdminCategories() });
-  });
+  router.get(
+    '/admin/categories',
+    authenticate,
+    requireRoles(...STAFF_READ_ROLES),
+    async (_req, res) => {
+      res.status(200).json({ data: await catalogService.listAdminCategories() });
+    }
+  );
 
   router.post(
     '/admin/categories',
@@ -149,13 +233,26 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await catalogService.updateCategory(req.validatedParams.categoryId, req.validatedBody, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await catalogService.updateCategory(
+            req.validatedParams.categoryId,
+            req.validatedBody,
+            req.user.userId
+          )
+        );
     }
   );
 
-  router.get('/admin/brands', authenticate, requireRoles(...STAFF_READ_ROLES), async (_req, res) => {
-    res.status(200).json({ data: await catalogService.listAdminBrands() });
-  });
+  router.get(
+    '/admin/brands',
+    authenticate,
+    requireRoles(...STAFF_READ_ROLES),
+    async (_req, res) => {
+      res.status(200).json({ data: await catalogService.listAdminBrands() });
+    }
+  );
 
   router.post(
     '/admin/brands',
@@ -187,7 +284,15 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await catalogService.updateBrand(req.validatedParams.brandId, req.validatedBody, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await catalogService.updateBrand(
+            req.validatedParams.brandId,
+            req.validatedBody,
+            req.user.userId
+          )
+        );
     }
   );
 
@@ -208,8 +313,8 @@ export function createCatalogRouter() {
     authenticate,
     requireRoles('ADMIN'),
     writeRateLimiter,
-    upload.single('image'),
     validate({ params: z.object({ brandId: bigIntIdSchema }) }),
+    upload.single('image'),
     async (req, res) => {
       let parsedCrop = null;
       if (req.body?.crop !== undefined && req.body?.crop !== '') {
@@ -233,9 +338,11 @@ export function createCatalogRouter() {
         }
         parsedCrop = checked.data;
       }
-      res.status(200).json(
-        await catalogService.uploadBrandBanner(req.validatedParams.brandId, req.file, parsedCrop)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.uploadBrandBanner(req.validatedParams.brandId, req.file, parsedCrop)
+        );
     }
   );
 
@@ -249,9 +356,14 @@ export function createCatalogRouter() {
       body: z.object({ crop: cropConfigSchema }).strict(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await catalogService.recropBrandBanner(req.validatedParams.brandId, req.validatedBody.crop)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.recropBrandBanner(
+            req.validatedParams.brandId,
+            req.validatedBody.crop
+          )
+        );
     }
   );
 
@@ -266,9 +378,14 @@ export function createCatalogRouter() {
     }
   );
 
-  router.get('/admin/colors', authenticate, requireRoles(...STAFF_READ_ROLES), async (_req, res) => {
-    res.status(200).json({ data: await catalogService.listColors(true) });
-  });
+  router.get(
+    '/admin/colors',
+    authenticate,
+    requireRoles(...STAFF_READ_ROLES),
+    async (_req, res) => {
+      res.status(200).json({ data: await catalogService.listColors(true) });
+    }
+  );
 
   router.post(
     '/admin/colors',
@@ -277,7 +394,11 @@ export function createCatalogRouter() {
     validate({
       body: z.object({
         name: z.string().trim().min(1).max(60),
-        hexCode: z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable().optional(),
+        hexCode: z
+          .string()
+          .regex(/^#[0-9A-Fa-f]{6}$/)
+          .nullable()
+          .optional(),
       }),
     }),
     async (req, res) => {
@@ -357,9 +478,11 @@ export function createCatalogRouter() {
     validate({ params: z.object({ productId: bigIntIdSchema }) }),
     async (req, res) => {
       const includeCost = req.user.roles.some((r) => ['ADMIN', 'WAREHOUSE_STAFF'].includes(r));
-      res.status(200).json(
-        await catalogService.getAdminProductDetail(req.validatedParams.productId, { includeCost })
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.getAdminProductDetail(req.validatedParams.productId, { includeCost })
+        );
     }
   );
 
@@ -380,7 +503,15 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await catalogService.updateProduct(req.validatedParams.productId, req.validatedBody, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await catalogService.updateProduct(
+            req.validatedParams.productId,
+            req.validatedBody,
+            req.user.userId
+          )
+        );
     }
   );
 
@@ -399,9 +530,9 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(201).json(
-        await catalogService.createVariant(req.validatedParams.productId, req.validatedBody)
-      );
+      res
+        .status(201)
+        .json(await catalogService.createVariant(req.validatedParams.productId, req.validatedBody));
     }
   );
 
@@ -417,7 +548,15 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await catalogService.updateVariant(req.validatedParams.variantId, req.validatedBody, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await catalogService.updateVariant(
+            req.validatedParams.variantId,
+            req.validatedBody,
+            req.user.userId
+          )
+        );
     }
   );
 
@@ -426,9 +565,9 @@ export function createCatalogRouter() {
     authenticate,
     requireRoles('ADMIN'),
     writeRateLimiter,
+    validate({ params: z.object({ productId: bigIntIdSchema }) }),
     upload.single('file'),
     validate({
-      params: z.object({ productId: bigIntIdSchema }),
       body: z.object({
         variantId: z
           .union([bigIntIdSchema, z.literal(''), z.null()])
@@ -460,30 +599,53 @@ export function createCatalogRouter() {
       }),
     }),
     async (req, res) => {
-      const created = await catalogService.uploadProductImage(req.validatedParams.productId, req.file, {
-        variantId: req.validatedBody.variantId ?? null,
-        altText: req.validatedBody.altText ?? null,
-        sortOrder: req.validatedBody.sortOrder ?? 0,
-        isPrimary: Boolean(req.validatedBody.isPrimary),
-      });
+      const created = await catalogService.uploadProductImage(
+        req.validatedParams.productId,
+        req.file,
+        {
+          variantId: req.validatedBody.variantId ?? null,
+          altText: req.validatedBody.altText ?? null,
+          sortOrder: req.validatedBody.sortOrder ?? 0,
+          isPrimary: Boolean(req.validatedBody.isPrimary),
+        }
+      );
       res.status(201).json(created);
     }
   );
 
-  router.patch('/admin/products/:productId/images', authenticate, requireRoles('ADMIN'), validate({
-    params: z.object({productId:bigIntIdSchema}),
-    body: z.object({imageIds:z.array(bigIntIdSchema).min(1).max(100),primaryImageId:bigIntIdSchema}).strict(),
-  }), async(req,res)=>{res.status(200).json(await catalogService.updateProductImages(req.validatedParams.productId,req.validatedBody));});
+  router.patch(
+    '/admin/products/:productId/images',
+    authenticate,
+    requireRoles('ADMIN'),
+    validate({
+      params: z.object({ productId: bigIntIdSchema }),
+      body: z
+        .object({
+          imageIds: z.array(bigIntIdSchema).min(1).max(100),
+          primaryImageId: bigIntIdSchema,
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res
+        .status(200)
+        .json(
+          await catalogService.updateProductImages(req.validatedParams.productId, req.validatedBody)
+        );
+    }
+  );
 
   router.patch(
     '/admin/images/:imageId',
     authenticate,
     requireRoles('ADMIN'),
     writeRateLimiter,
-    upload.single('file'),
     validate({ params: z.object({ imageId: bigIntIdSchema }) }),
+    upload.single('file'),
     async (req, res) => {
-      res.status(200).json(await catalogService.replaceProductImage(req.validatedParams.imageId, req.file));
+      res
+        .status(200)
+        .json(await catalogService.replaceProductImage(req.validatedParams.imageId, req.file));
     }
   );
 
@@ -508,9 +670,14 @@ export function createCatalogRouter() {
         .strict(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await catalogService.saveAdminRecommendedProducts(req.validatedBody.productIds, req.user.userId)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.saveAdminRecommendedProducts(
+            req.validatedBody.productIds,
+            req.user.userId
+          )
+        );
     }
   );
 
@@ -527,13 +694,29 @@ export function createCatalogRouter() {
     upload.single('file'),
     validate({
       body: z.object({
-        title: z.string().trim().max(180).nullable().optional().transform((v) => (v ? v : null)),
-        subtitle: z.string().trim().max(300).nullable().optional().transform((v) => (v ? v : null)),
-        linkUrl: z.string().trim().max(255).nullable().optional().transform((v) => (v ? v : null)),
+        title: z
+          .string()
+          .trim()
+          .max(180)
+          .nullable()
+          .optional()
+          .transform((v) => (v ? v : null)),
+        subtitle: z
+          .string()
+          .trim()
+          .max(300)
+          .nullable()
+          .optional()
+          .transform((v) => (v ? v : null)),
+        linkUrl: safeInternalLinkSchema,
         sortOrder: z
           .union([
             z.number().int().min(1).max(10),
-            z.string().regex(/^\d+$/).transform((v) => Number.parseInt(v, 10)).refine((v) => v >= 1 && v <= 10),
+            z
+              .string()
+              .regex(/^\d+$/)
+              .transform((v) => Number.parseInt(v, 10))
+              .refine((v) => v >= 1 && v <= 10),
             z.literal(''),
           ])
           .optional()
@@ -588,9 +771,14 @@ export function createCatalogRouter() {
       body: z.object({ crop: cropConfigSchema }).strict(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await catalogService.recropAdminHeroBanner(req.validatedParams.bannerId, req.validatedBody.crop)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.recropAdminHeroBanner(
+            req.validatedParams.bannerId,
+            req.validatedBody.crop
+          )
+        );
     }
   );
 
@@ -604,16 +792,21 @@ export function createCatalogRouter() {
         .object({
           title: z.string().trim().max(180).nullable().optional(),
           subtitle: z.string().trim().max(300).nullable().optional(),
-          linkUrl: z.string().trim().max(255).nullable().optional(),
+          linkUrl: safeInternalLinkSchema,
           sortOrder: z.number().int().min(1).max(10).optional(),
           isActive: z.boolean().optional(),
         })
         .strict(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await catalogService.updateAdminHeroBanner(req.validatedParams.bannerId, req.validatedBody)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.updateAdminHeroBanner(
+            req.validatedParams.bannerId,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -672,7 +865,9 @@ export function createCatalogRouter() {
         .strict(),
     }),
     async (req, res) => {
-      res.status(201).json(await catalogService.createAdminFlashSale(req.user.userId, req.validatedBody));
+      res
+        .status(201)
+        .json(await catalogService.createAdminFlashSale(req.user.userId, req.validatedBody));
     }
   );
 
@@ -694,9 +889,14 @@ export function createCatalogRouter() {
         .strict(),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await catalogService.updateAdminFlashSale(req.validatedParams.flashSaleId, req.validatedBody)
-      );
+      res
+        .status(200)
+        .json(
+          await catalogService.updateAdminFlashSale(
+            req.validatedParams.flashSaleId,
+            req.validatedBody
+          )
+        );
     }
   );
 

@@ -83,7 +83,10 @@ async function fetchHydratedReturn(client, returnId, { includeUnitCost = false }
     aggregatedRefund = refundRes.rows[0];
   } else if (refundRes.rows.length > 1) {
     const first = refundRes.rows[0];
-    const merchSum = refundRes.rows.reduce((acc, r) => acc.plus(r.merchandise_amount), new Decimal(0));
+    const merchSum = refundRes.rows.reduce(
+      (acc, r) => acc.plus(r.merchandise_amount),
+      new Decimal(0)
+    );
     const shipSum = refundRes.rows.reduce((acc, r) => acc.plus(r.shipping_amount), new Decimal(0));
     const totalSum = refundRes.rows.reduce((acc, r) => acc.plus(r.amount), new Decimal(0));
     aggregatedRefund = {
@@ -108,14 +111,25 @@ async function fetchHydratedReturn(client, returnId, { includeUnitCost = false }
 export async function createCustomerReturn(userId, { orderId, type, reason, items }) {
   const { returnId, giftNotice } = await withTransaction(async (client) => {
     // 1. Kiểm tra đủ điều kiện đổi/trả 7 ngày bằng SQL function
-    const eligRes = await client.query('SELECT * FROM fn_check_return_eligibility($1, $2)', [orderId, userId]);
+    const eligRes = await client.query('SELECT * FROM fn_check_return_eligibility($1, $2)', [
+      orderId,
+      userId,
+    ]);
     const elig = eligRes.rows[0];
     if (!elig?.is_eligible) {
       const code = elig?.error_code || 'RETURN_NOT_ELIGIBLE';
-      if (code === 'FORBIDDEN') throw AppError.forbidden('FORBIDDEN', 'Bạn không có quyền gửi yêu cầu đổi trả cho đơn hàng này.');
-      if (code === 'ORDER_NOT_FOUND') throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
+      if (code === 'FORBIDDEN')
+        throw AppError.forbidden(
+          'FORBIDDEN',
+          'Bạn không có quyền gửi yêu cầu đổi trả cho đơn hàng này.'
+        );
+      if (code === 'ORDER_NOT_FOUND')
+        throw AppError.notFound('ORDER_NOT_FOUND', 'Đơn hàng không tồn tại.');
       if (code === 'RETURN_WINDOW_EXPIRED') {
-        throw AppError.unprocessable('RETURN_WINDOW_EXPIRED', 'Đơn hàng đã quá thời hạn 7 ngày kể từ ngày nhận hàng.');
+        throw AppError.unprocessable(
+          'RETURN_WINDOW_EXPIRED',
+          'Đơn hàng đã quá thời hạn 7 ngày kể từ ngày nhận hàng.'
+        );
       }
       if (code === 'PAYMENT_NOT_COLLECTED') {
         throw AppError.conflict(
@@ -123,7 +137,10 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
           'Đơn hàng chưa được xác nhận thu tiền COD nên chưa đủ điều kiện gửi yêu cầu đổi/trả.'
         );
       }
-      throw AppError.conflict(code, 'Đơn hàng chưa ở trạng thái đã giao hàng (DELIVERED/COMPLETED) để đổi trả.');
+      throw AppError.conflict(
+        code,
+        'Đơn hàng chưa ở trạng thái đã giao hàng (DELIVERED/COMPLETED) để đổi trả.'
+      );
     }
 
     // 2. Khóa toàn bộ order_items của đơn để tính chính xác số lượng còn được đổi/trả
@@ -154,7 +171,10 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
 
     for (const item of items) {
       if (seenOrderItems.has(item.orderItemId)) {
-        throw AppError.badRequest('DUPLICATE_ORDER_ITEM', 'Không được lặp lại cùng một dòng sản phẩm trong cùng phiếu đổi trả.');
+        throw AppError.badRequest(
+          'DUPLICATE_ORDER_ITEM',
+          'Không được lặp lại cùng một dòng sản phẩm trong cùng phiếu đổi trả.'
+        );
       }
       seenOrderItems.add(item.orderItemId);
 
@@ -178,7 +198,10 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
 
       if (type === 'EXCHANGE' && !oi.is_gift) {
         if (!item.exchangeVariantId) {
-          throw AppError.badRequest('EXCHANGE_VARIANT_REQUIRED', 'Yêu cầu đổi hàng phải chọn SKU biến thể muốn đổi sang.');
+          throw AppError.badRequest(
+            'EXCHANGE_VARIANT_REQUIRED',
+            'Yêu cầu đổi hàng phải chọn SKU biến thể muốn đổi sang.'
+          );
         }
         const evRes = await client.query(
           `SELECT pv.variant_id, pv.status AS v_status, p.status AS p_status,
@@ -203,7 +226,10 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
           ev.co_status !== 'ACTIVE' ||
           ev.sz_status !== 'ACTIVE'
         ) {
-          throw AppError.conflict('EXCHANGE_VARIANT_INACTIVE', 'Biến thể muốn đổi sang không tồn tại hoặc đã ngừng bán.');
+          throw AppError.conflict(
+            'EXCHANGE_VARIANT_INACTIVE',
+            'Biến thể muốn đổi sang không tồn tại hoặc đã ngừng bán.'
+          );
         }
       }
     }
@@ -211,7 +237,11 @@ export async function createCustomerReturn(userId, { orderId, type, reason, item
     // Cảnh báo nghĩa vụ hoàn quà tặng theo DEC-15 nếu đơn có quà gắn cùng chương trình KM
     let notice = null;
     const unreturnedGifts = oiRes.rows.filter(
-      (oi) => oi.is_gift && oi.source_promotion_id && returnedPromoIds.has(oi.source_promotion_id) && !returnedGiftOrderItemIds.has(oi.order_item_id)
+      (oi) =>
+        oi.is_gift &&
+        oi.source_promotion_id &&
+        returnedPromoIds.has(oi.source_promotion_id) &&
+        !returnedGiftOrderItemIds.has(oi.order_item_id)
     );
     if (unreturnedGifts.length > 0) {
       notice =
@@ -331,13 +361,24 @@ export async function getAdminReturnDetail(returnId, actorRoles = []) {
   return fetchHydratedReturn(pool, returnId, { includeUnitCost });
 }
 
-export async function approveReturn(returnId, actorId, actorRoles, { isStoreFault = false, reason = null, note = null } = {}) {
+export async function approveReturn(
+  returnId,
+  actorId,
+  actorRoles,
+  { isStoreFault = false, reason = null, note = null } = {}
+) {
   const effectiveReason = reason ?? note ?? null;
   await withTransaction(async (client) => {
-    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
-    if (res.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
+    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [
+      returnId,
+    ]);
+    if (res.rowCount === 0)
+      throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
     if (res.rows[0].status !== 'REQUESTED') {
-      throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được duyệt phiếu đổi trả đang ở trạng thái REQUESTED.');
+      throw AppError.conflict(
+        'INVALID_STATUS_TRANSITION',
+        'Chỉ được duyệt phiếu đổi trả đang ở trạng thái REQUESTED.'
+      );
     }
 
     await client.query(
@@ -349,7 +390,12 @@ export async function approveReturn(returnId, actorId, actorRoles, { isStoreFaul
     await client.query(
       `INSERT INTO return_status_history (return_id, old_status, new_status, actor_id, reason)
        VALUES ($1, 'REQUESTED', 'APPROVED', $2, $3)`,
-      [returnId, actorId, effectiveReason || (isStoreFault ? 'Duyệt yêu cầu đổi trả (lỗi từ cửa hàng)' : 'Duyệt yêu cầu đổi trả')]
+      [
+        returnId,
+        actorId,
+        effectiveReason ||
+          (isStoreFault ? 'Duyệt yêu cầu đổi trả (lỗi từ cửa hàng)' : 'Duyệt yêu cầu đổi trả'),
+      ]
     );
   });
   return getAdminReturnDetail(returnId, actorRoles);
@@ -357,10 +403,16 @@ export async function approveReturn(returnId, actorId, actorRoles, { isStoreFaul
 
 export async function rejectReturn(returnId, actorId, actorRoles, { reason }) {
   await withTransaction(async (client) => {
-    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
-    if (res.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
+    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [
+      returnId,
+    ]);
+    if (res.rowCount === 0)
+      throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
     if (res.rows[0].status !== 'REQUESTED') {
-      throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được từ chối phiếu đổi trả đang ở trạng thái REQUESTED.');
+      throw AppError.conflict(
+        'INVALID_STATUS_TRANSITION',
+        'Chỉ được từ chối phiếu đổi trả đang ở trạng thái REQUESTED.'
+      );
     }
 
     await client.query(
@@ -380,10 +432,16 @@ export async function rejectReturn(returnId, actorId, actorRoles, { reason }) {
 
 export async function receiveReturn(returnId, actorId, actorRoles, { note = null } = {}) {
   await withTransaction(async (client) => {
-    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
-    if (res.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
+    const res = await client.query('SELECT status FROM returns WHERE return_id = $1 FOR UPDATE', [
+      returnId,
+    ]);
+    if (res.rowCount === 0)
+      throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
     if (res.rows[0].status !== 'APPROVED') {
-      throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được xác nhận nhận hàng trả khi phiếu đang ở trạng thái APPROVED.');
+      throw AppError.conflict(
+        'INVALID_STATUS_TRANSITION',
+        'Chỉ được xác nhận nhận hàng trả khi phiếu đang ở trạng thái APPROVED.'
+      );
     }
 
     await client.query(
@@ -401,10 +459,16 @@ export async function receiveReturn(returnId, actorId, actorRoles, { note = null
 
 export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
   await withTransaction(async (client) => {
-    const retRes = await client.query('SELECT * FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
-    if (retRes.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
+    const retRes = await client.query('SELECT * FROM returns WHERE return_id = $1 FOR UPDATE', [
+      returnId,
+    ]);
+    if (retRes.rowCount === 0)
+      throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
     if (retRes.rows[0].status !== 'RECEIVED') {
-      throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được kiểm định phiếu đổi trả đang ở trạng thái RECEIVED.');
+      throw AppError.conflict(
+        'INVALID_STATUS_TRANSITION',
+        'Chỉ được kiểm định phiếu đổi trả đang ở trạng thái RECEIVED.'
+      );
     }
 
     const riRes = await client.query(
@@ -419,25 +483,42 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
     const riMap = new Map(riRes.rows.map((r) => [r.return_item_id, r]));
 
     if (items.length !== riRes.rowCount) {
-      throw AppError.badRequest('INCOMPLETE_INSPECTION', 'Cần nhập kết quả kiểm định cho toàn bộ dòng sản phẩm của phiếu trả.');
+      throw AppError.badRequest(
+        'INCOMPLETE_INSPECTION',
+        'Cần nhập kết quả kiểm định cho toàn bộ dòng sản phẩm của phiếu trả.'
+      );
     }
 
     const seenReturnItemIds = new Set();
     for (const it of items) {
       if (seenReturnItemIds.has(it.returnItemId)) {
-        throw AppError.badRequest('DUPLICATE_RETURN_ITEM', 'Danh sách kiểm định chứa dòng sản phẩm bị trùng lặp.');
+        throw AppError.badRequest(
+          'DUPLICATE_RETURN_ITEM',
+          'Danh sách kiểm định chứa dòng sản phẩm bị trùng lặp.'
+        );
       }
       seenReturnItemIds.add(it.returnItemId);
       const row = riMap.get(it.returnItemId);
       if (!row) {
-        throw AppError.badRequest('INVALID_RETURN_ITEM', 'Dòng kiểm định không thuộc phiếu đổi trả này.');
+        throw AppError.badRequest(
+          'INVALID_RETURN_ITEM',
+          'Dòng kiểm định không thuộc phiếu đổi trả này.'
+        );
       }
 
       const acceptedQty = it.acceptedQty;
       const restockQty = it.restockQty;
 
-      if (acceptedQty < 0 || acceptedQty > row.quantity || restockQty < 0 || restockQty > acceptedQty) {
-        throw AppError.badRequest('INVALID_INSPECTION_QTY', 'Số lượng chấp nhận và nhập lại kho không hợp lệ.');
+      if (
+        acceptedQty < 0 ||
+        acceptedQty > row.quantity ||
+        restockQty < 0 ||
+        restockQty > acceptedQty
+      ) {
+        throw AppError.badRequest(
+          'INVALID_INSPECTION_QTY',
+          'Số lượng chấp nhận và nhập lại kho không hợp lệ.'
+        );
       }
       if (it.condition === 'DAMAGED_BY_CUSTOMER' && (acceptedQty !== 0 || restockQty !== 0)) {
         throw AppError.badRequest(
@@ -475,7 +556,9 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
     }
 
     // Lock parent order before finalizing inspection so cumulative refund calculations are serialized per order
-    await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [retRes.rows[0].order_id]);
+    await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [
+      retRes.rows[0].order_id,
+    ]);
 
     // Gọi sp_process_return: chỉ nhập lại hàng GOOD theo giá vốn gốc, ghi stock_movements & đổi trạng thái INSPECTED
     await client.query('CALL sp_process_return($1, $2)', [returnId, actorId]);
@@ -566,15 +649,23 @@ export async function inspectReturn(returnId, actorId, actorRoles, { items }) {
 export async function resolveReturn(returnId, actorId, actorRoles, { note = null } = {}) {
   await withTransaction(
     async (client) => {
-      const retRes = await client.query('SELECT * FROM returns WHERE return_id = $1 FOR UPDATE', [returnId]);
-      if (retRes.rowCount === 0) throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
+      const retRes = await client.query('SELECT * FROM returns WHERE return_id = $1 FOR UPDATE', [
+        returnId,
+      ]);
+      if (retRes.rowCount === 0)
+        throw AppError.notFound('RETURN_NOT_FOUND', 'Phiếu đổi trả không tồn tại.');
       const ret = retRes.rows[0];
       if (ret.status !== 'INSPECTED') {
-        throw AppError.conflict('INVALID_STATUS_TRANSITION', 'Chỉ được hoàn tất xử lý khi phiếu đang ở trạng thái INSPECTED.');
+        throw AppError.conflict(
+          'INVALID_STATUS_TRANSITION',
+          'Chỉ được hoàn tất xử lý khi phiếu đang ở trạng thái INSPECTED.'
+        );
       }
 
       // C-03: Lock parent order & chain payments (payment_id ASC) BEFORE computing refund/shipping/exchange credit
-      await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [ret.order_id]);
+      await client.query('SELECT order_id FROM orders WHERE order_id = $1 FOR UPDATE', [
+        ret.order_id,
+      ]);
       await client.query(
         `SELECT pay.payment_id
          FROM payments pay
@@ -617,7 +708,11 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
           await client.query(
             `INSERT INTO return_status_history (return_id, old_status, new_status, actor_id, reason)
              VALUES ($1, 'INSPECTED', 'RESOLVED', $2, $3)`,
-            [returnId, actorId, note || 'Đóng phiếu trả hàng (không có sản phẩm đủ điều kiện hoàn tiền)']
+            [
+              returnId,
+              actorId,
+              note || 'Đóng phiếu trả hàng (không có sản phẩm đủ điều kiện hoàn tiền)',
+            ]
           );
         }
         return;
@@ -657,13 +752,16 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
         return;
       }
 
-      const origOrdRes = await client.query('SELECT * FROM orders WHERE order_id = $1', [ret.order_id]);
+      const origOrdRes = await client.query('SELECT * FROM orders WHERE order_id = $1', [
+        ret.order_id,
+      ]);
       const origOrder = origOrdRes.rows[0];
 
       // C-03: Verify original order COD was collected before granting exchange credit
-      const origPayRes = await client.query('SELECT status, collected_at FROM payments WHERE order_id = $1', [
-        ret.order_id,
-      ]);
+      const origPayRes = await client.query(
+        'SELECT status, collected_at FROM payments WHERE order_id = $1',
+        [ret.order_id]
+      );
       const origPay = origPayRes.rows[0];
       if (
         !origPay ||
@@ -688,15 +786,23 @@ export async function resolveReturn(returnId, actorId, actorRoles, { note = null
           row.c_status !== 'ACTIVE' ||
           row.b_status !== 'ACTIVE'
         ) {
-          throw AppError.conflict('EXCHANGE_VARIANT_INACTIVE', 'Biến thể đổi sang không còn hoạt động.');
+          throw AppError.conflict(
+            'EXCHANGE_VARIANT_INACTIVE',
+            'Biến thể đổi sang không còn hoạt động.'
+          );
         }
-        replacementSubtotal = replacementSubtotal.plus(new Decimal(row.selling_price).times(row.accepted_qty));
+        replacementSubtotal = replacementSubtotal.plus(
+          new Decimal(row.selling_price).times(row.accepted_qty)
+        );
       }
 
       const appliedCredit = Decimal.min(merchRefund, replacementSubtotal);
       const surplusRefund = merchRefund.minus(appliedCredit);
       const shippingFee = ret.is_store_fault ? new Decimal(0) : DEFAULT_SHIPPING_FEE;
-      const replacementTotal = Decimal.max(0, replacementSubtotal.minus(appliedCredit).plus(shippingFee));
+      const replacementTotal = Decimal.max(
+        0,
+        replacementSubtotal.minus(appliedCredit).plus(shippingFee)
+      );
 
       // Match checkout: inventory (variant_id ASC) before the order trigger locks the customer.
       await client.query(

@@ -40,7 +40,10 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
     const uniqueSlug = `rollback-brand-${Date.now()}`;
     await expect(
       withTransaction(async (client) => {
-        await client.query(`INSERT INTO brands (name, slug) VALUES ($1, $2)`, [uniqueSlug, uniqueSlug]);
+        await client.query(`INSERT INTO brands (name, slug) VALUES ($1, $2)`, [
+          uniqueSlug,
+          uniqueSlug,
+        ]);
         throw new Error('Injected failure');
       })
     ).rejects.toThrow('Injected failure');
@@ -51,12 +54,14 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
 
   it('T07: Đăng ký công khai từ chối role escalation, chống email trùng (TC-01), không trả password_hash', async () => {
     // Role escalation attempt rejected by strict Zod schema
-    const esc = await request(app).post('/api/v1/auth/register').send({
-      email: `hack-${Date.now()}@lucid.test`,
-      password: 'Password123!',
-      fullName: 'Hacker',
-      roles: ['ADMIN'],
-    });
+    const esc = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: `hack-${Date.now()}@lucid.test`,
+        password: 'Password123!',
+        fullName: 'Hacker',
+        roles: ['ADMIN'],
+      });
     expect(esc.status).toBe(400);
 
     const email = `cust-${Date.now()}@lucid.test`;
@@ -191,7 +196,11 @@ describe('T06/T07/T08 API Foundation, Auth/Cookie/CSRF, 5-Role RBAC, IDOR & Cata
     expect(badUpload.body.code).toBe('INVALID_IMAGE_TYPE');
 
     // Valid PNG magic bytes upload succeeds and can be deleted cleanly
-    const validPng = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#111111' } }).png().toBuffer();
+    const validPng = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: '#111111' },
+    })
+      .png()
+      .toBuffer();
     const okUpload = await request(app)
       .post(`/api/v1/admin/products/${pid}/images`)
       .set('Authorization', `Bearer ${tokens.admin}`)

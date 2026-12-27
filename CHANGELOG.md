@@ -2,6 +2,43 @@
 
 Mọi thay đổi đáng chú ý của dự án **LUCID** được ghi nhận theo chuẩn [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) và [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-27 (tag `v1.3.0`)
+
+### Added
+
+- **Migration `041_v130_security_indexes_perf.sql`** (52 bảng, 36 migrations `001–041`, 52/52 RLS):
+  - Bảng `public.refresh_sessions` bật RLS hỗ trợ **Refresh Token Rotation**, phát hiện tái sử dụng theo `family_id` (`401 REFRESH_TOKEN_REUSED` thu hồi toàn bộ chuỗi) và đăng xuất từng thiết bị phía máy chủ (bên cạnh `allDevices: true`).
+  - Bổ sung chỉ mục B-tree bao phủ toàn bộ **43 khóa ngoại chưa có index** (khắc phục hoàn toàn cảnh báo Supabase Performance Advisor) + **4 partial covering indexes** (`INCLUDE`) cho các view báo cáo doanh thu/lợi nhuận/hoàn tiền.
+  - Bổ sung hàm `IMMUTABLE` `public.fn_vi_search_norm(text)` + kích hoạt `pg_trgm` (tách biệt trong schema `extensions`) và **5 chỉ mục GIN trigram** cho tìm kiếm tên sản phẩm, thương hiệu tiếng Việt không dấu, SKU, mã đơn hàng và email.
+- **Vercel Schedule tự động dọn ảnh R2 (`r2-storage-cleanup`)**: Hàm private `api/storage-cleanup.mjs` chạy theo lịch `0 * * * *` (`Asia/Ho_Chi_Minh`) qua `@vercel/schedules` xử lý hàng đợi `storage_cleanup_jobs`.
+- **API Công khai tối ưu hiệu năng**: `GET /api/v1/products/featured?limit=12` (cân bằng theo danh mục qua SQL `ROW_NUMBER()`, thay thế truy vấn `limit=100` trên trang chủ) và `GET /api/v1/products/variants/search` (loại bỏ N+1 20 request khi khách tìm SKU đổi hàng).
+- **CI/CD GitHub Actions (`.github/workflows/ci.yml`)**: Tự động chạy ESLint, Prettier `format:check`, xác thực schema OpenAPI 3.0.3 (`SwaggerParser.validate`), secret scan, Vite build, Frontend Vitest và Backend Vitest trên PostgreSQL 16.
+- **SEO & Agentic Browsing**: Bổ sung `frontend/public/sitemap.xml`, `frontend/public/llms.txt` và redirect tương thích `/flash-sales` → `/flash-sale`.
+- **Kiểm thử tự động mở rộng**: `backend/tests/v130_audit_hardening.test.js` (10 tests) và `frontend/tests/constants.test.js` (4 tests) + mở rộng `setup_roles_resilience.test.js` & `vercel.test.js`.
+
+### Changed
+
+- **Tối ưu truy vấn & thủ tục PostgreSQL**:
+  - Viết lại `vw_monthly_profit` với CTE `MATERIALIZED` một lượt quét `orders`/`payments` (giảm 3× số lượt quét bảng, giữ nguyên `security_invoker = true` và làm tròn VND).
+  - Chuyển `fn_update_membership_policy` sang cập nhật tập hợp (set-based CTE thay vòng lặp từng khách hàng).
+  - Thu hẹp phạm vi `pg_advisory_xact_lock(120037)` khỏi thao tác ảnh, banner, gợi ý và kiểm duyệt đánh giá để tránh tranh chấp khóa với giỏ hàng.
+- **Tối ưu hiệu năng & trải nghiệm Frontend**:
+  - Trang chủ `HomePage.jsx` gọi `/products/featured?limit=12` và giữ khung skeleton khớp bố cục cho Danh mục & Brand Banner, triệt tiêu CLS (`0.12 → < 0.01`); sửa key copy ảnh bìa tránh nhấp nháy văn bản mỗi 6 giây; chuyển sang `matchMedia` và `loading="lazy"`.
+  - Loại bỏ `getBoundingClientRect()` đồng bộ trong `Motion.jsx` (giảm ForcedReflow về `0 ms`); chuyển `.lux-shimmer` sang GPU `transform: translate3d` thay `background-position`.
+  - `React.memo(ProductCard)`, ổn định `toggleWishlist` qua ref và khử trùng sự kiện `focus`/`visibilitychange` (cooldown 2s) trong `CartContext`/`CheckoutPage`; chạy song song `loadPreview` trong bootstrap Checkout.
+  - Bổ sung `<Suspense>` bên trong `StorefrontLayout`/`AdminLayout`, skip-to-content link, phím `Escape`/outside-click cho thanh tìm kiếm header, `aria-pressed`/nhãn hết hàng trên trang chi tiết, giải thích rõ khi nút Thêm giỏ/Thanh toán bị vô hiệu, bản dịch tiếng Việt cho `OrderStatusDonut` & hỗ trợ `prefers-reduced-motion`, xem trước tổng hợp `purgeImpact` cho xóa hàng loạt Thùng rác, và debounce + `AbortController` cho toàn bộ ô tìm kiếm SKU/sản phẩm trong trang quản trị.
+- **Tái cấu trúc & bảo trì**: Tách `backend/src/modules/catalog/lifecycle.service.js`, `merchandising.service.js`, `frontend/src/utils/constants.js`, `frontend/src/components/admin/SuggestionsManager.jsx` và `frontend/src/pages/storefront/AccountProfileAndAddresses.jsx`.
+- **CDN Caching & Bảo vệ lưu lượng**: Bật `CDN-Cache-Control` (`s-maxage=30..60`, `stale-while-revalidate=60..120`) cho các endpoint catalog công khai (giữ `no-store` cho `/banners` và `/categories`), bổ sung `publicReadRateLimiter`, `writeRateLimiter` cho các mutation khách hàng, giới hạn `LIMIT` trên truy vấn danh sách và giới hạn phân trang công khai (`maxPage=1000`).
+
+### Fixed
+
+- **Bảo mật DB & Ứng dụng**: Thu hồi quyền `EXECUTE` trên các hàm `SECURITY DEFINER` nội bộ (`fn_purge_variant_internal`, `fn_purge_product_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe`, `fn_snapshot_*`) khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`/`lucid_report_reader`; bổ sung chốt `lucid.purge_in_progress` và cố định `SET search_path = pg_catalog, public, pg_temp` cho `fn_catalog_status_retirement` và `fn_delete_lifecycle`.
+- **Cô lập môi trường kiểm thử & SSL**: `env.js` ép `storage.driver = 'local'` trong `NODE_ENV=test` (ngăn rò rỉ file test lên Cloudflare R2) và chặn `DB_SSL_REJECT_UNAUTHORIZED=false` trên production nếu thiếu `DB_SSL_ALLOW_INSECURE=true`.
+- **Chống Open Redirect / XSS trên liên kết**: Kiểm tra `isSafeInternalPath` ở cả Backend và Frontend cho `hero_banners.linkUrl` và `isSafeExternalUrl` cho liên kết nguồn dữ liệu sản phẩm.
+- **Bảo mật Header & Netlify**: Đồng bộ `frameguard: deny` trong `helmet`, thêm `Content-Security-Policy` và `Permissions-Policy` vào `netlify.toml`.
+- **Hợp đồng OpenAPI & Prettier**: Sửa lỗi cú pháp YAML flow-mapping trong `docs/openapi.yaml` (nâng lên `1.3.0`, đạt `SwaggerParser.validate`), bổ sung `.prettierignore` và đồng bộ định dạng toàn mã nguồn.
+- **Ổn định test lặp lại**: Cô lập tài khoản khách thử nghiệm trong `audit_remediation_v1.test.js` tránh chạm trần 5 đơn `PENDING` khi chạy liên tiếp.
+
 ## [1.2.0] — 2026-12-21 (`0c88681`, tag `v1.2.0`)
 
 ### Added

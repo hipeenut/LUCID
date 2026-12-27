@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../../middlewares/auth.middleware.js';
-import { bigIntIdSchema, moneyInputSchema, validate } from '../../middlewares/validate.middleware.js';
+import {
+  bigIntIdSchema,
+  moneyInputSchema,
+  validate,
+} from '../../middlewares/validate.middleware.js';
 import { parsePagination } from '../../utils/pagination.js';
 import * as inventoryService from './inventory.service.js';
 
@@ -52,7 +56,11 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(await inventoryService.updateSupplier(req.validatedParams.supplierId, req.validatedBody));
+      res
+        .status(200)
+        .json(
+          await inventoryService.updateSupplier(req.validatedParams.supplierId, req.validatedBody)
+        );
     }
   );
 
@@ -82,9 +90,14 @@ export function createInventoryRouter() {
     }
   );
 
-  router.get('/admin/inventory/low-stock', authenticate, requireRoles(...WH_ROLES), async (_req, res) => {
-    res.status(200).json({ data: await inventoryService.listLowStock() });
-  });
+  router.get(
+    '/admin/inventory/low-stock',
+    authenticate,
+    requireRoles(...WH_ROLES),
+    async (_req, res) => {
+      res.status(200).json({ data: await inventoryService.listLowStock() });
+    }
+  );
 
   router.patch(
     '/admin/inventory/:variantId/threshold',
@@ -95,12 +108,14 @@ export function createInventoryRouter() {
       body: z.object({ lowStockThreshold: z.number().int().min(0).max(2147483647) }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await inventoryService.updateLowStockThreshold(
-          req.validatedParams.variantId,
-          req.validatedBody.lowStockThreshold
-        )
-      );
+      res
+        .status(200)
+        .json(
+          await inventoryService.updateLowStockThreshold(
+            req.validatedParams.variantId,
+            req.validatedBody.lowStockThreshold
+          )
+        );
     }
   );
 
@@ -119,7 +134,8 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      const includeCost = req.user.roles.includes('ADMIN') || req.user.roles.includes('WAREHOUSE_STAFF');
+      const includeCost =
+        req.user.roles.includes('ADMIN') || req.user.roles.includes('WAREHOUSE_STAFF');
       const q = req.validatedQuery;
       res.status(200).json({
         data: await inventoryService.searchVariants({
@@ -200,7 +216,9 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(201).json(await inventoryService.createStockReceipt(req.user.userId, req.validatedBody));
+      res
+        .status(201)
+        .json(await inventoryService.createStockReceipt(req.user.userId, req.validatedBody));
     }
   );
 
@@ -210,7 +228,9 @@ export function createInventoryRouter() {
     requireRoles(...WH_ROLES),
     validate({ params: z.object({ receiptId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(await inventoryService.getStockReceiptDetail(req.validatedParams.receiptId));
+      res
+        .status(200)
+        .json(await inventoryService.getStockReceiptDetail(req.validatedParams.receiptId));
     }
   );
 
@@ -236,9 +256,14 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(200).json(
-        await inventoryService.updateStockReceipt(req.validatedParams.receiptId, req.validatedBody)
-      );
+      res
+        .status(200)
+        .json(
+          await inventoryService.updateStockReceipt(
+            req.validatedParams.receiptId,
+            req.validatedBody
+          )
+        );
     }
   );
 
@@ -248,7 +273,11 @@ export function createInventoryRouter() {
     requireRoles(...WH_ROLES),
     validate({ params: z.object({ receiptId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(await inventoryService.postStockReceipt(req.validatedParams.receiptId, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await inventoryService.postStockReceipt(req.validatedParams.receiptId, req.user.userId)
+        );
     }
   );
 
@@ -305,7 +334,9 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(201).json(await inventoryService.createManualStockIssue(req.user.userId, req.validatedBody));
+      res
+        .status(201)
+        .json(await inventoryService.createManualStockIssue(req.user.userId, req.validatedBody));
     }
   );
 
@@ -315,7 +346,9 @@ export function createInventoryRouter() {
     requireRoles(...WH_ROLES),
     validate({ params: z.object({ issueId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(await inventoryService.postStockIssue(req.validatedParams.issueId, req.user.userId));
+      res
+        .status(200)
+        .json(await inventoryService.postStockIssue(req.validatedParams.issueId, req.user.userId));
     }
   );
 
@@ -373,7 +406,9 @@ export function createInventoryRouter() {
       }),
     }),
     async (req, res) => {
-      res.status(201).json(await inventoryService.createStockCheck(req.user.userId, req.validatedBody));
+      res
+        .status(201)
+        .json(await inventoryService.createStockCheck(req.user.userId, req.validatedBody));
     }
   );
 
@@ -383,7 +418,11 @@ export function createInventoryRouter() {
     requireRoles(...WH_ROLES),
     validate({ params: z.object({ checkId: bigIntIdSchema }) }),
     async (req, res) => {
-      res.status(200).json(await inventoryService.approveStockCheck(req.validatedParams.checkId, req.user.userId));
+      res
+        .status(200)
+        .json(
+          await inventoryService.approveStockCheck(req.validatedParams.checkId, req.user.userId)
+        );
     }
   );
 
@@ -395,22 +434,38 @@ export function createInventoryRouter() {
     'stock-checks': 'stock-check',
   };
   for (const [path, kind] of Object.entries(entities)) {
-    const warehouseId = bigIntIdSchema.refine((id) => BigInt(id) <= 9223372036854775807n, 'ID vượt phạm vi bigint.');
+    const warehouseId = bigIntIdSchema.refine(
+      (id) => BigInt(id) <= 9223372036854775807n,
+      'ID vượt phạm vi bigint.'
+    );
     const params = z.object({ id: warehouseId });
     router.post(
       `/admin/${path}/delete-batch`,
       authenticate,
       requireRoles(...WH_ROLES),
-      validate({ body: z.object({
-        ids: z.array(warehouseId).min(1).max(100),
-        preview: z.boolean(),
-        reason: z.string().trim().min(3).max(1000).optional(),
-      }).refine((body) => body.preview || Boolean(body.reason), { message: 'Cần nhập lý do xóa.' }) }),
+      validate({
+        body: z
+          .object({
+            ids: z.array(warehouseId).min(1).max(100),
+            preview: z.boolean(),
+            reason: z.string().trim().min(3).max(1000).optional(),
+          })
+          .refine((body) => body.preview || Boolean(body.reason), {
+            message: 'Cần nhập lý do xóa.',
+          }),
+      }),
       async (req, res) => {
-        res.status(200).json(await inventoryService.warehouseDeleteBatch(
-          kind, req.validatedBody.ids, req.user.userId, req.validatedBody,
-        ));
-      },
+        res
+          .status(200)
+          .json(
+            await inventoryService.warehouseDeleteBatch(
+              kind,
+              req.validatedBody.ids,
+              req.user.userId,
+              req.validatedBody
+            )
+          );
+      }
     );
     router.get(
       `/admin/${path}/:id/delete-impact`,
@@ -418,10 +473,15 @@ export function createInventoryRouter() {
       requireRoles(...WH_ROLES),
       validate({ params }),
       async (req, res) => {
-        const impact = await inventoryService.warehouseDeleteImpact(kind, req.validatedParams.id, req.user.userId);
-        if (!impact) return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
+        const impact = await inventoryService.warehouseDeleteImpact(
+          kind,
+          req.validatedParams.id,
+          req.user.userId
+        );
+        if (!impact)
+          return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
         res.status(200).json(impact);
-      },
+      }
     );
     router.delete(
       `/admin/${path}/:id`,
@@ -430,11 +490,15 @@ export function createInventoryRouter() {
       validate({ params, body: z.object({ reason: z.string().trim().min(3).max(1000) }) }),
       async (req, res) => {
         const impact = await inventoryService.deleteWarehouseEntity(
-          kind, req.validatedParams.id, req.user.userId, req.validatedBody.reason,
+          kind,
+          req.validatedParams.id,
+          req.user.userId,
+          req.validatedBody.reason
         );
-        if (!impact) return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
+        if (!impact)
+          return res.status(404).json({ code: 'NOT_FOUND', message: 'Không tìm thấy bản ghi.' });
         res.status(200).json(impact);
-      },
+      }
     );
   }
 

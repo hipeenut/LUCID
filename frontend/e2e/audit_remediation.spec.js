@@ -7,17 +7,23 @@ test.afterAll(async () => {
   await pool.end();
 });
 
-test('H-01: Catalog sort=name_asc loads products in ascending order without 400 error', async ({ page }) => {
+test('H-01: Catalog sort=name_asc loads products in ascending order without 400 error', async ({
+  page,
+}) => {
   await page.goto('/products');
   await expect(page.locator('article').first()).toBeVisible();
-  const sortResp = page.waitForResponse((r) => r.url().includes('/api/v1/products') && r.url().includes('sort=name_asc'));
+  const sortResp = page.waitForResponse(
+    (r) => r.url().includes('/api/v1/products') && r.url().includes('sort=name_asc')
+  );
   await page.getByLabel('Sắp xếp sản phẩm').selectOption('name_asc');
   const res = await sortResp;
   expect(res.status()).toBe(200);
   await expect(page.locator('article').first()).toBeVisible();
 });
 
-test('H-13: Toast renders in Browser Top Layer (popover="manual") above open modal <dialog>', async ({ page }) => {
+test('H-13: Toast renders in Browser Top Layer (popover="manual") above open modal <dialog>', async ({
+  page,
+}) => {
   await login(page, 'admin');
   await page.goto('/admin/categories');
   await page.getByRole('button', { name: 'Thêm mới', exact: true }).click();
@@ -35,7 +41,9 @@ test('H-13: Toast renders in Browser Top Layer (popover="manual") above open mod
   expect(isOpenTopLayer).toBe(true);
 });
 
-test('H-14: Mid-session account lock automatically clears auth state and redirects user to /login', async ({ browser }) => {
+test('H-14: Mid-session account lock automatically clears auth state and redirects user to /login', async ({
+  browser,
+}) => {
   const adminCtx = await browser.newContext();
   const userCtx = await browser.newContext();
   const admin = await adminCtx.newPage();
@@ -44,12 +52,18 @@ test('H-14: Mid-session account lock automatically clears auth state and redirec
     await login(admin, 'admin');
     const stamp = Date.now();
     const email = `lock-e2e-${stamp}@lucid.test`;
-    const created = await api(admin, 'post', '/admin/users', {
-      fullName: 'E2E Lock Target',
-      email,
-      password: process.env.SEED_DEMO_PASSWORD,
-      roles: ['CUSTOMER'],
-    }, 201);
+    const created = await api(
+      admin,
+      'post',
+      '/admin/users',
+      {
+        fullName: 'E2E Lock Target',
+        email,
+        password: process.env.SEED_DEMO_PASSWORD,
+        roles: ['CUSTOMER'],
+      },
+      201
+    );
 
     await user.goto('/login');
     await user.getByLabel('Email').fill(email);
@@ -75,10 +89,14 @@ test('H-14: Mid-session account lock automatically clears auth state and redirec
   }
 });
 
-test('H-15: Switching between two customer accounts immediately resets cart state without stale items', async ({ page }) => {
+test('H-15: Switching between two customer accounts immediately resets cart state without stale items', async ({
+  page,
+}) => {
   await login(page, 'customer1');
   const detail = await api(page, 'get', '/products/ao-thun-cotton-supima-lucid');
-  const sku = detail.variants.find((v) => Number(v.availableQuantity ?? v.quantityAvailable ?? 0) >= 2);
+  const sku = detail.variants.find(
+    (v) => Number(v.availableQuantity ?? v.quantityAvailable ?? 0) >= 2
+  );
   expect(sku).toBeTruthy();
 
   // Clear both customer carts first, add 2 units ONLY for customer1
@@ -96,7 +114,9 @@ test('H-15: Switching between two customer accounts immediately resets cart stat
   await expect(page.getByRole('heading', { name: 'Giỏ hàng đang trống' })).toBeVisible();
 });
 
-test('H-16: Cart overstock decrease button jumps straight to available stock and has zero nested interactive elements', async ({ browser }) => {
+test('H-16: Cart overstock decrease button jumps straight to available stock and has zero nested interactive elements', async ({
+  browser,
+}) => {
   const adminCtx = await browser.newContext();
   const custCtx = await browser.newContext();
   const admin = await adminCtx.newPage();
@@ -111,33 +131,57 @@ test('H-16: Cart overstock decrease button jumps straight to available stock and
     const sizes = await api(admin, 'get', '/admin/sizes');
     const sups = await api(admin, 'get', '/admin/suppliers');
 
-    const prod = await api(admin, 'post', '/admin/products', {
-      name: `E2E Overstock ${stamp}`,
-      slug: `e2e-overstock-${stamp}`,
-      categoryId: cats.data[0].categoryId,
-      brandId: brands.data[0].brandId,
-      gender: 'UNISEX',
-    }, 201);
-    const sku = await api(admin, 'post', `/admin/products/${prod.productId}/variants`, {
-      colorId: colors.data[0].colorId,
-      sizeId: sizes.data[0].sizeId,
-      sku: `OVR-${stamp}`,
-      sellingPrice: '500000',
-    }, 201);
-    const rcp = await api(admin, 'post', '/admin/stock-receipts', {
-      supplierId: sups.data[0].supplierId,
-      items: [{ variantId: sku.variantId, quantity: 5, unitCost: '200000' }],
-    }, 201);
+    const prod = await api(
+      admin,
+      'post',
+      '/admin/products',
+      {
+        name: `E2E Overstock ${stamp}`,
+        slug: `e2e-overstock-${stamp}`,
+        categoryId: cats.data[0].categoryId,
+        brandId: brands.data[0].brandId,
+        gender: 'UNISEX',
+      },
+      201
+    );
+    const sku = await api(
+      admin,
+      'post',
+      `/admin/products/${prod.productId}/variants`,
+      {
+        colorId: colors.data[0].colorId,
+        sizeId: sizes.data[0].sizeId,
+        sku: `OVR-${stamp}`,
+        sellingPrice: '500000',
+      },
+      201
+    );
+    const rcp = await api(
+      admin,
+      'post',
+      '/admin/stock-receipts',
+      {
+        supplierId: sups.data[0].supplierId,
+        items: [{ variantId: sku.variantId, quantity: 5, unitCost: '200000' }],
+      },
+      201
+    );
     await api(admin, 'post', `/admin/stock-receipts/${rcp.receiptId}/post`);
 
     await api(customer, 'delete', '/cart', undefined, 204);
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 5 });
 
     // Reduce available stock to 2 via stock check so cart (5) > available (2)
-    const chk = await api(admin, 'post', '/admin/stock-checks', {
-      reason: 'E2E overstock test',
-      items: [{ variantId: sku.variantId, countedQty: 2 }],
-    }, 201);
+    const chk = await api(
+      admin,
+      'post',
+      '/admin/stock-checks',
+      {
+        reason: 'E2E overstock test',
+        items: [{ variantId: sku.variantId, countedQty: 2 }],
+      },
+      201
+    );
     await api(admin, 'post', `/admin/stock-checks/${chk.checkId}/approve`);
 
     await customer.goto('/cart');
@@ -157,7 +201,9 @@ test('H-16: Cart overstock decrease button jumps straight to available stock and
   }
 });
 
-test('H-17 & H-18 & M-16: Multi-row stock receipt preserves row 1 SKU across searches, mobile icon aria-labels & Escape drawer close', async ({ page }) => {
+test('H-17 & H-18 & M-16: Multi-row stock receipt preserves row 1 SKU across searches, mobile icon aria-labels & Escape drawer close', async ({
+  page,
+}) => {
   // H-18: Mobile 375px login link accessible name
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
@@ -187,15 +233,21 @@ test('H-17 & H-18 & M-16: Multi-row stock receipt preserves row 1 SKU across sea
   // Search a completely different SKU for row 2 -> row 1 must STILL keep its value & label!
   await modal.getByLabel('Tìm SKU nhập kho').fill('LUC-00');
   await expect(modal.getByLabel('SKU dòng 1')).toHaveValue(firstSkuValue);
-  await expect(modal.getByLabel('SKU dòng 1').locator(`option[value="${firstSkuValue}"]`)).toHaveText(firstSkuLabel);
+  await expect(
+    modal.getByLabel('SKU dòng 1').locator(`option[value="${firstSkuValue}"]`)
+  ).toHaveText(firstSkuLabel);
 
   // Closing & reopening modal resets skuSearch
   await modal.getByRole('button', { name: 'Hủy', exact: true }).click();
   await page.getByRole('button', { name: 'Tạo phiếu nhập kho', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Tạo phiếu nhập kho' }).getByLabel('Tìm SKU nhập kho')).toHaveValue('');
+  await expect(
+    page.getByRole('dialog', { name: 'Tạo phiếu nhập kho' }).getByLabel('Tìm SKU nhập kho')
+  ).toHaveValue('');
 });
 
-test('H-05 UI: Warehouse Staff reconciles failed delivery with damagedQty split via Reconcile Modal', async ({ browser }) => {
+test('H-05 UI: Warehouse Staff reconciles failed delivery with damagedQty split via Reconcile Modal', async ({
+  browser,
+}) => {
   const adminCtx = await browser.newContext();
   const custCtx = await browser.newContext();
   const admin = await adminCtx.newPage();
@@ -210,38 +262,69 @@ test('H-05 UI: Warehouse Staff reconciles failed delivery with damagedQty split 
     const sizes = await api(admin, 'get', '/admin/sizes');
     const sups = await api(admin, 'get', '/admin/suppliers');
 
-    const prod = await api(admin, 'post', '/admin/products', {
-      name: `E2E Damaged Rec ${stamp}`,
-      slug: `e2e-dmg-rec-${stamp}`,
-      categoryId: cats.data[0].categoryId,
-      brandId: brands.data[0].brandId,
-      gender: 'UNISEX',
-    }, 201);
-    const sku = await api(admin, 'post', `/admin/products/${prod.productId}/variants`, {
-      colorId: colors.data[0].colorId,
-      sizeId: sizes.data[0].sizeId,
-      sku: `DMG-${stamp}`,
-      sellingPrice: '500000',
-    }, 201);
-    const rcp = await api(admin, 'post', '/admin/stock-receipts', {
-      supplierId: sups.data[0].supplierId,
-      items: [{ variantId: sku.variantId, quantity: 10, unitCost: '200000' }],
-    }, 201);
+    const prod = await api(
+      admin,
+      'post',
+      '/admin/products',
+      {
+        name: `E2E Damaged Rec ${stamp}`,
+        slug: `e2e-dmg-rec-${stamp}`,
+        categoryId: cats.data[0].categoryId,
+        brandId: brands.data[0].brandId,
+        gender: 'UNISEX',
+      },
+      201
+    );
+    const sku = await api(
+      admin,
+      'post',
+      `/admin/products/${prod.productId}/variants`,
+      {
+        colorId: colors.data[0].colorId,
+        sizeId: sizes.data[0].sizeId,
+        sku: `DMG-${stamp}`,
+        sellingPrice: '500000',
+      },
+      201
+    );
+    const rcp = await api(
+      admin,
+      'post',
+      '/admin/stock-receipts',
+      {
+        supplierId: sups.data[0].supplierId,
+        items: [{ variantId: sku.variantId, quantity: 10, unitCost: '200000' }],
+      },
+      201
+    );
     await api(admin, 'post', `/admin/stock-receipts/${rcp.receiptId}/post`);
 
     await api(customer, 'delete', '/cart', undefined, 204);
     await api(customer, 'post', '/cart/items', { variantId: sku.variantId, quantity: 2 });
     const addrs = await api(customer, 'get', '/addresses');
-    const order = await api(customer, 'post', '/orders', { selectedCartItemIds: await selectedLines(customer), addressId: addrs.data[0].addressId }, 201);
+    const order = await api(
+      customer,
+      'post',
+      '/orders',
+      { selectedCartItemIds: await selectedLines(customer), addressId: addrs.data[0].addressId },
+      201
+    );
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'CONFIRMED' });
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'PACKING' });
     await api(admin, 'post', `/admin/orders/${order.order_id}/issue-stock`, {});
     await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'SHIPPING' });
-    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, { status: 'DELIVERY_FAILED', reason: 'No answer' });
+    await api(admin, 'patch', `/admin/orders/${order.order_id}/status`, {
+      status: 'DELIVERY_FAILED',
+      reason: 'No answer',
+    });
 
     await admin.goto('/admin/orders');
     await admin.getByLabel('Tìm đơn hàng').fill(order.order_code);
-    await admin.getByRole('row').filter({ hasText: order.order_code }).getByRole('button', { name: 'Xử lý' }).click();
+    await admin
+      .getByRole('row')
+      .filter({ hasText: order.order_code })
+      .getByRole('button', { name: 'Xử lý' })
+      .click();
     await admin.getByRole('button', { name: 'Nhận & đối soát hàng hoàn', exact: true }).click();
     const recDlg = admin.getByRole('dialog', { name: 'Nhận & Đối soát hàng hoàn về kho' });
     await recDlg.getByLabel('SL hư hỏng (không nhập)').fill('1');
@@ -249,7 +332,12 @@ test('H-05 UI: Warehouse Staff reconciles failed delivery with damagedQty split 
     await recDlg.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(recDlg).not.toBeVisible();
 
-    const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1', [sku.variantId])).rows[0];
+    const inv = (
+      await pool.query(
+        'SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id=$1',
+        [sku.variantId]
+      )
+    ).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 9, quantity_reserved: 0 });
   } finally {
     await adminCtx.close();

@@ -7,10 +7,10 @@ function prefersReducedMotion() {
 
 /**
  * Accessible editorial scroll-reveal component.
- * - Keeps below-the-fold sections at readable opacity=1 until triggered so SEO crawlers
- *   and WCAG contrast scanners (axe-core) never see hidden/low-contrast text.
- * - When a below-the-fold section scrolls into the viewport, plays a silky GPU-composited
- *   upward glide + fade-in once (respecting prefers-reduced-motion).
+ * - Uses IntersectionObserver exclusively (zero synchronous getBoundingClientRect() on mount,
+ *   preventing ForcedReflow layout thrashing).
+ * - Keeps sections at opacity=1 until triggered so SEO crawlers and WCAG contrast scanners
+ *   never observe hidden/low-contrast text.
  */
 export function Reveal({ children, className = '', delay = 0, as: Tag = 'div', ...props }) {
   const ref = useRef(null);
@@ -18,23 +18,25 @@ export function Reveal({ children, className = '', delay = 0, as: Tag = 'div', .
 
   useEffect(() => {
     if (prefersReducedMotion()) return undefined;
-    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return undefined;
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined')
+      return undefined;
     const el = ref.current;
     if (!el) return undefined;
 
-    // Skip scroll animation for elements already visible above the fold on initial paint
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.92) return undefined;
-
+    let initialObservation = true;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setEntered(true);
+            // Skip animating elements that were already above the fold on initial paint
+            if (!initialObservation || entry.boundingClientRect.top >= window.innerHeight * 0.92) {
+              setEntered(true);
+            }
             observer.disconnect();
-            break;
+            return;
           }
         }
+        initialObservation = false;
       },
       { rootMargin: '0px 0px -32px 0px', threshold: 0.04 }
     );

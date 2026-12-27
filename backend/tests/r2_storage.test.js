@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
-import { ensureR2Object, getR2Config, ownedR2Key, prepareR2Object } from '../src/services/r2.service.js';
+import {
+  ensureR2Object,
+  getR2Config,
+  ownedR2Key,
+  prepareR2Object,
+} from '../src/services/r2.service.js';
 import { env } from '../src/config/env.js';
 import { removeLocalImageIfOwned, saveProductImage } from '../src/services/storage.service.js';
 
@@ -8,16 +13,27 @@ const blob = vi.hoisted(() => ({ put: vi.fn(), del: vi.fn() }));
 vi.mock('@vercel/blob', () => blob);
 
 const source = {
-  R2_ACCOUNT_ID: 'a'.repeat(32), R2_BUCKET_NAME: 'lucid-test-images',
-  R2_ACCESS_KEY_ID: 'fixture-access', R2_SECRET_ACCESS_KEY: 'replace_with_fixture_secret',
-  R2_PUBLIC_BASE_URL: 'https://images.example.test', R2_OBJECT_PREFIX: 'staging/t08/fixture',
+  R2_ACCOUNT_ID: 'a'.repeat(32),
+  R2_BUCKET_NAME: 'lucid-test-images',
+  R2_ACCESS_KEY_ID: 'fixture-access',
+  R2_SECRET_ACCESS_KEY: 'replace_with_fixture_secret',
+  R2_PUBLIC_BASE_URL: 'https://images.example.test',
+  R2_OBJECT_PREFIX: 'staging/t08/fixture',
 };
 
 function fixture() {
   const config = getR2Config(source);
-  const image = prepareR2Object('123', { buffer: Buffer.from('fixture bytes'), detected: { ext: '.webp', mime: 'image/webp' } }, config);
-  const head = { ContentLength: image.buffer.length, ContentType: image.mime,
-    CacheControl: 'public, max-age=31536000, immutable', Metadata: { sha256: image.sha256 } };
+  const image = prepareR2Object(
+    '123',
+    { buffer: Buffer.from('fixture bytes'), detected: { ext: '.webp', mime: 'image/webp' } },
+    config
+  );
+  const head = {
+    ContentLength: image.buffer.length,
+    ContentType: image.mime,
+    CacheControl: 'public, max-age=31536000, immutable',
+    Metadata: { sha256: image.sha256 },
+  };
   return { config, image, head, client: { send: vi.fn(), destroy: vi.fn() } };
 }
 
@@ -27,11 +43,16 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('R2 storage configuration and object identity', () => {
   it('accepts the configured account and rejects other endpoints, malformed delivery origins and unsafe prefixes', () => {
-    expect(getR2Config(source).endpoint).toBe('https://' + source.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com');
+    expect(getR2Config(source).endpoint).toBe(
+      'https://' + source.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com'
+    );
     for (const overrides of [
-      { R2_ENDPOINT: 'https://example.test' }, { R2_PUBLIC_BASE_URL: 'https://images.example.test/other' },
-      { R2_OBJECT_PREFIX: 'staging/../products' }, { R2_SECRET_ACCESS_KEY: '' },
-    ]) expect(() => getR2Config({ ...source, ...overrides })).toThrow();
+      { R2_ENDPOINT: 'https://example.test' },
+      { R2_PUBLIC_BASE_URL: 'https://images.example.test/other' },
+      { R2_OBJECT_PREFIX: 'staging/../products' },
+      { R2_SECRET_ACCESS_KEY: '' },
+    ])
+      expect(() => getR2Config({ ...source, ...overrides })).toThrow();
   });
 
   it('only owns content-derived image paths under the exact gallery prefix', () => {
@@ -45,10 +66,18 @@ describe('R2 storage configuration and object identity', () => {
 
   it('writes only missing objects and verifies the existing immutable object on retry', async () => {
     const { image, config, head, client } = fixture();
-    client.send.mockRejectedValueOnce(status(404)).mockResolvedValueOnce({}).mockResolvedValueOnce(head);
+    client.send
+      .mockRejectedValueOnce(status(404))
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce(head);
     await ensureR2Object(image, config, client);
-    expect(client.send.mock.calls[1][0].input).toMatchObject({ Key: image.key, IfNoneMatch: '*', ContentType: image.mime,
-      CacheControl: head.CacheControl, Metadata: { sha256: image.sha256 } });
+    expect(client.send.mock.calls[1][0].input).toMatchObject({
+      Key: image.key,
+      IfNoneMatch: '*',
+      ContentType: image.mime,
+      CacheControl: head.CacheControl,
+      Metadata: { sha256: image.sha256 },
+    });
     client.send.mockClear().mockResolvedValueOnce(head);
     await ensureR2Object(image, config, client);
     expect(client.send).toHaveBeenCalledTimes(1);
@@ -57,10 +86,15 @@ describe('R2 storage configuration and object identity', () => {
 
   it('revalidates a conditional conflict and rejects incorrect object metadata', async () => {
     const { image, config, head, client } = fixture();
-    client.send.mockRejectedValueOnce(status(404)).mockRejectedValueOnce(status(412)).mockResolvedValueOnce(head);
+    client.send
+      .mockRejectedValueOnce(status(404))
+      .mockRejectedValueOnce(status(412))
+      .mockResolvedValueOnce(head);
     await ensureR2Object(image, config, client);
     client.send.mockResolvedValueOnce({ ...head, Metadata: { sha256: 'mismatch' } });
-    await expect(ensureR2Object(image, config, client)).rejects.toMatchObject({ code: 'STORAGE_UPLOAD_FAILED' });
+    await expect(ensureR2Object(image, config, client)).rejects.toMatchObject({
+      code: 'STORAGE_UPLOAD_FAILED',
+    });
   });
 });
 
@@ -71,7 +105,11 @@ it('keeps the Vercel Blob upload and deletion path available when selected', asy
   blob.put.mockResolvedValue({ url });
   blob.del.mockResolvedValue(undefined);
   try {
-    const buffer = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'red' } }).png().toBuffer();
+    const buffer = await sharp({
+      create: { width: 12, height: 12, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer();
     const saved = await saveProductImage({ buffer });
     expect(saved).toMatchObject({ url, mime: 'image/png' });
     expect(blob.put).toHaveBeenCalledOnce();

@@ -1,6 +1,6 @@
 # NORMALIZATION.md — LUCID | Chứng Minh Chuẩn Hóa 3NF & Giải Trình Snapshot Có Chủ Đích
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` theo schema PostgreSQL thực tế **49 bảng** — **30 migrations `001–014`, `020–035`**, `444` cột bảng gốc, `335` cột `NOT NULL`: `36` bảng nền SRS + `3` bảng `v1.0.1` + `7` bảng `020–026` + `3` bảng `027–029`).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-27 (Đồng bộ `v1.3.0` theo schema PostgreSQL thực tế **52 bảng** — **36 migrations `001–014`, `020–041`**, toàn bộ 52/52 bảng bật RLS: `49` bảng nền đến `035` + `#50 data_lifecycle_audit` (`037`) + `#51 recycle_bin` (`039`) + `#52 refresh_sessions` (`041`)).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §1.1 & §8.2, [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
 ---
@@ -147,3 +147,11 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 ## Bổ sung v1.2.0
 
 `data_lifecycle_audit` đạt 3NF với phụ thuộc `audit_id → actor_id, entity_kind, entity_id, action, reason, created_at`. Định danh đa thực thể lưu sự kiện lịch sử và có thể tồn tại sau hard delete. Các snapshot MAC trên `stock_receipt_items` phụ thuộc vào khóa dòng phiếu, phản ánh thời điểm ghi sổ. Giá vốn hiện hành vẫn nằm tại `inventory`.
+
+---
+
+## 9. Thẩm định 3NF cho 2 Bảng mở rộng `v1.2.0` & `v1.3.0` (`#51 recycle_bin`, `#52 refresh_sessions`)
+
+- **`#51 public.recycle_bin`** *(Migration `039`)*: Khóa chính ghép `(kind, id)` xác định duy nhất bản ghi đang lưu trữ trong thùng rác (`(kind, id) → {batch_id, previous_status, archived_by, reason, archived_at}`). Toàn bộ thuộc tính đều nguyên tử, phụ thuộc đầy đủ vào cặp khóa `(kind, id)` và không có phụ thuộc bắc cầu → **đạt 3NF** (bật RLS, chỉ thao tác qua hàm `fn_recycle`).
+- **`#52 public.refresh_sessions`** *(Migration `041`)*: Khóa chính đơn `session_id (UUID)` và khóa ứng viên `token_hash (CHAR(64) UNIQUE)` xác định toàn bộ thuộc tính phiên làm mới (`session_id → {user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, created_at}`). Tham chiếu `user_id → users(user_id)` và tự tham chiếu chuỗi xoay vòng `replaced_by → refresh_sessions(session_id)` đều có B-tree index đầy đủ, bật RLS và cấp quyền tối thiểu riêng cho `lucid_app` → **đạt 3NF**.
+- **Tổng kết schema `v1.3.0`**: **52/52 bảng** đạt chuẩn 3NF (kèm các Historical Snapshot có chủ đích được khóa bằng `GENERATED`, `CHECK`, `TRIGGER` và `FOR UPDATE`), `36` migrations (`001–014`, `020–041`), `52/52` bảng bật RLS và `0` khóa ngoại thiếu chỉ mục.

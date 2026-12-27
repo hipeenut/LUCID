@@ -58,7 +58,9 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
       ).rejects.toThrow(/non_existent_table_for_rollback_test/);
 
       // 1. Newly created role inside the failed transaction must NOT exist.
-      const newExists = await adminClient.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [newRole]);
+      const newExists = await adminClient.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [
+        newRole,
+      ]);
       expect(newExists.rowCount).toBe(0);
 
       // 2. Existing role must NOT have an explicit CONNECT ACL entry on the database or SELECT on products.
@@ -80,21 +82,39 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
       const probeAdmin = new pg.Client({ ...baseCfg, database: 'postgres' });
       await probeAdmin.connect();
       try {
-        await probeAdmin.query(`GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(baseCfg.database)} TO ${pg.escapeIdentifier(existingRole)}`);
+        await probeAdmin.query(
+          `GRANT CONNECT ON DATABASE ${pg.escapeIdentifier(baseCfg.database)} TO ${pg.escapeIdentifier(existingRole)}`
+        );
       } finally {
         await probeAdmin.end();
       }
-      const oldPwClient = new pg.Client({ ...baseCfg, user: existingRole, password: originalPassword });
+      const oldPwClient = new pg.Client({
+        ...baseCfg,
+        user: existingRole,
+        password: originalPassword,
+      });
       await oldPwClient.connect();
       await oldPwClient.end();
 
-      const badPwClient = new pg.Client({ ...baseCfg, user: existingRole, password: failedNewPassword });
+      const badPwClient = new pg.Client({
+        ...baseCfg,
+        user: existingRole,
+        password: failedNewPassword,
+      });
       await expect(badPwClient.connect()).rejects.toThrow(/password authentication failed/i);
       await badPwClient.end().catch(() => {});
     } finally {
-      await adminClient.query(`REVOKE ALL ON DATABASE ${pg.escapeIdentifier(baseCfg.database)} FROM ${pg.escapeIdentifier(existingRole)}`).catch(() => {});
-      await adminClient.query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(existingRole)}`).catch(() => {});
-      await adminClient.query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(newRole)}`).catch(() => {});
+      await adminClient
+        .query(
+          `REVOKE ALL ON DATABASE ${pg.escapeIdentifier(baseCfg.database)} FROM ${pg.escapeIdentifier(existingRole)}`
+        )
+        .catch(() => {});
+      await adminClient
+        .query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(existingRole)}`)
+        .catch(() => {});
+      await adminClient
+        .query(`DROP ROLE IF EXISTS ${pg.escapeIdentifier(newRole)}`)
+        .catch(() => {});
     }
   });
 
@@ -117,9 +137,27 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
        ORDER BY rolname`
     );
     expect(roleFlags.rows).toEqual([
-      { rolname: 'lucid_app', rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolbypassrls: false },
-      { rolname: 'lucid_owner', rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolbypassrls: false },
-      { rolname: 'lucid_report_reader', rolsuper: false, rolcreatedb: false, rolcreaterole: false, rolbypassrls: false },
+      {
+        rolname: 'lucid_app',
+        rolsuper: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+        rolbypassrls: false,
+      },
+      {
+        rolname: 'lucid_owner',
+        rolsuper: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+        rolbypassrls: false,
+      },
+      {
+        rolname: 'lucid_report_reader',
+        rolsuper: false,
+        rolcreatedb: false,
+        rolcreaterole: false,
+        rolbypassrls: false,
+      },
     ]);
   });
 
@@ -146,21 +184,38 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     }
   });
 
-  it('LUCID-07: enables RLS on all 51 tables with zero duplicate policies and enforces least privilege', async () => {
-    const summary = (await adminClient.query(`
+  it('LUCID-07: enables RLS on all 52 tables with zero duplicate policies and enforces least privilege', async () => {
+    const summary = (
+      await adminClient.query(`
       SELECT
         (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r') AS total_tables,
         (SELECT count(*)::int FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relrowsecurity) AS rls_tables,
         (SELECT count(*)::int FROM pg_policies WHERE schemaname='public') AS total_policies,
         (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind='f') AS functions,
         (SELECT count(*)::int FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT t.tgisinternal) AS triggers
-    `)).rows[0];
+    `)
+    ).rows[0];
 
-    expect(summary.total_tables).toBe(51);
-    expect(summary.rls_tables).toBe(51);
-    expect(summary.total_policies).toBe(90);
-    expect(summary.functions).toBe(67);
+    expect(summary.total_tables).toBe(52);
+    expect(summary.rls_tables).toBe(52);
+    expect(summary.total_policies).toBe(91);
+    expect(summary.functions).toBe(68);
     expect(summary.triggers).toBe(79);
+
+    // Audit S-01: Internal SECURITY DEFINER purge helpers must remain revoked from lucid_app after setupRoles
+    const purgePrivs = await adminClient.query(`
+      SELECT
+        has_function_privilege('lucid_app', 'public.fn_purge_variant_internal(bigint,bigint,text)', 'EXECUTE') AS purge_var,
+        has_function_privilege('lucid_app', 'public.fn_purge_product_internal(bigint,bigint,text)', 'EXECUTE') AS purge_prod,
+        has_function_privilege('lucid_app', 'public.fn_sku_purge_blocker(bigint)', 'EXECUTE') AS sku_blocker,
+        has_function_privilege('lucid_app', 'public.fn_lifecycle_sku_safe(bigint)', 'EXECUTE') AS sku_safe
+    `);
+    expect(purgePrivs.rows[0]).toEqual({
+      purge_var: false,
+      purge_prod: false,
+      sku_blocker: false,
+      sku_safe: false,
+    });
 
     // Zero duplicate permissive policies on the same (tablename, roles, cmd) and no redundant lucid_app_catalog_read
     const dups = await adminClient.query(`
@@ -178,25 +233,46 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     expect(legacyCatalogRead.rows).toEqual([]);
 
     // lucid_report_reader can read vw_customer_statistics through RLS + column grant, while password_hash remains blocked
-    const reader = new pg.Client({ ...baseCfg, user: 'lucid_report_reader', password: process.env.DB_REPORT_PASSWORD });
+    const reader = new pg.Client({
+      ...baseCfg,
+      user: 'lucid_report_reader',
+      password: process.env.DB_REPORT_PASSWORD,
+    });
     await reader.connect();
     try {
       const stats = await reader.query('SELECT count(*)::int AS cnt FROM vw_customer_statistics');
       expect(stats.rows[0].cnt).toBeGreaterThanOrEqual(1);
-      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT * FROM schema_migrations LIMIT 1')).rejects.toThrow(/permission denied/i);
-      await expect(reader.query('SELECT * FROM addresses LIMIT 1')).rejects.toThrow(/permission denied/i);
+      await expect(reader.query('SELECT password_hash FROM users LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
+      await expect(reader.query('SELECT * FROM schema_migrations LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
+      await expect(reader.query('SELECT * FROM addresses LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
+      await expect(reader.query('SELECT * FROM refresh_sessions LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
     } finally {
       await reader.end();
     }
 
     // lucid_app is denied schema_migrations and cannot write provenance tables
-    const app = new pg.Client({ ...baseCfg, user: 'lucid_app', password: process.env.DB_APP_PASSWORD });
+    const app = new pg.Client({
+      ...baseCfg,
+      user: 'lucid_app',
+      password: process.env.DB_APP_PASSWORD,
+    });
     await app.connect();
     try {
-      await expect(app.query('SELECT * FROM schema_migrations LIMIT 1')).rejects.toThrow(/permission denied/i);
+      await expect(app.query('SELECT * FROM schema_migrations LIMIT 1')).rejects.toThrow(
+        /permission denied/i
+      );
       await expect(
-        app.query("INSERT INTO catalog_sources (website_url, terms_url) VALUES ('https://x.test', 'https://x.test/t')")
+        app.query(
+          "INSERT INTO catalog_sources (website_url, terms_url) VALUES ('https://x.test', 'https://x.test/t')"
+        )
       ).rejects.toThrow(/permission denied/i);
       const provRead = await app.query('SELECT count(*)::int AS cnt FROM catalog_sources');
       expect(provRead.rows[0].cnt).toBe(0);
@@ -215,7 +291,8 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
           CREATE PROCEDURE public.proc_${role}() LANGUAGE sql AS 'SELECT 1';
         `);
         await adminClient.query('RESET ROLE');
-        const result = await adminClient.query(`
+        const result = await adminClient.query(
+          `
           SELECT p.proname, EXISTS (
             SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
             WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
@@ -225,7 +302,9 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
               AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
           ) AS exposed FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
             AND p.proname IN ($1, $2)
-        `, [`probe_${role}`, `proc_${role}`]);
+        `,
+          [`probe_${role}`, `proc_${role}`]
+        );
         expect(result.rowCount).toBe(2);
         expect(result.rows.every((r) => !r.exposed)).toBe(true);
       }
@@ -235,15 +314,26 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
   });
 
   it('repairs policy definitions and voucher access in either order, preserves other policies and rolls back errors', async () => {
-    const migration = await fs.readFile(new URL('../../database/migrations/035_reconcile_schema_drift_and_rls.sql', import.meta.url), 'utf8');
-    const grants = await fs.readFile(new URL('../../database/permissions/001_db_roles_and_grants.sql', import.meta.url), 'utf8');
-    const catalog = async () => (await adminClient.query(`
+    const migration = await fs.readFile(
+      new URL('../../database/migrations/035_reconcile_schema_drift_and_rls.sql', import.meta.url),
+      'utf8'
+    );
+    const grants = await fs.readFile(
+      new URL('../../database/permissions/001_db_roles_and_grants.sql', import.meta.url),
+      'utf8'
+    );
+    const catalog = async () =>
+      (
+        await adminClient.query(`
       SELECT tablename, policyname, roles::text, cmd, permissive, qual, with_check
       FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname
-    `)).rows;
+    `)
+      ).rows;
     await adminClient.query('BEGIN');
     try {
-      await adminClient.query('CREATE POLICY external_read ON public.products FOR SELECT TO lucid_owner USING (false)');
+      await adminClient.query(
+        'CREATE POLICY external_read ON public.products FOR SELECT TO lucid_owner USING (false)'
+      );
       const expected = await catalog();
       for (const sql of [migration, grants, migration]) {
         await adminClient.query(`
@@ -259,7 +349,9 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
           SAVEPOINT before_repair;
         `);
         const drift = await catalog();
-        await expect(adminClient.query(sql + '\nSELECT 1/0;')).rejects.toMatchObject({ code: '22012' });
+        await expect(adminClient.query(sql + '\nSELECT 1/0;')).rejects.toMatchObject({
+          code: '22012',
+        });
         await adminClient.query('ROLLBACK TO SAVEPOINT before_repair');
         expect(await catalog()).toEqual(drift);
         await adminClient.query(sql);
@@ -274,58 +366,73 @@ describe('LUCID-11 & LUCID-07: Transactional Role Provisioning & Schema Drift Re
     }
   });
 
-
   it('LUCID-07: blocks reparenting orders.user_id, payments.order_id and refunds.payment_id (FINANCIAL_IDENTITY_IMMUTABLE)', async () => {
     await adminClient.query('BEGIN');
     try {
-      const users = (await adminClient.query('SELECT user_id FROM users ORDER BY user_id LIMIT 2')).rows;
+      const users = (await adminClient.query('SELECT user_id FROM users ORDER BY user_id LIMIT 2'))
+        .rows;
       expect(users.length).toBeGreaterThanOrEqual(2);
       const [u1, u2] = users.map((u) => u.user_id);
 
-      const o1 = (await adminClient.query(
-        `INSERT INTO orders (order_code, user_id, recipient_name, recipient_phone, shipping_address_snapshot, subtotal, shipping_fee, total_amount, status, delivered_at, completed_at)
+      const o1 = (
+        await adminClient.query(
+          `INSERT INTO orders (order_code, user_id, recipient_name, recipient_phone, shipping_address_snapshot, subtotal, shipping_fee, total_amount, status, delivered_at, completed_at)
          VALUES ('ORD-IMM-1', $1, 'A', '0900000001', 'Addr 1', 100000, 30000, 130000, 'COMPLETED', NOW(), NOW()) RETURNING order_id`,
-        [u1]
-      )).rows[0].order_id;
-      const o2 = (await adminClient.query(
-        `INSERT INTO orders (order_code, user_id, recipient_name, recipient_phone, shipping_address_snapshot, subtotal, shipping_fee, total_amount, status, delivered_at, completed_at)
+          [u1]
+        )
+      ).rows[0].order_id;
+      const o2 = (
+        await adminClient.query(
+          `INSERT INTO orders (order_code, user_id, recipient_name, recipient_phone, shipping_address_snapshot, subtotal, shipping_fee, total_amount, status, delivered_at, completed_at)
          VALUES ('ORD-IMM-2', $1, 'B', '0900000002', 'Addr 2', 100000, 30000, 130000, 'COMPLETED', NOW(), NOW()) RETURNING order_id`,
-        [u2]
-      )).rows[0].order_id;
+          [u2]
+        )
+      ).rows[0].order_id;
 
       await adminClient.query('SAVEPOINT sp_ord');
-      await expect(adminClient.query('UPDATE orders SET user_id = $1 WHERE order_id = $2', [u2, o1]))
-        .rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
+      await expect(
+        adminClient.query('UPDATE orders SET user_id = $1 WHERE order_id = $2', [u2, o1])
+      ).rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
       await adminClient.query('ROLLBACK TO SAVEPOINT sp_ord');
 
-      const p1 = (await adminClient.query(
-        `INSERT INTO payments (order_id, method, amount, status, collected_at) VALUES ($1, 'COD', 130000, 'COLLECTED', NOW()) RETURNING payment_id`,
-        [o1]
-      )).rows[0].payment_id;
-      const p2 = (await adminClient.query(
-        `INSERT INTO payments (order_id, method, amount, status, collected_at) VALUES ($1, 'COD', 130000, 'COLLECTED', NOW()) RETURNING payment_id`,
-        [o2]
-      )).rows[0].payment_id;
+      const p1 = (
+        await adminClient.query(
+          `INSERT INTO payments (order_id, method, amount, status, collected_at) VALUES ($1, 'COD', 130000, 'COLLECTED', NOW()) RETURNING payment_id`,
+          [o1]
+        )
+      ).rows[0].payment_id;
+      const p2 = (
+        await adminClient.query(
+          `INSERT INTO payments (order_id, method, amount, status, collected_at) VALUES ($1, 'COD', 130000, 'COLLECTED', NOW()) RETURNING payment_id`,
+          [o2]
+        )
+      ).rows[0].payment_id;
 
       await adminClient.query('SAVEPOINT sp_pay');
-      await expect(adminClient.query('UPDATE payments SET order_id = $1 WHERE payment_id = $2', [o2, p1]))
-        .rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
+      await expect(
+        adminClient.query('UPDATE payments SET order_id = $1 WHERE payment_id = $2', [o2, p1])
+      ).rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
       await adminClient.query('ROLLBACK TO SAVEPOINT sp_pay');
 
-      const ret = (await adminClient.query(
-        `INSERT INTO returns (return_code, order_id, requested_by, type, status, reason)
+      const ret = (
+        await adminClient.query(
+          `INSERT INTO returns (return_code, order_id, requested_by, type, status, reason)
          VALUES ('RET-IMM-1', $1, $2, 'RETURN', 'REQUESTED', 'test') RETURNING return_id`,
-        [o1, u1]
-      )).rows[0].return_id;
-      const rf = (await adminClient.query(
-        `INSERT INTO refunds (return_id, payment_id, merchandise_amount, shipping_amount, status, processed_by)
+          [o1, u1]
+        )
+      ).rows[0].return_id;
+      const rf = (
+        await adminClient.query(
+          `INSERT INTO refunds (return_id, payment_id, merchandise_amount, shipping_amount, status, processed_by)
          VALUES ($1, $2, 10000, 0, 'COMPLETED', $3) RETURNING refund_id`,
-        [ret, p1, u1]
-      )).rows[0].refund_id;
+          [ret, p1, u1]
+        )
+      ).rows[0].refund_id;
 
       await adminClient.query('SAVEPOINT sp_rf');
-      await expect(adminClient.query('UPDATE refunds SET payment_id = $1 WHERE refund_id = $2', [p2, rf]))
-        .rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
+      await expect(
+        adminClient.query('UPDATE refunds SET payment_id = $1 WHERE refund_id = $2', [p2, rf])
+      ).rejects.toThrow(/FINANCIAL_IDENTITY_IMMUTABLE/);
       await adminClient.query('ROLLBACK TO SAVEPOINT sp_rf');
     } finally {
       await adminClient.query('ROLLBACK');

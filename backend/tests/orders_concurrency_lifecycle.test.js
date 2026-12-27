@@ -16,17 +16,21 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
   let addrCust2;
 
   async function loginAs(email) {
-    const res = await request(app).post('/api/v1/auth/login').send({ email, password: demoPassword });
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email, password: demoPassword });
     expect(res.status).toBe(200);
     return res.body.accessToken;
   }
 
   async function registerCustomer(label) {
-    const res = await request(app).post('/api/v1/auth/register').send({
-      email: `order-lifecycle-${randomUUID()}@lucid.test`,
-      fullName: `Khách kiểm thử ${label}`,
-      password: demoPassword,
-    });
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        email: `order-lifecycle-${randomUUID()}@lucid.test`,
+        fullName: `Khách kiểm thử ${label}`,
+        password: demoPassword,
+      });
     expect(res.status).toBe(201);
     return res.body.accessToken;
   }
@@ -51,14 +55,18 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
   async function clearCart(token) {
     const cart = await request(app).get('/api/v1/cart').set('Authorization', `Bearer ${token}`);
     for (const item of cart.body.items || []) {
-      await request(app).delete(`/api/v1/cart/items/${item.cartItemId}`).set('Authorization', `Bearer ${token}`);
+      await request(app)
+        .delete(`/api/v1/cart/items/${item.cartItemId}`)
+        .set('Authorization', `Bearer ${token}`);
     }
   }
 
   async function createVariantWithStock(price, qty, unitCost, tag) {
     const cRes = await pool.query('SELECT color_id FROM colors ORDER BY color_id ASC LIMIT 1');
     const sRes = await pool.query('SELECT size_id FROM sizes ORDER BY size_id ASC LIMIT 1');
-    const catRes = await pool.query('SELECT category_id FROM categories ORDER BY category_id ASC LIMIT 1');
+    const catRes = await pool.query(
+      'SELECT category_id FROM categories ORDER BY category_id ASC LIMIT 1'
+    );
     const brRes = await pool.query('SELECT brand_id FROM brands ORDER BY brand_id ASC LIMIT 1');
 
     const pRes = await request(app)
@@ -104,8 +112,9 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     tokens.warehouse = await loginAs('warehouse@lucid.local');
     tokens.order = await loginAs('orders@lucid.local');
     tokens.promo = await loginAs('promo@lucid.local');
-    supplierId = (await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')).rows[0]
-      .supplier_id;
+    supplierId = (
+      await pool.query('SELECT supplier_id FROM suppliers ORDER BY supplier_id ASC LIMIT 1')
+    ).rows[0].supplier_id;
   });
 
   beforeEach(async () => {
@@ -124,8 +133,10 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     const cartRequest = (method, token) =>
       request(app)[method]('/api/v1/cart').set('Authorization', `Bearer ${token}`);
     const add = async (token, variantId) => {
-      const result = await request(app).post('/api/v1/cart/items')
-        .set('Authorization', `Bearer ${token}`).send({ variantId, quantity: 1 });
+      const result = await request(app)
+        .post('/api/v1/cart/items')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ variantId, quantity: 1 });
       expect(result.status).toBe(200);
       return result.body.items;
     };
@@ -138,7 +149,9 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     expect((await cartRequest('delete', tokens.cust1)).status).toBe(204);
     expect((await cartRequest('delete', tokens.cust1)).status).toBe(204);
     expect((await cartRequest('get', tokens.cust1)).body.items).toEqual([]);
-    expect((await cartRequest('get', tokens.cust2)).body.items).toMatchObject([{ variantId: first, quantity: 1 }]);
+    expect((await cartRequest('get', tokens.cust2)).body.items).toMatchObject([
+      { variantId: first, quantity: 1 },
+    ]);
     const stock = await pool.query(
       'SELECT quantity_on_hand, quantity_reserved FROM inventory WHERE variant_id = ANY($1) ORDER BY variant_id',
       [[first, second]]
@@ -169,18 +182,25 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
         .set('Idempotency-Key', `tc05-c1-${Date.now()}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 }),
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+          addressId: addrCust1,
+        }),
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
         .set('Idempotency-Key', `tc05-c2-${Date.now()}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2 }),
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust2),
+          addressId: addrCust2,
+        }),
     ]);
 
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([201, 409]);
 
-    const inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
+    const inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId]))
+      .rows[0];
     expect(inv.quantity_on_hand).toBe(5);
     expect(inv.quantity_reserved).toBe(4);
     expect(inv.quantity_available).toBe(1);
@@ -229,16 +249,25 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust1}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1, voucherCode: code }),
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+          addressId: addrCust1,
+          voucherCode: code,
+        }),
       request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${tokens.cust2}`)
-        .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust2), addressId: addrCust2, voucherCode: code }),
+        .send({
+          selectedCartItemIds: await fixtureSelection(app, tokens.cust2),
+          addressId: addrCust2,
+          voucherCode: code,
+        }),
     ]);
 
     expect([r1.status, r2.status].sort()).toEqual([201, 409]);
 
-    const vRow = (await pool.query('SELECT usage_count FROM vouchers WHERE code = $1', [code])).rows[0];
+    const vRow = (await pool.query('SELECT usage_count FROM vouchers WHERE code = $1', [code]))
+      .rows[0];
     expect(vRow.usage_count).toBe(1);
 
     // Tắt KM để không ảnh hưởng bài khác
@@ -314,10 +343,12 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     expect(cancel2.status).toBe(409);
     expect(cancel2.body.code).toBe('ORDER_ALREADY_CANCELLED');
 
-    const inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
+    const inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId]))
+      .rows[0];
     expect(inv.quantity_on_hand).toBe(10);
     expect(inv.quantity_reserved).toBe(0);
-    const vRow = (await pool.query('SELECT usage_count FROM vouchers WHERE code = $1', [code])).rows[0];
+    const vRow = (await pool.query('SELECT usage_count FROM vouchers WHERE code = $1', [code]))
+      .rows[0];
     expect(vRow.usage_count).toBe(0);
 
     await request(app)
@@ -338,7 +369,10 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     const ordRes = await request(app)
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
 
@@ -423,7 +457,8 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       ).status
     ).toBe(200);
 
-    let inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
+    let inv = (await pool.query('SELECT * FROM inventory WHERE variant_id = $1', [variantId]))
+      .rows[0];
     expect(inv.quantity_on_hand).toBe(6);
 
     // Chưa reconcile-return mà hủy -> 409 RETURN_NOT_RECONCILED
@@ -469,7 +504,10 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
       .post('/api/v1/orders')
       .set('Authorization', `Bearer ${tokens.cust1}`)
       .set('Idempotency-Key', `conc-cancel-${Date.now()}`)
-      .send({ selectedCartItemIds: await fixtureSelection(app, tokens.cust1), addressId: addrCust1 });
+      .send({
+        selectedCartItemIds: await fixtureSelection(app, tokens.cust1),
+        addressId: addrCust1,
+      });
     expect(ordRes.status).toBe(201);
     const orderId = ordRes.body.order_id;
 
@@ -485,7 +523,12 @@ describe('T13–T14: Orders, Concurrency (TC-05, TC-22), Lifecycle, Cancellation
     ]);
 
     expect([c1.status, c2.status].sort()).toEqual([200, 409]);
-    const inv = (await pool.query('SELECT quantity_on_hand, quantity_reserved, quantity_available FROM inventory WHERE variant_id = $1', [variantId])).rows[0];
+    const inv = (
+      await pool.query(
+        'SELECT quantity_on_hand, quantity_reserved, quantity_available FROM inventory WHERE variant_id = $1',
+        [variantId]
+      )
+    ).rows[0];
     expect(inv).toEqual({ quantity_on_hand: 6, quantity_reserved: 0, quantity_available: 6 });
   });
 });

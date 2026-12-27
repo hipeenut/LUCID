@@ -34,7 +34,19 @@ describe('T05 Seed Idempotency & Least-Privilege DB Roles (lucid_test)', () => {
       expect(c.roles_cnt).toBe(5);
       const seededCategories = await client.query(
         `SELECT count(*)::int AS count FROM categories WHERE slug = ANY($1::text[])`,
-        [['ao-thun', 'ao-so-mi', 'ao-khoac', 'quan-dai', 'quan-short', 'phu-kien', 'vay-va-dam', 'giay-dep', 'tui-xach']]
+        [
+          [
+            'ao-thun',
+            'ao-so-mi',
+            'ao-khoac',
+            'quan-dai',
+            'quan-short',
+            'phu-kien',
+            'vay-va-dam',
+            'giay-dep',
+            'tui-xach',
+          ],
+        ]
       );
       expect(seededCategories.rows[0].count).toBe(9);
       expect(c.categories_cnt).toBeGreaterThanOrEqual(9);
@@ -65,9 +77,9 @@ describe('T05 Seed Idempotency & Least-Privilege DB Roles (lucid_test)', () => {
         reader.query(`INSERT INTO brands (name, slug) VALUES ('Hack', 'hack')`)
       ).rejects.toThrow(/permission denied/i);
 
-      await expect(
-        reader.query(`DELETE FROM orders WHERE order_id = -1`)
-      ).rejects.toThrow(/permission denied/i);
+      await expect(reader.query(`DELETE FROM orders WHERE order_id = -1`)).rejects.toThrow(
+        /permission denied/i
+      );
 
       await expect(reader.query('SELECT email, password_hash FROM users LIMIT 1')).rejects.toThrow(
         /permission denied/i
@@ -89,13 +101,13 @@ describe('T05 Seed Idempotency & Least-Privilege DB Roles (lucid_test)', () => {
       const okRead = await appClient.query('SELECT COUNT(*)::int AS cnt FROM roles');
       expect(okRead.rows[0].cnt).toBe(5);
 
-      await expect(
-        appClient.query('CREATE TABLE should_fail_ddl (id INT)')
-      ).rejects.toThrow(/permission denied/i);
+      await expect(appClient.query('CREATE TABLE should_fail_ddl (id INT)')).rejects.toThrow(
+        /permission denied/i
+      );
 
-      await expect(
-        appClient.query('DELETE FROM orders WHERE order_id = -1')
-      ).rejects.toThrow(/permission denied/i);
+      await expect(appClient.query('DELETE FROM orders WHERE order_id = -1')).rejects.toThrow(
+        /permission denied/i
+      );
 
       await expect(
         appClient.query('DELETE FROM stock_movements WHERE movement_id = -1')

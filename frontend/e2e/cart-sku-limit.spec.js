@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { api, login } from './helpers.js';
 
-test('cart allows growth beyond the old cap and only selected lines enter checkout', async ({ page, browser }) => {
+test('cart allows growth beyond the old cap and only selected lines enter checkout', async ({
+  page,
+  browser,
+}) => {
   const admin = await browser.newPage();
   const policyPath = '/admin/membership/tiers/MEMBER';
   const setLimit = (orderValueLimit) =>

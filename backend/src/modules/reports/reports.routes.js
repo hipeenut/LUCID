@@ -7,7 +7,10 @@ import { parsePagination } from '../../utils/pagination.js';
 import * as reportsService from './reports.service.js';
 
 const optionalDateQuery = z
-  .union([z.string().refine(v => !dateRangeError(v, null), 'Ngày không hợp lệ (YYYY-MM-DD).'), z.literal('')])
+  .union([
+    z.string().refine((v) => !dateRangeError(v, null), 'Ngày không hợp lệ (YYYY-MM-DD).'),
+    z.literal(''),
+  ])
   .optional()
   .transform((v) => (v ? v : null));
 

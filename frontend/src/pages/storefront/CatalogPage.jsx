@@ -78,7 +78,16 @@ export function CatalogPage() {
       setSearchParams(next, { replace: true });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [draftSearch, draftMinPrice, draftMaxPrice, filters.search, filters.minPrice, filters.maxPrice, searchParams, setSearchParams]);
+  }, [
+    draftSearch,
+    draftMinPrice,
+    draftMaxPrice,
+    filters.search,
+    filters.minPrice,
+    filters.maxPrice,
+    searchParams,
+    setSearchParams,
+  ]);
 
   useEffect(() => {
     Promise.all([api.get('/categories'), api.get('/brands'), api.get('/colors'), api.get('/sizes')])
@@ -176,7 +185,11 @@ export function CatalogPage() {
         onChange={(e) => setDraftSearch(e.target.value)}
       />
 
-      <Select label="Giới tính" value={filters.gender} onChange={(e) => updateFilter('gender', e.target.value)}>
+      <Select
+        label="Giới tính"
+        value={filters.gender}
+        onChange={(e) => updateFilter('gender', e.target.value)}
+      >
         <option value="">Tất cả giới tính</option>
         <option value="WOMEN">Nữ</option>
         <option value="MEN">Nam</option>
@@ -184,7 +197,11 @@ export function CatalogPage() {
         <option value="UNKNOWN">Chưa xác định</option>
       </Select>
 
-      <Select label="Danh mục" value={filters.category} onChange={(e) => updateFilter('category', e.target.value)}>
+      <Select
+        label="Danh mục"
+        value={filters.category}
+        onChange={(e) => updateFilter('category', e.target.value)}
+      >
         <option value="">Tất cả danh mục</option>
         {facets.categories.map((c) => (
           <option key={c.categoryId} value={c.slug}>
@@ -193,7 +210,11 @@ export function CatalogPage() {
         ))}
       </Select>
 
-      <Select label="Thương hiệu" value={filters.brand} onChange={(e) => updateFilter('brand', e.target.value)}>
+      <Select
+        label="Thương hiệu"
+        value={filters.brand}
+        onChange={(e) => updateFilter('brand', e.target.value)}
+      >
         <option value="">Tất cả thương hiệu</option>
         {facets.brands.map((b) => (
           <option key={b.brandId} value={b.slug}>
@@ -202,7 +223,11 @@ export function CatalogPage() {
         ))}
       </Select>
 
-      <Select label="Màu sắc" value={filters.colorId} onChange={(e) => updateFilter('colorId', e.target.value)}>
+      <Select
+        label="Màu sắc"
+        value={filters.colorId}
+        onChange={(e) => updateFilter('colorId', e.target.value)}
+      >
         <option value="">Tất cả màu sắc</option>
         {facets.colors.map((c) => (
           <option key={c.colorId} value={c.colorId}>
@@ -211,7 +236,11 @@ export function CatalogPage() {
         ))}
       </Select>
 
-      <Select label="Kích cỡ" value={filters.sizeId} onChange={(e) => updateFilter('sizeId', e.target.value)}>
+      <Select
+        label="Kích cỡ"
+        value={filters.sizeId}
+        onChange={(e) => updateFilter('sizeId', e.target.value)}
+      >
         <option value="">Tất cả kích cỡ</option>
         {facets.sizes.map((s) => (
           <option key={s.sizeId} value={s.sizeId}>
@@ -251,7 +280,10 @@ export function CatalogPage() {
   if (filters.search) activeChips.push({ key: 'search', label: `Từ khóa: ${filters.search}` });
   if (filters.gender) {
     const gMap = { WOMEN: 'Nữ', MEN: 'Nam', UNISEX: 'Unisex', UNKNOWN: 'Chưa xác định' };
-    activeChips.push({ key: 'gender', label: `Giới tính: ${gMap[filters.gender] || filters.gender}` });
+    activeChips.push({
+      key: 'gender',
+      label: `Giới tính: ${gMap[filters.gender] || filters.gender}`,
+    });
   }
   if (filters.category) {
     const c = facets.categories.find((x) => x.slug === filters.category);
@@ -269,17 +301,31 @@ export function CatalogPage() {
     const s = facets.sizes.find((x) => String(x.sizeId) === String(filters.sizeId));
     activeChips.push({ key: 'sizeId', label: `Size: ${s?.sizeCode || filters.sizeId}` });
   }
-  if (filters.minPrice) activeChips.push({ key: 'minPrice', label: `Từ ${Number(filters.minPrice).toLocaleString('vi-VN')} ₫` });
-  if (filters.maxPrice) activeChips.push({ key: 'maxPrice', label: `Đến ${Number(filters.maxPrice).toLocaleString('vi-VN')} ₫` });
+  if (filters.minPrice)
+    activeChips.push({
+      key: 'minPrice',
+      label: `Từ ${Number(filters.minPrice).toLocaleString('vi-VN')} ₫`,
+    });
+  if (filters.maxPrice)
+    activeChips.push({
+      key: 'maxPrice',
+      label: `Đến ${Number(filters.maxPrice).toLocaleString('vi-VN')} ₫`,
+    });
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 sm:flex-row sm:items-end">
         <div>
-          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">LUCID Boutique</p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink sm:text-4xl">Bộ sưu tập thời trang</h1>
+          <p className="text-[11px] font-medium tracking-[0.22em] text-bronze-text uppercase">
+            LUCID Boutique
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink sm:text-4xl">
+            Bộ sưu tập thời trang
+          </h1>
           {pagination && (
-            <p className="mt-1 text-xs text-muted-strong tabular-nums">Hiển thị {pagination.total} thiết kế phù hợp</p>
+            <p className="mt-1 text-xs text-muted-strong tabular-nums">
+              Hiển thị {pagination.total} thiết kế phù hợp
+            </p>
           )}
         </div>
 
@@ -339,7 +385,9 @@ export function CatalogPage() {
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Desktop Sidebar */}
         <aside className="hidden lg:col-span-3 lg:block">
-          <div className="lux-editorial-shadow sticky top-24 border border-border bg-canvas p-5">{filterForm}</div>
+          <div className="lux-editorial-shadow sticky top-24 border border-border bg-canvas p-5">
+            {filterForm}
+          </div>
         </aside>
 
         {/* Product Grid */}
@@ -373,7 +421,10 @@ export function CatalogPage() {
                   />
                 ))}
               </div>
-              <Pagination pagination={pagination} onPageChange={(p) => updateFilter('page', String(p))} />
+              <Pagination
+                pagination={pagination}
+                onPageChange={(p) => updateFilter('page', String(p))}
+              />
             </>
           )}
         </div>

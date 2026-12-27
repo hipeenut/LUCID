@@ -4,14 +4,17 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { Button, Input } from '../../components/ui/UIKit.jsx';
-
-const STAFF_ROLES = ['ADMIN', 'WAREHOUSE_STAFF', 'ORDER_STAFF', 'PROMOTION_STAFF'];
+import { isSafeInternalPath, STAFF_ROLES } from '../../utils/constants.js';
 
 function sanitizeIntendedPath(raw) {
-  if (typeof raw !== 'string') return null;
+  if (!isSafeInternalPath(raw)) return null;
   const trimmed = raw.trim();
-  if (!/^\/(?!\/|\\)/.test(trimmed)) return null;
-  if (trimmed === '/login' || trimmed === '/register' || trimmed.startsWith('/login?') || trimmed.startsWith('/register?')) {
+  if (
+    trimmed === '/login' ||
+    trimmed === '/register' ||
+    trimmed.startsWith('/login?') ||
+    trimmed.startsWith('/register?')
+  ) {
     return null;
   }
   return trimmed;
@@ -72,7 +75,10 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-5">
           {error && (
-            <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
+            <div
+              role="alert"
+              className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800"
+            >
               {error}
             </div>
           )}
@@ -82,7 +88,7 @@ export function LoginPage() {
             type="email"
             required
             autoComplete="email"
-            placeholder="customer1@lucid.local"
+            placeholder="email@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -177,11 +183,16 @@ export function RegisterPage() {
         <p className="text-center text-[11px] font-medium tracking-[0.24em] text-bronze-text uppercase">
           Khách hàng mới
         </p>
-        <h1 className="mt-2 text-center font-serif text-4xl font-semibold text-ink">Tạo tài khoản</h1>
+        <h1 className="mt-2 text-center font-serif text-4xl font-semibold text-ink">
+          Tạo tài khoản
+        </h1>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">
           {error && (
-            <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800">
+            <div
+              role="alert"
+              className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-800"
+            >
               {error}
             </div>
           )}
