@@ -107,3 +107,16 @@ Chi tiết đầy đủ nằm tại [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md)
 - **Kết quả Nghiệm thu Cuối `v1.2.0`**:
   - **Tự động trên mã nguồn cố định**: **`362 / 362` PASS** (`196` Backend + `25` Frontend + `47×3` Playwright Chromium/Firefox/WebKit), `0` lỗi ESLint/build/secret.
   - **Production Supabase & Vercel**: `16/16` bất biến PostgreSQL = `0` vi phạm, `51/51` RLS, `0` lỗi bảo mật Error/Warn; Vercel `dpl_DhNezzD7ehSzQYvdzkATCmLcx5UZ` **`READY`** (`0` runtime errors); kiểm chứng chỉ-đọc `17/17` màn hình live ở `1440px` & `375px` đạt `0` lỗi console, `0` ảnh vỡ, `0 px` tràn ngang.
+
+---
+
+## 7. Phát hành Chính thức `v1.3.0` — Gia cố Bảo mật, Tối ưu PostgreSQL 17 & Core Web Vitals (`2026-12-27`, commit `5b3c504`, tag `v1.3.0`)
+
+- **Kiến trúc & Schema (`040–041`)**: Nâng quy mô CSDL Production lên **52 bảng** (`490` cột, `347` `NOT NULL`, **`52/52` bảng bật RLS**: `91` policy chuẩn local / `96` policy Supabase), **36 migrations (`001–014`, `020–041`)**, **12 views** (`security_invoker = true`), **68 functions**, **9 procedures**, **79 triggers**, **207 indexes** (`0` unindexed FK), **355 constraints** (`52 PK / 101 FK / 36 UNIQUE / 166 CHECK`), **39 sequences**:
+  1. **Cascade Permanent Delete bảo toàn 100% lịch sử (`040`)**: Bổ sung `17` cột snapshot trên chứng từ kho, `stock_movements`, `promotion_usages`, `return_items` kèm `6` `BEFORE INSERT` triggers và chuyển `12` khóa ngoại lịch sử sang `ON DELETE SET NULL`.
+  2. **Refresh Token Rotation & Khóa chặt `SECURITY DEFINER` (`041`)**: Thêm `#52 refresh_sessions` (RLS, 4 indexes) phát hiện replay (`401 TOKEN_REVOKED`) & đăng xuất từng thiết bị; thu hồi `EXECUTE` các hàm purge nội bộ khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`/`lucid_report_reader`; `0` errors / `0` warnings trên `Supabase Security Advisor`.
+  3. **Tối ưu truy vấn & Edge Caching (`041`)**: Thêm **43 FK indexes** (`43 → 0` unindexed FK), **4 partial covering `INCLUDE` indexes**, `fn_vi_search_norm` + `extensions.pg_trgm` + **5 GIN trigram indexes** (`1,467 ms`), tối ưu `vw_monthly_profit` (`29,63 ms`, 4 `Index Only Scan`); thêm `/products/featured`, `/products/variants/search` (`CDN-Cache-Control`, `X-Vercel-Cache: HIT`) và Vercel Schedule `r2-storage-cleanup`.
+  4. **Core Web Vitals, UX/A11y & CI/CD**: Giảm CLS Production xuống **`0.0006`** (từ `0.1177`), triệt tiêu ForcedReflow (`0 ms`), đạt Lighthouse Desktop & Mobile **A11y `100` / BP `100` / SEO `100`**, chuẩn hóa OpenAPI `1.3.0` và pipeline `.github/workflows/ci.yml`.
+- **Kết quả Nghiệm thu `v1.3.0`**:
+  - **Tự động**: `208×2` Backend Vitest PASS + `30` Frontend Vitest PASS + `47` Playwright Chromium E2E PASS + `0` ESLint/Prettier/OpenAPI/audit/secret-scan errors (`283` files + Gitleaks = `0` secrets).
+  - **Live Production (`dpl_6auux8qV1E7kJ74i3oxSTLuGuuw4`)**: `READY` trong `21,9s` (`sin1`), `0` Vercel runtime errors, `0` lỗi Console, `31/31` requests `200/304`.

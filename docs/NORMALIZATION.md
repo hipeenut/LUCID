@@ -1,6 +1,6 @@
 # NORMALIZATION.md — LUCID | Chứng Minh Chuẩn Hóa 3NF & Giải Trình Snapshot Có Chủ Đích
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-27 (Đồng bộ `v1.3.0` theo schema PostgreSQL thực tế **52 bảng** — **36 migrations `001–014`, `020–041`**, toàn bộ 52/52 bảng bật RLS: `49` bảng nền đến `035` + `#50 data_lifecycle_audit` (`037`) + `#51 recycle_bin` (`039`) + `#52 refresh_sessions` (`041`)).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-28 (Đồng bộ `v1.3.0` theo schema PostgreSQL 17.12 thực tế **52 bảng** [`490` cột, `347` `NOT NULL`] — **36 migrations `001–014`, `020–041`**, toàn bộ **52/52 bảng bật RLS**: `49` bảng đến `035` + `#50 data_lifecycle_audit` (`037`) + `#51 recycle_bin` (`039`) + `#52 refresh_sessions` (`041`)).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §1.1 & §8.2, [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
 ---
@@ -24,7 +24,7 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 | Lưu danh sách sản phẩm trong đơn / phiếu nhập / phiếu kiểm kê dạng JSON | Tách thành các bảng chi tiết dòng riêng biệt: `order_items`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `return_items`, `cart_items` |
 | Lưu nhiều mã voucher / nhiều SKU trong 1 chuỗi của `promotions` | Tách thành `promotion_products`, `vouchers`, `promotion_gifts`, `promotion_usages` |
 
-**Kết luận 1NF (nền tảng `#01`–`#39`, mở rộng `#40`–`#49` tại §7–§8)**: 100% các bảng nền chỉ chứa thuộc tính nguyên tử và có khóa chính xác định rõ.
+**Kết luận 1NF (nền tảng `#01`–`#39`, mở rộng `#40`–`#52` tại §7–§9)**: 100% các bảng nền và mở rộng chỉ chứa thuộc tính nguyên tử (ghi nhận trung thực 3 cột `JSONB` bán cấu trúc/hình học có `CHECK` khóa chặt tại §7–§8) và đều có khóa chính xác định rõ.
 
 ---
 
@@ -32,14 +32,15 @@ Mục tiêu học thuật cốt lõi của LUCID là **toàn bộ các quan hệ
 
 **Tiêu chuẩn 2NF**: Đạt 1NF và mọi thuộc tính không khóa phải phụ thuộc hàm **đầy đủ** vào **toàn bộ khóa chính** (không có phụ thuộc bộ phận).
 
-- **Nhóm bảng có khóa chính đơn (`BIGINT` identity, `SMALLINT`, `VARCHAR` version hoặc `variant_id`)** — gồm 45/49 bảng (35 bảng nền `#01`–`#39` + toàn bộ 10 bảng mở rộng `#40`–`#49`): Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
-- **Nhóm 4 bảng có khóa chính ghép (Composite PK)** — kiểm tra trực tiếp từng thuộc tính không khóa:
+- **Nhóm bảng có khóa chính đơn (`BIGINT` identity, `UUID`, `SMALLINT`, `VARCHAR` version hoặc `variant_id`)** — gồm **47/52 bảng** (35 bảng nền `#01`–`#39` + 10 bảng `#40`–`#49` + `#50 data_lifecycle_audit` + `#52 refresh_sessions`): Vì khóa chính chỉ có 1 thuộc tính, tự động không thể tồn tại phụ thuộc bộ phận → **đạt 2NF**.
+- **Nhóm 5 bảng có khóa chính ghép (Composite PK)** — kiểm tra trực tiếp từng thuộc tính không khóa:
   1. `user_roles(user_id, role_id)` → thuộc tính không khóa: `assigned_by`, `assigned_at`. Cả hai mô tả *việc gán đúng vai trò `role_id` cho đúng người dùng `user_id`*, không phụ thuộc riêng `user_id` hay riêng `role_id` → **đạt 2NF**.
   2. `wishlists(user_id, product_id)` → thuộc tính không khóa: `created_at` (thời điểm đúng user đó lưu đúng sản phẩm đó) → phụ thuộc đầy đủ cả cặp khóa → **đạt 2NF**.
   3. `promotion_products(promotion_id, variant_id)` → thuộc tính không khóa: `quantity_limit`, `quantity_used` (hạn mức & số lượng đã dùng của đúng SKU đó trong đúng chương trình Flash Sale đó) → phụ thuộc đầy đủ cả cặp `(promotion_id, variant_id)` → **đạt 2NF**.
   4. `user_saved_vouchers(user_id, voucher_id)` *(migration `010`)* → thuộc tính không khóa: `saved_at` (thời điểm đúng khách hàng `user_id` lưu đúng mã `voucher_id` vào ví cá nhân) → phụ thuộc đầy đủ cả cặp `(user_id, voucher_id)` → **đạt 2NF**.
+  5. `recycle_bin(kind, id)` *(migration `039`)* → thuộc tính không khóa: `label`, `previous_status`, `audit_id`, `batch_id` (nhãn hiển thị, trạng thái trước lưu trữ và liên kết đợt audit của đúng thực thể `(kind, id)` đang trong thùng rác) → phụ thuộc đầy đủ cả cặp `(kind, id)` → **đạt 2NF**.
 
-**Kết luận 2NF**: Toàn bộ **49 bảng** (45 bảng khóa chính đơn + 4 bảng khóa chính ghép) đều đạt 2NF.
+**Kết luận 2NF**: Toàn bộ **52 bảng** (47 bảng khóa chính đơn + 5 bảng khóa chính ghép) đều đạt 2NF.
 
 ---
 
@@ -144,14 +145,13 @@ Trong hệ thống thương mại điện tử và kế toán kho thực tế, m
 ### 8.4. Tổng kết Thẩm định Chuẩn hóa `v1.1.3` (**49 Bảng**)
 - **49/49 bảng** đạt **1NF** (ghi nhận trung thực 3 cột `JSONB` bán cấu trúc/hình học có `CHECK` khóa chặt: `product_provenance.source_attributes`, `brands.banner_crop_config`, `hero_banners.crop_config` — đều không tham gia khóa, chỉ số lọc hay phép tính kế toán) và **2NF** (45 PK đơn + 4 PK ghép).
 - **49/49 bảng** đạt **3NF** trên toàn bộ quan hệ thực thể cốt lõi, kết hợp **10 điểm Controlled Snapshot / Counter Cache** (8 điểm `v1.0.1` + `#9 membership_history.spending` + `#10 flash_sales.quantity_used`), cùng 3 trigger bất biến định danh tài chính (`trg_membership_order_identity`, `trg_membership_payment_identity`, `trg_membership_refund_identity`) được hợp nhất vào migration `035_reconcile_schema_drift_and_rls.sql`.
-## Bổ sung v1.2.0
-
-`data_lifecycle_audit` đạt 3NF với phụ thuộc `audit_id → actor_id, entity_kind, entity_id, action, reason, created_at`. Định danh đa thực thể lưu sự kiện lịch sử và có thể tồn tại sau hard delete. Các snapshot MAC trên `stock_receipt_items` phụ thuộc vào khóa dòng phiếu, phản ánh thời điểm ghi sổ. Giá vốn hiện hành vẫn nằm tại `inventory`.
-
 ---
 
-## 9. Thẩm định 3NF cho 2 Bảng mở rộng `v1.2.0` & `v1.3.0` (`#51 recycle_bin`, `#52 refresh_sessions`)
+## 9. Thẩm định 3NF cho 3 Bảng mở rộng `v1.2.0` & `v1.3.0` (`#50`–`#52`, Migrations `036–041`)
 
-- **`#51 public.recycle_bin`** *(Migration `039`)*: Khóa chính ghép `(kind, id)` xác định duy nhất bản ghi đang lưu trữ trong thùng rác (`(kind, id) → {batch_id, previous_status, archived_by, reason, archived_at}`). Toàn bộ thuộc tính đều nguyên tử, phụ thuộc đầy đủ vào cặp khóa `(kind, id)` và không có phụ thuộc bắc cầu → **đạt 3NF** (bật RLS, chỉ thao tác qua hàm `fn_recycle`).
+- **`#50 public.data_lifecycle_audit`** *(Migration `037`)*: Khóa chính đơn `audit_id` xác định duy nhất sự kiện vòng đời (`audit_id → {actor_id, entity_kind, entity_id, action, reason, created_at}`). Cặp `(entity_kind, entity_id)` là định danh sự kiện lịch sử độc lập vòng đời bản ghi gốc → **đạt 3NF**.
+- **`#51 public.recycle_bin`** *(Migration `039`)*: Khóa chính ghép `(kind, id)` và khóa ứng viên `audit_id (UNIQUE)` xác định duy nhất bản ghi đang lưu trữ trong thùng rác (`(kind, id) → {label, previous_status, audit_id, batch_id}`). Thông tin người thao tác, lý do và thời điểm lưu trữ được chuẩn hóa tại `data_lifecycle_audit` qua `audit_id` (không lặp lại `actor_id`/`reason`/`created_at` trong `recycle_bin`) → **đạt 3NF** (bật RLS, chỉ ghi qua `fn_recycle`).
 - **`#52 public.refresh_sessions`** *(Migration `041`)*: Khóa chính đơn `session_id (UUID)` và khóa ứng viên `token_hash (CHAR(64) UNIQUE)` xác định toàn bộ thuộc tính phiên làm mới (`session_id → {user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, created_at}`). Tham chiếu `user_id → users(user_id)` và tự tham chiếu chuỗi xoay vòng `replaced_by → refresh_sessions(session_id)` đều có B-tree index đầy đủ, bật RLS và cấp quyền tối thiểu riêng cho `lucid_app` → **đạt 3NF**.
-- **Tổng kết schema `v1.3.0`**: **52/52 bảng** đạt chuẩn 3NF (kèm các Historical Snapshot có chủ đích được khóa bằng `GENERATED`, `CHECK`, `TRIGGER` và `FOR UPDATE`), `36` migrations (`001–014`, `020–041`), `52/52` bảng bật RLS và `0` khóa ngoại thiếu chỉ mục.
+- **Giải trình Historical Snapshot có chủ đích (`038`–`040`)**:
+  - `stock_receipt_items.{average_cost_before, average_cost_after}` (`038`), `order_items.{brand_name_snapshot, image_url_snapshot}` (`039`) và `17` cột snapshot trên `stock_receipts`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `stock_movements`, `promotion_usages`, `return_items` (`040`) đều là **Point-in-Time Historical Snapshots** được tự động chụp 1 lần bởi `BEFORE INSERT` triggers (`trg_snapshot_*`) và khóa bất biến cùng chứng từ, kết hợp `ON DELETE SET NULL` giúp xóa vĩnh viễn bản ghi trong Thùng rác mà không làm mất lịch sử đơn hàng, sổ cái kho hay báo cáo.
+- **Tổng kết schema `v1.3.0`**: **52/52 bảng** (`47` PK đơn + `5` PK ghép) đạt chuẩn **3NF** (kèm các Historical Snapshot & Counter Cache có chủ đích được khóa bằng `GENERATED`, `CHECK`, `TRIGGER` và `FOR UPDATE`), **36 migrations** (`001–014`, `020–041`), **52/52 bảng bật RLS** (`91` policy local / `96` Supabase), **207 indexes** và **0 khóa ngoại thiếu chỉ mục**.

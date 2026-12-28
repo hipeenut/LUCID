@@ -3,7 +3,7 @@
 > **Ngày lập**: 2026-12-02 | **Task nguồn**: `T01`
 > **Nguồn sự thật**: [SRS.md](SRS.md) §2.1 & §9.3, [DECISIONS.md](DECISIONS.md) (`DEC-06`, `DEC-20`).
 > **Nguyên tắc vàng**: Mọi kiểm tra xác thực, vai trò (`RBAC`) và quyền sở hữu (`Ownership`) bắt buộc thực thi **tại Backend Express** và bổ trợ bởi **3 DB roles** ở PostgreSQL. Việc ẩn/hiện menu ở Frontend chỉ mang tính trải nghiệm người dùng, **không thay thế bảo vệ ở Server**.
-> **Đồng bộ `v1.1.3` (`2026-12-18`)**: Schema **49 bảng** đều bật RLS (`49/49`, `88` policy chuẩn trên local / `91` policy trên Supabase sau migration `035`, cộng thêm 3 policy có điều kiện cho `lucid_vercel`). Đã thu hồi quyền `INSERT`/`UPDATE` dư trên `schema_migrations` và 3 bảng provenance (`catalog_sources`, `product_provenance`, `image_provenance`) khỏi `lucid_app`/`lucid_vercel`, và bổ sung `SELECT` tối thiểu trên `roles`, `user_roles`, `user_saved_vouchers` cùng policy `lucid_report_read` trên `users` (vẫn giới hạn cột `(user_id, full_name, email, status)`) cho `lucid_report_reader`. `setupRoles.js` chạy nguyên tử trong một transaction với cluster advisory lock `(8411, 1)` và `(8411, 2)`.
+> **Đồng bộ `v1.3.0` (`2026-12-28`)**: Schema **52 bảng** (`36` migrations `001–014`, `020–041`) đều bật RLS (**`52/52`**, `91` policy chuẩn trên local / `96` policy trên Supabase sau migration `041`, cộng thêm `5` policy `lucid_vercel_*`: `flash_sales`, `hero_banners`, `recommended_products`, `data_lifecycle_audit`, `recycle_bin`). Bảng `refresh_sessions` (`041`) bật RLS và cấp quyền `SELECT/INSERT/UPDATE/DELETE` riêng cho `lucid_app` (từ chối hoàn toàn `lucid_report_reader`, `anon`, `authenticated`). Đã thu hồi quyền `EXECUTE` trên các hàm xóa vĩnh viễn nội bộ `SECURITY DEFINER` (`fn_purge_variant_internal`, `fn_purge_product_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe`) khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`/`lucid_report_reader`, cũng như thu hồi `INSERT`/`UPDATE` dư trên `schema_migrations` và 3 bảng provenance khỏi `lucid_app`/`lucid_vercel`. `setupRoles.js` chạy nguyên tử trong một transaction với cluster advisory lock `(8411, 1)` và `(8411, 2)`.
 
 ---
 
@@ -117,8 +117,8 @@ flowchart LR
 | DB Role | Vai trò sử dụng | Quyền Schema / DDL (`CREATE`/`ALTER`/`DROP`) | Quyền Bảng (`SELECT`/`INSERT`/`UPDATE`/`DELETE`) | Quyền `Views` & `Functions`/`Procedures` |
 | --- | --- | :---: | --- | --- |
 | `lucid_owner` | Chỉ dùng khi chạy migration (`T04`) & quản trị DBA | ✅ (chủ sở hữu schema `public` / các bảng LUCID) | ✅ Toàn quyền sở hữu | ✅ Toàn quyền tạo/sửa |
-| `lucid_app` | Tài khoản kết nối chính của Backend Express (`pg.Pool`) | ❌ (`REVOKE CREATE ON SCHEMA public`) | `SELECT`, `INSERT`, `UPDATE` trên bảng nghiệp vụ; `DELETE` chỉ cấp có giới hạn trên bảng nháp/tạm (`cart_items`, `wishlists`, `addresses`, `user_saved_vouchers`, `product_images`, dòng chứng từ `DRAFT` kèm trigger chặn sửa/xóa sau khi chốt), **thu hồi `DELETE` trên toàn bộ bảng lịch sử/kế toán** (`orders`, `order_items`, `payments`, `stock_movements`, `order_status_history`, `return_status_history`, `refunds`, `promotion_usages`, `returns`, `return_items`) và **thu hồi `UPDATE` trên `refunds`/`stock_movements`/bảng lịch sử** | `SELECT` trên 10 Views (`security_invoker = true`); `EXECUTE` trên 9 Functions nghiệp vụ & 9 Procedures |
-| `lucid_report_reader` | Tài khoản chỉ đọc phục vụ báo cáo / kiểm tra an toàn | ❌ | Chỉ `SELECT` các bảng báo cáo & cột không nhạy cảm của `users` (`user_id, full_name, email, status`) — **tuyệt đối từ chối `password_hash`, `token_version`, `phone` và mọi quyền ghi/xóa** | Chỉ **`SELECT` trên 10 Views báo cáo** (`REVOKE INSERT, UPDATE, DELETE, TRUNCATE`; **thu hồi `EXECUTE` trên toàn bộ Functions/Procedures**) |
+| `lucid_app` | Tài khoản kết nối chính của Backend Express (`pg.Pool`) | ❌ (`REVOKE CREATE ON SCHEMA public`) | `SELECT`, `INSERT`, `UPDATE` trên bảng nghiệp vụ; `DELETE` chỉ cấp có giới hạn trên bảng nháp/tạm/phiên (`cart_items`, `wishlists`, `addresses`, `user_saved_vouchers`, `product_images`, `refresh_sessions`, dòng chứng từ `DRAFT` kèm trigger chặn sửa/xóa sau khi chốt); `SELECT`-only trên `recycle_bin` và `data_lifecycle_audit` (mọi lưu trữ/khôi phục/xóa vĩnh viễn đi qua `fn_recycle`/`fn_delete_lifecycle`); **thu hồi `DELETE` trên toàn bộ bảng lịch sử/kế toán và 11 bảng danh mục lưu trữ** | `SELECT` trên **12 Views** (`security_invoker = true`); `EXECUTE` trên các Functions/Procedures công khai (đã thu hồi `EXECUTE` khỏi `fn_purge_*_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe`) |
+| `lucid_report_reader` | Tài khoản chỉ đọc phục vụ báo cáo / kiểm tra an toàn | ❌ | Chỉ `SELECT` các bảng báo cáo & cột không nhạy cảm của `users` (`user_id, full_name, email, status`) — **tuyệt đối từ chối `password_hash`, `token_version`, `phone`, `refresh_sessions`, `addresses`, `schema_migrations` và mọi quyền ghi/xóa** | Chỉ **`SELECT` trên 12 Views báo cáo** (`REVOKE INSERT, UPDATE, DELETE, TRUNCATE`; **thu hồi `EXECUTE` trên toàn bộ Functions/Procedures**) |
 
 
 ---
@@ -159,3 +159,14 @@ Các endpoint vòng đời xác thực actor và RBAC tại Express; thao tác x
 | ORDER_STAFF, CUSTOMER, khách vãng lai | Không có quyền |
 
 Áp dụng cho từng bản ghi và lô. Mỗi nhóm nhận tối đa 100 ID duy nhất. RLS giới hạn bảng cho runtime chỉ đọc. Express kiểm tra vai trò mỗi lần đọc và ghi. Hàm ghi kiểm tra lại actor đang hoạt động. Không cấp quyền xóa trực tiếp 11 bảng cho runtime.
+
+---
+
+## Phụ lục `v1.3.0` — Phiên Đăng nhập, Endpoint Công khai mới & Ranh giới `SECURITY DEFINER` (`2026-12-27`)
+
+| Endpoint / Tài nguyên mới (`v1.3.0`) | Guest | Customer | Staff / Admin | Quy tắc bảo mật bổ sung |
+| --- | :---: | :---: | :---: | --- |
+| `POST /api/v1/auth/refresh` & `POST /api/v1/auth/logout` (`{ allDevices?: boolean }`) | Cookie phiên | `OWN` | `OWN` | Xoay vòng phiên trong `public.refresh_sessions` (hash SHA-256); tái sử dụng token cũ thu hồi cả `family_id` và trả `401 TOKEN_REVOKED`; đăng xuất 1 thiết bị không cắt phiên thiết bị khác trừ khi truyền `allDevices: true`. |
+| `GET /api/v1/products/featured` & `GET /api/v1/products/variants/search` | ✅ | ✅ | ✅ | Giới hạn `publicReadRateLimiter`; trả `CDN-Cache-Control: public, s-maxage=30, stale-while-revalidate=60`; **tuyệt đối không trả `averageCost`/`unitCost`**. |
+| `api/storage-cleanup.mjs` (Vercel Schedule `r2-storage-cleanup`) | `❌` | `❌` | Hệ thống Vercel (`schedule/v1beta`) | Chỉ chạy theo lịch trình nội bộ Vercel (mỗi giờ `0 * * * *`, `Asia/Ho_Chi_Minh`), không công khai cho trình duyệt. |
+| `public.refresh_sessions` & `fn_purge_*_internal` | `0 grants` | `0 grants` | `lucid_app` chỉ thao tác `refresh_sessions` | `lucid_report_reader` bị chặn hoàn toàn `refresh_sessions`; `fn_purge_variant_internal`, `fn_purge_product_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe` bị thu hồi `EXECUTE` khỏi mọi role ngoài owner và chặn gọi trực tiếp bằng guard `lucid.purge_in_progress`. |

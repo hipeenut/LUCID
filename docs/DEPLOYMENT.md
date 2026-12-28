@@ -135,3 +135,13 @@ Project Owner đã duyệt gói miễn phí cho bản demo. Dùng nhánh `main` 
 2. Chạy seed/test chỉ với database `lucid_test*`, `lucid_e2e`, `lucid_fresh*` hoặc `lucid_restore*` trên localhost; dùng `STORAGE_DRIVER=local` cho E2E và bucket staging riêng cho kiểm thử R2. Không chạy seed hoặc cấp lại mật khẩu role trên production.
 3. Khi chạy migration tiến (`036–039`), kiểm tra checksum, `51/51` bảng bật RLS, quyền `SELECT` trên `recycle_bin`, quyền `EXECUTE` của runtime và tuyệt đối không cấp `DELETE` trực tiếp cho `lucid_app`/`lucid_vercel`. Sau khi có thao tác xóa vĩnh viễn có thể xử lý outbox bằng `npm --prefix backend run db:storage-cleanup -- 25`.
 4. Nếu migration lỗi trước commit, runner tự rollback transaction. Nếu ứng dụng gặp sự cố sau commit, tạm dừng ghi, xử lý bằng migration sửa tiến hoặc rollback deployment Vercel về bản tương thích gần nhất (`dpl_DxJfjG8Qr3GrvMZhCw1UZHr1pA4C` cho `v1.1.3` chỉ khi tương thích schema); không đưa API tự chọn toàn giỏ hay worker bỏ qua kiểm tra ảnh lịch sử trở lại phục vụ. Chỉ restore snapshot vào DB riêng sau khi đối soát toàn bộ giao dịch phát sinh; không sửa checksum hay xóa migration đã áp dụng.
+
+---
+
+## 8. Quy trình Phát hành & Vận hành `v1.3.0` (Đã phát hành chính thức `2026-12-27`)
+
+### 8.1. Kết quả Phát hành Production `v1.3.0`
+- **Áp dụng Migration Production (`040–041`)**: Supabase PostgreSQL 17.12 (`pedlnlxjntiyilhfaium`) đạt **`52` bảng / `52/52` RLS** (`91` policy chuẩn + `5` policy `lucid_vercel_*`), **`36` migrations** (`001–014`, `020–041`), **`207` indexes** (`0` unindexed foreign keys), **`0` lỗi/cảnh báo Security Advisor**, `vw_monthly_profit` chạy `29,63 ms` (4 `Index Only Scan`) và tìm kiếm tiếng Việt GIN đạt `1,467 ms`.
+- **Đồng bộ GitHub & Vercel Production**: Merge `--no-ff comprehensive_system_audit_report` → `main` (`5b3c504`), gắn tag `v1.3.0` → Vercel Deployment `dpl_6auux8qV1E7kJ74i3oxSTLuGuuw4` đạt **`READY`** trong `21,9s` (`sin1`), `0` runtime errors, CLS **`0.0006`**, LCP **`1.497 ms`**, ForcedReflow **`0 ms`**, Lighthouse Desktop & Mobile **A11y `100` / BP `100` / SEO `100`**.
+- **Tự động dọn Cloudflare R2**: Kích hoạt Vercel Schedule `r2-storage-cleanup` (`0 * * * *`, `Asia/Ho_Chi_Minh`) trỏ tới `api/storage-cleanup.mjs` → `backend/src/jobs/storageCleanupSchedule.js` để định kỳ xử lý hàng đợi `public.storage_cleanup_jobs`.
+- **Khuyến nghị Vercel Firewall WAF (Dashboard)**: Bổ sung 3 custom rate-limit rules trực tiếp trên Vercel Dashboard (`POST /api/v1/auth*` 20 req/60s, `/api/v1/admin*` 120 req/60s, `/api/v1/*` 300 req/60s) song song với lớp Express rate limiter hiện hành.

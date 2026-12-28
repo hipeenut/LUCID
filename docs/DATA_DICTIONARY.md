@@ -1,16 +1,16 @@
-# DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (49 Bảng — 36 Bảng Nền + 13 Bảng Mở Rộng)
+# DATA_DICTIONARY.md — LUCID | Từ Điển Dữ Liệu Vật Lý PostgreSQL (52 Bảng — 36 Bảng Nền + 16 Bảng Mở Rộng)
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` — `LUCID-09` theo **30 migrations `001–014`, `020–035`**, **49 bảng gốc**, **444 cột**, **335 cột `NOT NULL`**, **139 indexes**, **339 constraints** [`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`], **38 sequences**, **49/49 bảng bật RLS**).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-28 (Đồng bộ `v1.3.0` theo **36 migrations `001–014`, `020–041`**, **52 bảng gốc**, **490 cột**, **347 cột `NOT NULL`**, **207 indexes** [`0` unindexed FK], **355 constraints** [`52 PK / 101 FK / 36 UNIQUE / 166 CHECK`], **39 sequences**, **52/52 bảng bật RLS** [`91` policy local / `96` policy Supabase]).
 > **Chuẩn toàn cục**:
-> - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`).
+> - Khóa chính tự tăng: `BIGINT GENERATED ALWAYS AS IDENTITY` (truyền ra API JSON dạng `string`); riêng `refresh_sessions.session_id` và `family_id` dùng `UUID`.
 > - Tiền tệ VND: `NUMERIC(15,2)` (làm tròn nguyên `ROUND_HALF_UP`, lưu `.00`).
 > - Giá vốn: `NUMERIC(15,4)` (giữ 4 số thập phân tránh sai số tích lũy bình quân di động).
 > - Số lượng: `INTEGER`. Thời gian: `TIMESTAMPTZ` (mặc định `NOW()`, báo cáo quy đổi `Asia/Ho_Chi_Minh`).
-> - Quy tắc `ON DELETE`: Dùng `RESTRICT` trên mọi bảng cha đã phát sinh giao dịch (soft deactivate bằng `status`); chỉ dùng `CASCADE` cho bảng phụ thuộc nội bộ không mang giá trị kế toán độc lập (như `cart_items`, `wishlists`, `user_roles`, chi tiết phiếu `DRAFT` chưa post).
+> - Quy tắc `ON DELETE`: Dùng `RESTRICT` trên khóa tài chính/định danh giao dịch cốt lõi (`orders`, `payments`, `returns`, `users`); dùng `ON DELETE SET NULL` kết hợp cột snapshot lịch sử (`039`–`040`) trên tham chiếu danh mục của chứng từ đã chốt (`order_items`, `stock_receipts/_items`, `stock_issue_items`, `stock_check_items`, `stock_movements`, `promotion_usages`, `return_items`, `reviews`) để cho phép xóa vĩnh viễn an toàn từ Thùng rác mà vẫn giữ 100% lịch sử; dùng `CASCADE` cho bảng phụ thuộc nội bộ không mang giá trị kế toán độc lập (`cart_items`, `wishlists`, `user_roles`, `refresh_sessions`, `user_saved_vouchers`).
 
 ---
 
-## Thứ tự tạo bảng theo phụ thuộc FK (30 Migrations `001–014`, `020–035`)
+## Thứ tự tạo bảng theo phụ thuộc FK (36 Migrations `001–014`, `020–041`)
 
 1. `schema_migrations` *(kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*
 2. `001_init_users_catalog.sql`: `roles` → `users` → `user_roles` → `addresses` → `categories` → `brands` → `products` → `colors` → `sizes` → `product_variants` → `product_images` → `wishlists`
@@ -26,6 +26,10 @@
 12. `027_recommended_products.sql` → `029_hero_banners.sql`: thêm `#47 recommended_products`, `#48 flash_sales` (+ `order_items.flash_sale_id`), `#49 hero_banners`.
 13. `030_suggestions_and_cart_limit_fix.sql` → `034_cleanup_duplicate_rls_policies.sql`: mở rộng gợi ý 15 slot, cập nhật trần giỏ theo tổng số lượng & giá trị tức thời (`fn_cart_value_limit`), bổ sung cột crop ảnh không phá hủy cho `brands` (`032`) và `hero_banners` (`033`), dọn policy RLS trùng (`034`).
 14. `035_reconcile_schema_drift_and_rls.sql`: hợp nhất 3 hàm & 3 trigger bất biến định danh tài chính (`orders.user_id`, `payments.order_id`, `refunds.payment_id`), bật RLS `49/49` bảng, đồng bộ `88` policy chuẩn (`+3` `lucid_vercel_*_all` có điều kiện) và rà soát quyền tối thiểu `lucid_app`/`lucid_report_reader`.
+15. `036_selective_checkout.sql` → `038_warehouse_details_and_deletion.sql`: bỏ 2 trigger giới hạn giỏ hàng (`cart_sku_limit = NULL`), chuyển kiểm tra hạn mức đơn sang `subtotal` trước khuyến mãi (`036`); thêm **`#50 data_lifecycle_audit`** (RLS), `colors.status`, `sizes.status` và bộ hàm vòng đời danh mục (`037`); thêm `stock_receipt_items.average_cost_before`/`average_cost_after` và `fn_delete_warehouse_entity` (`038`).
+16. `039_recycle_and_order_snapshots.sql`: thêm **`#51 recycle_bin`** (RLS, `PK (kind, id)`, `idx_recycle_batch`), `order_items.brand_name_snapshot`/`image_url_snapshot` (`idx_order_image`), trigger `trg_snapshot_order_catalog`, 11 trigger `trg_guard_archive` và bộ hàm `fn_recycle` / `fn_recycle_reason`.
+17. `040_upgrade_permanent_delete_and_snapshots.sql`: thêm `17` cột snapshot lịch sử trên chứng từ kho, `stock_movements`, `promotion_usages`, `return_items` kèm `6` `BEFORE INSERT` triggers; chuyển `12` khóa ngoại lịch sử sang `ON DELETE SET NULL`; mở rộng `stock_movements` thêm `LIFECYCLE_PURGE` / `LIFECYCLE`; bổ sung `fn_sku_purge_blocker`, `fn_recycle_purge_impact`, `fn_purge_variant_internal`, `fn_purge_product_internal` và cập nhật `vw_best_selling_products` bảo toàn SKU đã xóa vĩnh viễn.
+18. `041_v130_security_indexes_perf.sql`: thêm **`#52 refresh_sessions`** (RLS, 4 indexes) phục vụ Refresh Token Rotation & reuse detection; khóa chặt `SECURITY DEFINER` (`REVOKE EXECUTE`, guard `lucid.purge_in_progress`, `search_path`); bổ sung **43 FK indexes** + **4 partial covering `INCLUDE` indexes** + `fn_vi_search_norm` + `extensions.pg_trgm` + **5 GIN trigram indexes**; tối ưu `vw_monthly_profit` (single-pass `MATERIALIZED` CTE) và `fn_update_membership_policy` (set-based CTE).
 
 ---
 
@@ -122,6 +126,7 @@
 | `color_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `name` | `VARCHAR(60)` | `NOT NULL` | — | `UNIQUE` (ví dụ: Đen, Kem, Nâu đồng...) |
 | `hex_code` | `VARCHAR(7)` | `NULL` | — | `CHECK (hex_code IS NULL OR hex_code ~ '^#[0-9A-Fa-f]{6}$')` |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | *(Migration `037`)* `CHECK (status IN ('ACTIVE','INACTIVE'))` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
 
 ### `#09` `sizes`
@@ -131,6 +136,7 @@
 | `size_code` | `VARCHAR(20)` | `NOT NULL` | — | Mã size (`S`, `M`, `L`, `XL`, `36`..`45`, `ONE_SIZE`) |
 | `size_type` | `VARCHAR(20)` | `NOT NULL` | — | `CHECK (size_type IN ('CLOTHING','SHOE','ONE_SIZE'))`; `UNIQUE(size_type, size_code)` (`BR-05`) |
 | `sort_order` | `INTEGER` | `NOT NULL` | `0` | Thứ tự sắp xếp hiển thị |
+| `status` | `VARCHAR(20)` | `NOT NULL` | `'ACTIVE'` | *(Migration `037`)* `CHECK (status IN ('ACTIVE','INACTIVE'))` |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm tạo |
 
 ### `#10` `product_variants`
@@ -196,7 +202,8 @@
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
 | `receipt_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
-| `supplier_id` | `BIGINT` | `NOT NULL` | — | `FK → suppliers(supplier_id) ON DELETE RESTRICT` |
+| `supplier_id` | `BIGINT` | `NULL` | — | `FK → suppliers(supplier_id) ON DELETE SET NULL` *(nới lỏng ở `040` để bảo toàn phiếu đã chốt khi xóa vĩnh viễn NCC từ Thùng rác)* |
+| `supplier_name_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* Snapshot tên nhà cung cấp chụp tự động qua `trg_snapshot_stock_receipt_supplier` |
 | `created_by` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
 | `posted_by` | `BIGINT` | `NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
 | `receipt_code` | `VARCHAR(40)` | `NOT NULL` | — | `UNIQUE` (vd `PN-20261202-0001`) |
@@ -211,9 +218,12 @@
 | --- | --- | :---: | --- | --- |
 | `receipt_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `receipt_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_receipts(receipt_id) ON DELETE RESTRICT` |
-| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(receipt_id, variant_id)` |
+| `variant_id` | `BIGINT` | `NULL` | — | `FK → product_variants(variant_id) ON DELETE SET NULL` *(`040`)*; `UNIQUE(receipt_id, variant_id)` |
 | `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
 | `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | — | `CHECK (unit_cost >= 0)` (`BR-06`) |
+| `average_cost_before` | `NUMERIC(15,4)` | `NULL` | — | *(Migration `038`)* Snapshot giá vốn bình quân trước khi chốt nhập (`CHECK (>= 0)`) |
+| `average_cost_after` | `NUMERIC(15,4)` | `NULL` | — | *(Migration `038`)* Snapshot giá vốn bình quân sau khi chốt nhập (`CHECK (>= 0)`) |
+| `sku_snapshot` / `product_name_snapshot` / `color_name_snapshot` / `size_code_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* 4 cột snapshot chụp tự động qua `trg_snapshot_stock_receipt_item` |
 
 ### `#17` `stock_issues`
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
@@ -235,23 +245,25 @@
 | --- | --- | :---: | --- | --- |
 | `issue_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `issue_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_issues(issue_id) ON DELETE RESTRICT` |
-| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NULL` | — | `FK → product_variants(variant_id) ON DELETE SET NULL` *(`040`)* |
 | `order_item_id` | `BIGINT` | `NULL` | — | `FK → order_items(order_item_id) ON DELETE RESTRICT` (liên kết dòng đơn hàng khi `ORDER_FULFILLMENT`) |
 | `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
 | `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | — | Snapshot `inventory.average_cost` lúc xuất (`CHECK (unit_cost >= 0)`) |
+| `sku_snapshot` / `product_name_snapshot` / `color_name_snapshot` / `size_code_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* 4 cột snapshot chụp tự động qua `trg_snapshot_stock_issue_item` |
 
-### `#19` `stock_movements` *(Sổ cái biến động kho — bổ sung 5 FK nguồn cụ thể theo SRS §7.3)*
+### `#19` `stock_movements` *(Sổ cái biến động kho — bổ sung 5 FK nguồn cụ thể theo SRS §7.3 & `LIFECYCLE` ở `040`)*
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
 | `movement_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
-| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
-| `movement_type` | `VARCHAR(30)` | `NOT NULL` | — | `CHECK (movement_type IN ('RECEIPT','ORDER_RESERVE','ORDER_RELEASE','ORDER_ISSUE','MANUAL_ISSUE','STOCK_ADJUST','RETURN_RESTOCK','DELIVERY_FAILED_RESTOCK'))` |
+| `variant_id` | `BIGINT` | `NULL` | — | `FK → product_variants(variant_id) ON DELETE SET NULL` *(`040`)* |
+| `sku_snapshot` / `product_name_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* Chụp tự động qua `trg_snapshot_stock_movement_catalog` |
+| `movement_type` | `VARCHAR(30)` | `NOT NULL` | — | `CHECK (movement_type IN ('RECEIPT','ORDER_RESERVE','ORDER_RELEASE','ORDER_ISSUE','MANUAL_ISSUE','STOCK_ADJUST','RETURN_RESTOCK','DELIVERY_FAILED_RESTOCK','LIFECYCLE_PURGE'))` |
 | `delta_on_hand` | `INTEGER` | `NOT NULL` | `0` | Thay đổi tồn thực tế (`+` nhập / `-` xuất) |
 | `delta_reserved` | `INTEGER` | `NOT NULL` | `0` | Thay đổi tồn giữ (`+` giữ / `-` giải phóng hoặc xuất đơn); `CHECK (delta_on_hand <> 0 OR delta_reserved <> 0)` |
 | `balance_on_hand_after` | `INTEGER` | `NOT NULL` | — | Số dư `on_hand` sau giao dịch (`CHECK (>= 0)`) |
 | `balance_reserved_after` | `INTEGER` | `NOT NULL` | — | Số dư `reserved` sau giao dịch (`CHECK (0 <= balance_reserved_after AND balance_reserved_after <= balance_on_hand_after)`) |
 | `unit_cost` | `NUMERIC(15,4)` | `NOT NULL` | `0.0000` | Giá vốn áp dụng cho giao dịch (`CHECK (unit_cost >= 0)`) |
-| `source_type` | `VARCHAR(25)` | `NOT NULL` | — | `CHECK (source_type IN ('STOCK_RECEIPT','STOCK_ISSUE','STOCK_CHECK','ORDER','RETURN'))` |
+| `source_type` | `VARCHAR(25)` | `NOT NULL` | — | `CHECK (source_type IN ('STOCK_RECEIPT','STOCK_ISSUE','STOCK_CHECK','ORDER','RETURN','LIFECYCLE'))` |
 | `receipt_id` | `BIGINT` | `NULL` | — | `FK → stock_receipts(receipt_id) ON DELETE RESTRICT` |
 | `issue_id` | `BIGINT` | `NULL` | — | `FK → stock_issues(issue_id) ON DELETE RESTRICT` |
 | `check_id` | `BIGINT` | `NULL` | — | `FK → stock_checks(check_id) ON DELETE RESTRICT` |
@@ -260,8 +272,8 @@
 | `actor_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
 | `note` | `TEXT` | `NULL` | — | Diễn giải ngắn gọn |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm phát sinh biến động |
-- **Ràng buộc bảng toàn vẹn FK nguồn**:
-  `CHECK ((source_type = 'STOCK_RECEIPT' AND receipt_id IS NOT NULL AND issue_id IS NULL AND check_id IS NULL AND order_id IS NULL AND return_id IS NULL) OR (source_type = 'STOCK_ISSUE' AND issue_id IS NOT NULL AND ...) OR (source_type = 'STOCK_CHECK' AND check_id IS NOT NULL AND ...) OR (source_type = 'ORDER' AND order_id IS NOT NULL AND ...) OR (source_type = 'RETURN' AND return_id IS NOT NULL AND ...))`
+- **Ràng buộc bảng toàn vẹn FK nguồn (`chk_stock_movements_exact_source_fk` — cập nhật `040`)**:
+  Mỗi `source_type` (`STOCK_RECEIPT`, `STOCK_ISSUE`, `STOCK_CHECK`, `ORDER`, `RETURN`) yêu cầu đúng 1 FK tương ứng khác `NULL` và 4 FK còn lại `NULL`; riêng `source_type = 'LIFECYCLE'` (ghi nhận xuất hủy tồn kho khi xóa vĩnh viễn SKU từ Thùng rác) yêu cầu cả 5 FK chứng từ đều `NULL`.
 
 ### `#20` `stock_checks`
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
@@ -282,11 +294,12 @@
 | --- | --- | :---: | --- | --- |
 | `check_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `check_id` | `BIGINT` | `NOT NULL` | — | `FK → stock_checks(check_id) ON DELETE RESTRICT` |
-| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT`; `UNIQUE(check_id, variant_id)` |
+| `variant_id` | `BIGINT` | `NULL` | — | `FK → product_variants(variant_id) ON DELETE SET NULL` *(`040`)*; `UNIQUE(check_id, variant_id)` |
 | `expected_qty` | `INTEGER` | `NOT NULL` | — | Tồn sổ sách chụp lúc mở phiếu (`CHECK (expected_qty >= 0)`) |
 | `counted_qty` | `INTEGER` | `NOT NULL` | — | Số lượng thực đếm (`CHECK (counted_qty >= 0)`) |
 | `adjustment_qty` | `INTEGER GENERATED ALWAYS AS (counted_qty - expected_qty) STORED` | `NOT NULL` | — | Chênh lệch thực tế |
 | `note` | `TEXT` | `NULL` | — | Ghi chú từng dòng kiểm kê |
+| `sku_snapshot` / `product_name_snapshot` / `color_name_snapshot` / `size_code_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* 4 cột snapshot chụp tự động qua `trg_snapshot_stock_check_item` |
 
 ---
 
@@ -346,11 +359,13 @@
 | --- | --- | :---: | --- | --- |
 | `order_item_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT` |
-| `variant_id` | `BIGINT` | `NOT NULL` | — | `FK → product_variants(variant_id) ON DELETE RESTRICT` |
+| `variant_id` | `BIGINT` | `NULL` | — | `FK → product_variants(variant_id) ON DELETE SET NULL` *(`040`)* |
 | `product_name_snapshot` | `VARCHAR(200)` | `NOT NULL` | — | Snapshot tên sản phẩm (`BR-33`) |
 | `sku_snapshot` | `VARCHAR(64)` | `NOT NULL` | — | Snapshot mã SKU |
 | `color_name_snapshot` | `VARCHAR(60)` | `NOT NULL` | — | Snapshot tên màu |
 | `size_code_snapshot` | `VARCHAR(20)` | `NOT NULL` | — | Snapshot mã size |
+| `brand_name_snapshot` | `TEXT` | `NULL` | — | *(Migration `039`)* Snapshot tên thương hiệu chụp qua `trg_snapshot_order_catalog` |
+| `image_url_snapshot` | `TEXT` | `NULL` | — | *(Migration `039`)* Snapshot URL ảnh sản phẩm (`idx_order_image`), bảo vệ ảnh lịch sử khỏi dọn R2 |
 | `quantity` | `INTEGER` | `NOT NULL` | — | `CHECK (quantity > 0)` |
 | `unit_price` | `NUMERIC(15,2)` | `NOT NULL` | — | Giá bán lúc đặt (`0` nếu `is_gift = TRUE`; `CHECK (>= 0)`) |
 | `unit_cost` | `NUMERIC(15,4)` | `NULL` | — | **Snapshot giá vốn tại thời điểm xuất kho** (`CHECK (unit_cost IS NULL OR unit_cost >= 0)`, `TC-17`) |
@@ -360,8 +375,8 @@
 | `line_total` | `NUMERIC(15,2)` | `NOT NULL` | — | Thành tiền thực trả của dòng (`CHECK (line_total >= 0)`) |
 | `is_gift` | `BOOLEAN` | `NOT NULL` | `FALSE` | `TRUE` nếu là quà tặng `BUY_X_GET_Y` |
 | `gift_reference_price` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-15`)* Snapshot giá bán quà để khấu trừ nếu trả hàng không trả quà |
-| `source_promotion_id` | `BIGINT` | `NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` (chương trình KM trực tiếp/quà áp dụng cho dòng) |
-| `flash_sale_id` | `BIGINT` | `NULL` | — | *(Migration `028`)* `FK → flash_sales(flash_sale_id) ON DELETE SET NULL` (truy vết đợt Flash Sale áp dụng để hoàn quota khi hủy đơn) |
+| `source_promotion_id` | `BIGINT` | `NULL` | — | `FK → promotions(promotion_id) ON DELETE SET NULL` *(`040`)* |
+| `flash_sale_id` | `BIGINT` | `NULL` | — | *(Migrations `028`, `040`)* `FK → flash_sales(flash_sale_id) ON DELETE SET NULL` (truy vết đợt Flash Sale áp dụng để hoàn quota khi hủy đơn) |
 - **Ràng buộc bảng**: `CHECK ((is_gift = TRUE AND unit_price = 0 AND direct_discount_amount = 0 AND voucher_discount_amount = 0 AND line_total = 0) OR (is_gift = FALSE AND line_total = (unit_price * quantity) - direct_discount_amount - voucher_discount_amount))`
 
 ### `#26` `order_status_history`
@@ -449,10 +464,11 @@
 | Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
 | --- | --- | :---: | --- | --- |
 | `usage_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
-| `promotion_id` | `BIGINT` | `NOT NULL` | — | `FK → promotions(promotion_id) ON DELETE RESTRICT` |
+| `promotion_id` | `BIGINT` | `NULL` | — | `FK → promotions(promotion_id) ON DELETE SET NULL` *(`040`)* |
 | `order_id` | `BIGINT` | `NOT NULL` | — | `FK → orders(order_id) ON DELETE RESTRICT`; `UNIQUE(promotion_id, order_id)` |
 | `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
-| `voucher_id` | `BIGINT` | `NULL` | — | `FK → vouchers(voucher_id) ON DELETE RESTRICT` |
+| `voucher_id` | `BIGINT` | `NULL` | — | `FK → vouchers(voucher_id) ON DELETE SET NULL` *(`040`)* |
+| `promotion_name_snapshot` / `voucher_code_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* Chụp tự động qua `trg_snapshot_promotion_usage` |
 | `discount_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Snapshot số tiền giảm của chương trình trên đơn (`CHECK (>= 0)`) |
 | `status` | `VARCHAR(20)` | `NOT NULL` | `'APPLIED'` | `CHECK (status IN ('APPLIED','RELEASED'))` |
 | `used_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm áp dụng |
@@ -495,7 +511,8 @@
 | `accepted_qty` | `INTEGER` | `NOT NULL` | `0` | SL chấp nhận hoàn/đổi (`CHECK (0 <= accepted_qty AND accepted_qty <= quantity)`) |
 | `restock_qty` | `INTEGER` | `NOT NULL` | `0` | SL đạt chuẩn nhập lại kho (`CHECK (0 <= restock_qty AND restock_qty <= accepted_qty)`) |
 | `condition` | `VARCHAR(30)` | `NULL` | — | `CHECK (condition IN ('GOOD','DEFECTIVE_STORE','DAMAGED_BY_CUSTOMER'))` + `CHECK (condition IS NULL OR condition = 'GOOD' OR restock_qty = 0)` + `CHECK (condition IS NULL OR condition <> 'DAMAGED_BY_CUSTOMER' OR accepted_qty = 0)` (`DEC-16`, `TC-13`) |
-| `exchange_variant_id` | `BIGINT` | `NULL` | — | *(Bổ sung `DEC-17`)* `FK → product_variants(variant_id) ON DELETE RESTRICT` (biến thể muốn đổi sang) |
+| `exchange_variant_id` | `BIGINT` | `NULL` | — | *(Bổ sung `DEC-17`, cập nhật `040`)* `FK → product_variants(variant_id) ON DELETE SET NULL` (biến thể muốn đổi sang) |
+| `exchange_sku_snapshot` / `exchange_product_name_snapshot` | `TEXT` | `NULL` | — | *(Migration `040`)* Chụp tự động qua `trg_snapshot_return_exchange` |
 | `gift_deduction_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | *(Bổ sung `DEC-15`)* Tiền khấu trừ khi trả hàng thiếu quà (`CHECK (>= 0)`) |
 | `refund_amount` | `NUMERIC(15,2)` | `NOT NULL` | `0.00` | Số tiền hoàn/đối trừ của dòng (`CHECK (>= 0)`) |
 | `inspection_note` | `TEXT` | `NULL` | — | Ghi chú kiểm định của kho |
@@ -521,7 +538,7 @@
 | --- | --- | :---: | --- | --- |
 | `review_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
 | `order_item_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → order_items(order_item_id) ON DELETE RESTRICT` (`BR-51`) |
-| `product_id` | `BIGINT` | `NOT NULL` | — | `FK → products(product_id) ON DELETE RESTRICT` (kiểm khớp `order_items.variant_id` tại `trg_validate_review`) |
+| `product_id` | `BIGINT` | `NULL` | — | `FK → products(product_id) ON DELETE SET NULL` *(`040` — vẫn kiểm khớp `order_items.variant_id` tại `trg_validate_review` lúc `INSERT`)* |
 | `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT` |
 | `rating` | `SMALLINT` | `NOT NULL` | — | `CHECK (rating BETWEEN 1 AND 5)` (`BR-50`) |
 | `content` | `TEXT` | `NULL` | — | Nội dung nhận xét |
@@ -695,29 +712,48 @@
 | `original_image_url` | `TEXT` | `NULL` | — | *(Migration `033`)* URL ảnh gốc bảo toàn để recrop không phá hủy |
 | `crop_config` | `JSONB` | `NULL` | — | *(Migration `033`)* Tọa độ chuẩn hóa `{x, y, width, height}`; `chk_hero_banners_crop_valid` |
 - **Trigger**: `trg_hero_banners_max_10` (chặn vượt quá `10` bản ghi hero banner).
-## Bổ sung v1.2.0 (036–038)
+---
 
-| Bảng / cột | Kiểu | Ràng buộc / ý nghĩa |
-| --- | --- | --- |
-| `colors.status`, `sizes.status` | VARCHAR(20) NOT NULL | DEFAULT ACTIVE; CHECK ACTIVE/INACTIVE |
-| `stock_receipt_items.average_cost_before`, `average_cost_after` | NUMERIC(15,4) NULL | CHECK >= 0; dữ liệu lịch sử trước/sau nhập ghi từ procedure mới |
-| `data_lifecycle_audit.audit_id` | BIGINT IDENTITY | PK |
-| `data_lifecycle_audit.actor_id` | BIGINT NOT NULL | FK users ON DELETE RESTRICT |
-| `data_lifecycle_audit.entity_kind`, `entity_id` | TEXT, BIGINT NOT NULL | Định danh nghiệp vụ lịch sử |
-| `data_lifecycle_audit.action` | TEXT NOT NULL | CHECK deleted/archived/restored/staff_review |
-| `data_lifecycle_audit.reason` | TEXT NOT NULL | CHECK lý do có nội dung |
-| `data_lifecycle_audit.created_at` | TIMESTAMPTZ NOT NULL | DEFAULT now() |
+## Nhóm 7 — Vòng đời Dữ liệu, Thùng rác & Phiên Đăng nhập `v1.2.0–v1.3.0` (3 bảng: `#50`–`#52`)
 
-Giỏ hàng dùng `cart_items.cart_item_id` làm định danh lựa chọn; `orders.subtotal` lưu tổng giá bán trước giảm giá. Khuyến mãi và giao dịch cũ tiếp tục giữ các định danh lịch sử hiện hành.
+> **Cập nhật 2026-12-28 (`Migrations 036–041`, `v1.3.0`)**: Tổng schema trên PostgreSQL 17.12 Production đạt đúng **52 bảng gốc** (`490` cột, `347` cột `NOT NULL`), **355 constraints** (`52 PK / 101 FK / 36 UNIQUE / 166 CHECK`), **207 indexes** (`0` unindexed FK), **12 views** (`security_invoker = true`), **68 functions**, **9 procedures**, **79 triggers**, **39 sequences**, **52/52 bảng bật RLS** (`91` policy chuẩn trên local / `96` policy trên Supabase).
 
-### Migration 039
+### `#50` `data_lifecycle_audit` *(Migration `037`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `audit_id` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `NOT NULL` | — | `PK` |
+| `actor_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE RESTRICT`, index `idx_data_lifecycle_audit_actor_id` (`041`) |
+| `entity_kind` | `TEXT` | `NOT NULL` | — | Loại đối tượng nghiệp vụ (`brands`, `categories`, `products`, `variants`, `colors`, `sizes`, `suppliers`, `promotions`, `vouchers`, `flash-sales`, `banners`, `users`, ...) |
+| `entity_id` | `BIGINT` | `NOT NULL` | — | Định danh lịch sử của đối tượng (giữ nguyên kể cả sau khi xóa vĩnh viễn) |
+| `action` | `TEXT` | `NOT NULL` | — | `CHECK (action IN ('deleted','archived','restored','staff_review'))` |
+| `reason` | `TEXT` | `NOT NULL` | — | `CHECK (length(trim(reason)) > 0)` — bắt buộc ghi lý do thao tác |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm ghi nhật ký |
+- **Index & RLS**: `idx_lifecycle_audit_entity (entity_kind, entity_id, audit_id DESC)`, `idx_data_lifecycle_audit_actor_id (actor_id)`. Bật RLS; runtime (`lucid_app`/`lucid_vercel`) chỉ đọc qua policy `SELECT`, mọi bản ghi mới được tạo qua các hàm `SECURITY DEFINER` (`fn_recycle`, `fn_delete_lifecycle`, `fn_delete_warehouse_entity`).
 
-| Trường | Kiểu | Ý nghĩa |
-| --- | --- | --- |
-| recycle_bin.kind, id | TEXT, BIGINT | Khóa chính ghép theo loại và bản ghi |
-| recycle_bin.label, previous_status | TEXT NOT NULL | Tên và trạng thái trước thao tác |
-| recycle_bin.audit_id | BIGINT UNIQUE NOT NULL | FK đến dòng audit lưu trữ |
-| recycle_bin.batch_id | BIGINT NOT NULL | FK đến dòng audit gốc, dùng khi chọn khôi phục con |
-| order_items.brand_name_snapshot, image_url_snapshot | TEXT NULL | Ghi khi INSERT, để trống khi lịch sử chưa có dữ liệu |
+### `#51` `recycle_bin` *(Migration `039`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `kind` | `TEXT` | `NOT NULL` | — | `PK` (cùng `id`) — 1 trong 11 nhóm hỗ trợ lưu trữ (`brands`, `categories`, `products`, `variants`, `colors`, `sizes`, `suppliers`, `promotions`, `vouchers`, `flash-sales`, `banners`) |
+| `id` | `BIGINT` | `NOT NULL` | — | `PK` (cùng `kind`) — khóa chính của bản ghi gốc đang lưu trữ |
+| `label` | `TEXT` | `NOT NULL` | — | Nhãn hiển thị (tên/SKU/mã) chụp tại thời điểm đưa vào thùng rác |
+| `previous_status` | `TEXT` | `NOT NULL` | — | Trạng thái trước khi lưu trữ để khôi phục chính xác (không tự mở lại khuyến mãi/voucher đã hết hạn) |
+| `audit_id` | `BIGINT` | `NOT NULL` | — | `UNIQUE`, `FK → data_lifecycle_audit(audit_id)` — liên kết 1–1 tới sự kiện lưu trữ (chứa `actor_id`, `reason`, `created_at`) |
+| `batch_id` | `BIGINT` | `NOT NULL` | — | `FK → data_lifecycle_audit(audit_id)` — mã đợt lưu trữ gốc để chọn khôi phục kèm bản ghi con |
+- **Index, Trigger & RLS**: `idx_recycle_batch (batch_id, audit_id)`. Bật RLS (runtime chỉ có `SELECT`; ghi/khôi phục/xóa vĩnh viễn đi qua `fn_recycle`). `11` trigger `trg_guard_archive` trên 11 bảng danh mục chặn chỉnh sửa/xóa trái phép bản ghi đang trong thùng rác.
 
-`idx_recycle_batch` phục vụ khôi phục theo đợt. `idx_order_image` tra ảnh còn tham chiếu trước khi xử lý outbox. Bảng lịch sử audit độc lập với vòng đời bản ghi nguồn.
+### `#52` `refresh_sessions` *(Migration `041`)*
+| Cột | Kiểu PostgreSQL | Null | Default | Ràng buộc / Mô tả |
+| --- | --- | :---: | --- | --- |
+| `session_id` | `UUID` | `NOT NULL` | — | `PK` — định danh duy nhất cho mỗi lượt phát hành refresh token (`jti`) |
+| `user_id` | `BIGINT` | `NOT NULL` | — | `FK → users(user_id) ON DELETE CASCADE` |
+| `family_id` | `UUID` | `NOT NULL` | — | Định danh chuỗi phiên (session family) dùng để thu hồi toàn bộ chuỗi khi phát hiện replay token cũ (`401 TOKEN_REVOKED`) |
+| `token_hash` | `CHAR(64)` | `NOT NULL` | — | `UNIQUE` — mã băm SHA-256 dạng hex của refresh token (không bao giờ lưu token thô trong DB) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | — | Thời điểm hết hạn của phiên làm mới |
+| `revoked_at` | `TIMESTAMPTZ` | `NULL` | — | `NULL` khi phiên còn hiệu lực; khác `NULL` khi đã xoay vòng, đăng xuất thiết bị hoặc bị thu hồi do replay |
+| `replaced_by` | `UUID` | `NULL` | — | `FK → refresh_sessions(session_id) ON DELETE SET NULL` — trỏ tới `session_id` kế tiếp sau mỗi lần rotation |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL` | `NOW()` | Thời điểm khởi tạo phiên |
+- **Index & RLS**: `idx_refresh_sessions_user_active (user_id, expires_at DESC) WHERE revoked_at IS NULL`, `idx_refresh_sessions_family (family_id)`, `idx_refresh_sessions_replaced_by (replaced_by)`, `idx_refresh_sessions_expires_at (expires_at)`. Bật RLS với policy `lucid_app_access` (`FOR ALL TO lucid_app`); từ chối hoàn toàn đối với `lucid_report_reader`, `anon`, `authenticated`.
+
+### Tóm tắt Bổ sung Chỉ mục & Tối ưu `040–041`
+- **Migration `040`**: Bổ sung `17` cột snapshot lịch sử (`stock_receipts`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `stock_movements`, `promotion_usages`, `return_items`), `6` `BEFORE INSERT` triggers tự động chụp snapshot, chuyển `12` FK lịch sử sang `ON DELETE SET NULL`, và hỗ trợ `movement_type = 'LIFECYCLE_PURGE'` / `source_type = 'LIFECYCLE'` cho xuất hủy tồn kho không giữ chỗ khi xóa vĩnh viễn từ Thùng rác.
+- **Migration `041`**: Bổ sung **43 FK covering indexes** (`0` unindexed foreign keys), **4 partial covering `INCLUDE` indexes** cho báo cáo (`idx_orders_recognized_covering`, `idx_payments_collected_covering`, `idx_order_items_order_agg`, `idx_refunds_completed_payment`), hàm `public.fn_vi_search_norm(text)` + `extensions.pg_trgm` + **5 GIN trigram indexes** (`products.name`, `brands.name`, `product_variants.sku`, `orders.order_code`, `users.email`), tối ưu `vw_monthly_profit` (`MATERIALIZED` CTE) & `fn_update_membership_policy` (set-based CTE), và thu hồi quyền `EXECUTE` trên các hàm xóa vĩnh viễn nội bộ `SECURITY DEFINER`.
