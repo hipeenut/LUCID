@@ -1,20 +1,20 @@
 # LUCID — Website Thương Mại Điện Tử Thời Trang Luxury & Minimalism
 
-**v1.3.0 — Security Hardening, DB Optimization & Core Web Vitals Upgrade** (phát hành chính thức ngày `2026-12-27` trên nhánh `main`, tag `v1.3.0`). Phiên bản nâng cấp toàn diện bảo mật (Refresh Token Rotation & phát hiện replay, khóa chặt `SECURITY DEFINER`, Vercel Firewall WAF, kiểm tra `linkUrl` nội bộ), tối ưu PostgreSQL (bao phủ 43/43 FK index, 5 GIN trigram tiếng Việt không dấu, tối ưu `vw_monthly_profit` & `fn_update_membership_policy` set-based), tự động dọn Cloudflare R2 qua Vercel Schedules, tối ưu Core Web Vitals (CLS `< 0.01`, `0 ms` ForcedReflow, `/products/featured` + `CDN-Cache-Control`), chuẩn hóa CI/CD GitHub Actions và OpenAPI `1.3.0`. Xem [hành trình phát triển dự án](docs/PROJECT_HISTORY.md), [hướng dẫn vận hành & nâng cấp](docs/DEPLOYMENT.md) và [ghi chú phiên bản](RELEASE_NOTES.md).
+**v1.3.0 — Security Hardening, DB Optimization & Core Web Vitals Upgrade** (phát hành chính thức ngày `2026-12-27` trên nhánh `main`, commit `5b3c504`, tag `v1.3.0`). Phiên bản nâng cấp toàn diện bảo mật (Refresh Token Rotation & phát hiện replay trong `refresh_sessions`, khóa chặt `SECURITY DEFINER`, kiểm tra `linkUrl` nội bộ, đồng bộ security headers), tối ưu PostgreSQL (bao phủ 43/43 FK index, 5 GIN trigram tiếng Việt không dấu, tối ưu `vw_monthly_profit` & `fn_update_membership_policy` set-based), tự động dọn Cloudflare R2 qua Vercel Schedules, tối ưu Core Web Vitals (CLS `0.0006`, `0 ms` ForcedReflow, `/products/featured` + `CDN-Cache-Control`, Lighthouse A11y/BP/SEO `100/100`), chuẩn hóa CI/CD GitHub Actions và OpenAPI `1.3.0`. Xem [hành trình phát triển dự án](docs/PROJECT_HISTORY.md), [hướng dẫn vận hành & nâng cấp](docs/DEPLOYMENT.md) và [ghi chú phiên bản](RELEASE_NOTES.md).
 
 Website thương mại điện tử thời trang nam/nữ đa thương hiệu theo mô hình **một cửa hàng, một kho, thanh toán COD (phí ship 30.000 VND)**, tích hợp quản lý kho, 5 loại khuyến mãi, xử lý đơn hàng, đổi trả 7 ngày, đánh giá và báo cáo kinh doanh — xây dựng theo kiến trúc **Modular Monolith**.
 
 - **Frontend**: React 19 + Vite 8 + Tailwind CSS v4 + React Router 7 (JavaScript)
 - **Backend**: Node.js + Express 5 + `node-postgres (pg)` (SQL trực tiếp tham số hóa, không dùng ORM) + `sharp` (decode & tái mã hóa ảnh upload)
 - **Database**: PostgreSQL 16/17. Schema **v1.3.0** đang vận hành trên Production và local gồm **52 bảng**, **36 migrations (`001–014`, `020–041`)**, 12 views (`security_invoker = true`), `pg_trgm` (schema `extensions`) + GIN trigram search, bao phủ toàn bộ khóa ngoại và **52/52 bảng bật RLS**.
-- **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs` + `api/storage-cleanup.mjs` Schedule + Vercel Firewall WAF, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, outbox `storage_cleanup_jobs`) + Supabase PostgreSQL 17 (`lucid-fashion`)
+- **Lưu trữ & Hạ tầng**: Vercel Full-Stack (`sin1`, `vercel.json` + `api/index.mjs` + `api/storage-cleanup.mjs` Schedule, **`https://lucid-fashion-boutique.vercel.app`**) + **Cloudflare R2** (`lucid01`, outbox `storage_cleanup_jobs`) + Supabase PostgreSQL 17.12 (`lucid-fashion`)
 - **Tài liệu nguồn**: [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md) · [docs/SRS.md](docs/SRS.md) · [docs/PLAN.md](docs/PLAN.md) · [docs/DECISIONS.md](docs/DECISIONS.md) · [docs/ERD.md](docs/ERD.md) · [docs/openapi.yaml](docs/openapi.yaml) · [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) · [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md)
 
 ---
 
 ## Điểm nổi bật bản v1.3.0
 
-- **An ninh & Phiên đăng nhập**: Refresh Token Rotation lưu hash SHA-256 trong `refresh_sessions` (RLS) kèm phát hiện replay theo `family_id`, đăng xuất từng thiết bị phía server, thu hồi quyền gọi trực tiếp hàm purge nội bộ `SECURITY DEFINER`, cô lập `STORAGE_DRIVER=local` khi test, kiểm soát `linkUrl` nội bộ và bật Vercel Firewall WAF rate-limiting.
+- **An ninh & Phiên đăng nhập**: Refresh Token Rotation lưu hash SHA-256 trong `refresh_sessions` (RLS) kèm phát hiện replay theo `family_id` (`401 TOKEN_REVOKED`), đăng xuất từng thiết bị phía server, thu hồi quyền gọi trực tiếp hàm purge nội bộ `SECURITY DEFINER`, cô lập `STORAGE_DRIVER=local` khi test, kiểm soát `linkUrl` nội bộ và đồng bộ `X-Frame-Options: DENY` / CSP / `Permissions-Policy`.
 - **Tối ưu PostgreSQL & API**: Bổ sung 43 FK index + 4 partial covering index + 5 GIN trigram index tiếng Việt (`fn_vi_search_norm`), tối ưu `vw_monthly_profit` một lượt quét & `fn_update_membership_policy` set-based, cung cấp `/products/featured` và `/products/variants/search`, bật `CDN-Cache-Control` và chạy tự động `api/storage-cleanup.mjs` mỗi giờ qua Vercel Schedules.
 - **Core Web Vitals, UX & CI/CD**: Triệt tiêu CLS trang chủ và ForcedReflow, chuyển shimmer sang GPU `transform`, bổ sung skip-to-content/a11y/debounce toàn diện, `sitemap.xml` & `llms.txt`, hoàn thiện OpenAPI `1.3.0` và pipeline `.github/workflows/ci.yml`.
 
@@ -29,19 +29,19 @@ Website thương mại điện tử thời trang nam/nữ đa thương hiệu th
 
 ```text
 LUCID/
-├── api/               # Vercel Serverless entry (api/index.mjs -> createApp)
+├── api/               # Vercel Serverless entry (api/index.mjs -> createApp, api/storage-cleanup.mjs Schedule)
 ├── frontend/          # React + Vite + Tailwind CSS v4 + React Router + Playwright E2E (frontend/e2e/)
 │   └── src/{components,layouts,pages,services,contexts,routes,utils}
 ├── backend/           # Express 5 Modular Monolith + pg Pool + Sharp upload pipeline
-│   └── src/{config,routes,middlewares,controllers,modules,services,utils,db}
+│   └── src/{config,routes,middlewares,controllers,modules,services,jobs,utils,db}
 ├── shared/            # Tiện ích chia sẻ giữa Frontend & Backend (vd dateRange.js)
-├── database/          # SQL thuần: 34 migrations (001-014, 020-039), permissions (3 DB roles), init, README.md
-├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD, DATA_DICTIONARY, NORMALIZATION, openapi.yaml (v1.2.0), GIT_SECURITY, PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
+├── database/          # SQL thuần: 36 migrations (001-014, 020-041, 52 bảng / 52 RLS), permissions (3 DB roles), init, README.md
+├── docs/              # SRS, PLAN, TASKS, PROGRESS, DECISIONS, RISKS, traceability, ERD (52 bảng), DATA_DICTIONARY (52 bảng), NORMALIZATION, openapi.yaml (v1.3.0), GIT_SECURITY, PERFORMANCE_REPORT, TEST_REPORT, FINAL_REPORT
 ├── scripts/           # Script PowerShell kiểm tra môi trường, e2e-server.mjs & secret-scan.mjs
 ├── .githooks/         # Git pre-commit & pre-push secret scanning hooks
-├── .github/workflows/ # GitHub Actions CI secret scanning (secret-scan.yml)
+├── .github/workflows/ # GitHub Actions CI (ci.yml) & secret scanning (secret-scan.yml)
 ├── .gitleaks.toml     # Quy tắc quét secret Gitleaks riêng cho LUCID
-├── vercel.json        # Cấu hình triển khai Vercel Full-Stack (Frontend + /api/index.mjs + CSP/Permissions-Policy)
+├── vercel.json        # Cấu hình triển khai Vercel Full-Stack (Frontend + /api/index.mjs + Schedules + CSP/Permissions-Policy)
 ├── docker-compose.yml # Tùy chọn chạy PostgreSQL 16 dự phòng bằng Docker Desktop
 ├── .env.example       # Mẫu biến môi trường gốc (không chứa secret)
 └── package.json       # Lệnh quản lý tiện lợi cho toàn dự án (lint, build, test, test:e2e, db:*)
@@ -124,9 +124,9 @@ npm run security:scan          # Quét secret toàn bộ repository (scanner đ�
 
 ---
 
-## 4. Hành trình Phát triển Dự án (Từ Khởi đầu đến `v1.2.0`)
+## 4. Hành trình Phát triển Dự án (Từ Khởi đầu đến `v1.3.0`)
 
-Dự án LUCID được phát triển theo lộ trình tăng trưởng có kiểm chứng qua 6 giai đoạn lớn (xem chi tiết đầy đủ tại [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md)):
+Dự án LUCID được phát triển theo lộ trình tăng trưởng có kiểm chứng qua 7 giai đoạn lớn (xem chi tiết đầy đủ tại [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md)):
 
 1. **Nền tảng kiến trúc & MVP (`T00–T31`, `2026-12-02`)**: Phân tích SRS, Use Cases, DFD, ERD 38 bảng chuẩn 3NF, OpenAPI 3.0.3; triển khai Backend Modular Monolith (`Express 5 + pg`) với 32 đối tượng SQL (`001–009`), 17 màn hình Storefront + 17 màn hình Admin Backoffice, kiểm thử E2E, diễn tập `pg_dump`/`pg_restore` và phát hành trực tuyến đợt đầu.
 2. **Chuyển Vercel Full-Stack & Hậu kiểm Kỹ thuật (`T32–T48`, `2026-12-03`)**: Chuyển triển khai cùng origin sang **Vercel Full-Stack** (`https://lucid-fashion-boutique.vercel.app`) + Supabase PostgreSQL 17; bổ sung hash mật khẩu `lucid-sha256-bcrypt-v1:` (>72 byte UTF-8), CSRF hằng thời gian, rate limit IP+email, decode ảnh `sharp`, bảng `user_saved_vouchers` (`010`), `uq_product_images_one_primary` (`011`), Modal `<dialog>` chuẩn WCAG 2.1 AA và bộ Playwright E2E tự động (`127/127` test PASS).
@@ -137,6 +137,9 @@ Dự án LUCID được phát triển theo lộ trình tăng trưởng có kiể
    - Bổ sung 4 migrations tiến (`036–039`): nâng tổng schema lên **51 bảng / 51 RLS / 34 migrations**, hoàn thiện Thùng rác & Khôi phục tập trung (`recycle_bin`), bảo toàn snapshot lịch sử đơn hàng (`brand_name_snapshot`, `image_url_snapshot`), chi tiết phiếu kho kèm snapshot giá vốn và Selective Checkout bắt buộc `selectedCartItemIds`.
    - Mở rộng dữ liệu thực tế trên Supabase + Cloudflare R2 lên **641 sản phẩm, 2.342 biến thể SKU, 684 ảnh WebP R2, 68 thương hiệu, 47 danh mục** (kèm phiếu nhập kho `PN-20261221-DRIVE01` 1.922 dòng).
    - Tối ưu truy vấn danh sách sản phẩm nhanh gấp 23× (`205,3 ms → 8,9 ms`) + `CDN-Cache-Control`, hoàn thiện biểu đồ/bảng Quản trị, đạt **`362/362` test tự động PASS** (`196` Backend + `25` Frontend + `47×3` E2E đa trình duyệt) và xác minh trực tiếp `17/17` màn hình production với `0` lỗi runtime.
+7. **Gia cố Bảo mật, Tối ưu PostgreSQL 17 & Core Web Vitals (`v1.3.0`, `2026-12-27`, `RELEASED`, tag `v1.3.0` @ `5b3c504`)**:
+   - Bổ sung 2 migrations tiến (`040–041`): nâng tổng schema lên **52 bảng / 52 RLS / 36 migrations / 207 indexes (`0` unindexed FK)**, gồm cascade permanent delete bảo toàn 100% lịch sử bằng snapshot + `ON DELETE SET NULL` (`040`), bảng `refresh_sessions` cho Refresh Token Rotation & phát hiện replay, khóa chặt `SECURITY DEFINER`, 43 FK index + 4 partial covering index + 5 GIN trigram tiếng Việt không dấu (`fn_vi_search_norm` + `extensions.pg_trgm`) và tối ưu `vw_monthly_profit` (`29,63 ms`, 4 `Index Only Scan`).
+   - Triển khai Vercel Schedule `r2-storage-cleanup` chạy mỗi giờ (`api/storage-cleanup.mjs`), endpoint `/products/featured` & `/products/variants/search` có `CDN-Cache-Control` (`X-Vercel-Cache: HIT`), tối ưu trang chủ giảm CLS xuống **`0.0006`**, loại bỏ hoàn toàn ForcedReflow (`0 ms`), đạt Lighthouse Desktop & Mobile **A11y `100` / BP `100` / SEO `100`**, hoàn thiện OpenAPI `1.3.0` & CI `.github/workflows/ci.yml`, vượt qua `208×2` Backend + `30` Frontend + `47` E2E PASS (`0` runtime errors trên Production).
 
 - **Tài liệu theo dõi & nghiệm thu**: Xem [docs/PROJECT_HISTORY.md](docs/PROJECT_HISTORY.md), [docs/PROGRESS.md](docs/PROGRESS.md), [docs/TASKS.md](docs/TASKS.md), [docs/REMEDIATION.md](docs/REMEDIATION.md), [docs/TEST_REPORT.md](docs/TEST_REPORT.md), [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) và [docs/GIT_SECURITY.md](docs/GIT_SECURITY.md).
 - **Nguyên tắc kỹ thuật dự án**: Không lưu secret vào Git, bảo toàn lịch sử migration tiến, mọi thay đổi đều đi kèm kiểm thử tự động trên PostgreSQL thật và đối chiếu toàn vẹn dữ liệu.

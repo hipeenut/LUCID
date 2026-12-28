@@ -1,30 +1,33 @@
-# ERD.md — LUCID | Thiết Kế ERD Vật Lý (49 Bảng), Index, Locking & Ma Trận SQL
+# ERD.md — LUCID | Thiết Kế ERD Vật Lý (52 Bảng), Index, Locking & Ma Trận SQL
 
-> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-18 (Đồng bộ `v1.1.3` — `LUCID-09` sau `035_reconcile_schema_drift_and_rls.sql` theo schema PostgreSQL 17 thực tế: **49 bảng gốc** [`444` cột, `335` cột `NOT NULL`], **30 migrations `001–014`, `020–035`**, **12 views** [`security_invoker = true`], **44 functions** [`search_path` cố định], **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints** [`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`], **38 sequences**, **49/49 bảng bật RLS** [`88` policy local / `91` policy Supabase sau `035`]).
+> **Ngày lập**: 2026-12-02 | **Cập nhật lần cuối**: 2026-12-28 (Đồng bộ `v1.3.0` sau `041_v130_security_indexes_perf.sql` theo schema PostgreSQL 17.12 thực tế trên Supabase Production & local: **52 bảng gốc** [`490` cột, `347` cột `NOT NULL`], **36 migrations `001–014`, `020–041`**, **12 views** [`security_invoker = true`], **68 functions** [`search_path` cố định], **9 procedures**, **79 triggers**, **207 indexes** [phủ 100% khóa ngoại — `0` unindexed FK, gồm 43 FK indexes + 4 partial covering `INCLUDE` + 5 GIN trigram tiếng Việt], **355 constraints** [`52 PK / 101 FK / 36 UNIQUE / 166 CHECK`], **39 sequences**, **52/52 bảng bật RLS** [`91` policy chuẩn trên local / `96` policy trên Supabase sau `041`, gồm `5` policy `lucid_vercel_*`]).
 > **Nguồn sự thật**: [SRS.md](SRS.md) §6–§8, [DECISIONS.md](DECISIONS.md) (`DEC-01..DEC-28`), [state-machines.md](state-machines.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md).
 > **Tài liệu đi kèm**: [DATA_DICTIONARY.md](DATA_DICTIONARY.md) · [NORMALIZATION.md](NORMALIZATION.md) · [openapi.yaml](openapi.yaml) · [database/README.md](../database/README.md).
 
 ---
 
-## 1. Tóm tắt Kiến trúc CSDL & Hiện trạng Schema Thực tế (`001–035`)
+## 1. Tóm tắt Kiến trúc CSDL & Hiện trạng Schema Thực tế (`001–041`)
 
-- **Hệ quản trị**: PostgreSQL 17 (PostgreSQL 17.9 Docker local / PostgreSQL 17.12 Supabase production), driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM).
-- **Tổng số bảng thực tế (`49 bảng`)**:
-  - **36 bảng nghiệp vụ nền** giữ nguyên tên 100% theo `docs/SRS.md` §6–§7.
+- **Hệ quản trị**: PostgreSQL 17 (PostgreSQL 16/17 local & PostgreSQL 17.12 Supabase production), driver `node-postgres (pg)` (SQL tham số hóa trực tiếp, không ORM), kèm extension `pg_trgm` tách biệt trong schema `extensions`.
+- **Tổng số bảng thực tế (`52 bảng`)**:
+  - **36 bảng nghiệp vụ nền** giữ nguyên tên 100% theo `docs/SRS.md` §6–§7 (`#01`–`#36`).
   - **3 bảng mở rộng `v1.0.1`** (`#37–#39`):
     1. `#37 schema_migrations` *(Bảng kỹ thuật — quản lý bởi `backend/src/db/migrate.js`)*: Theo dõi phiên bản & checksum SHA-256 để chạy migration idempotent.
     2. `#38 return_status_history` *(Bảng lịch sử đổi trả — `004_returns_refunds_reviews_and_stock_docs.sql`, duyệt tại Gate 2)*: Lưu lịch sử mọi bước chuyển trạng thái đổi trả (`REQUESTED → APPROVED/REJECTED → RECEIVED → INSPECTED → RESOLVED`), tương xứng `order_status_history` theo gợi ý SRS §7.3.
     3. `#39 user_saved_vouchers` *(Ví voucher đã lưu của khách hàng — `010_user_saved_vouchers.sql`)*: Lưu danh sách voucher khách hàng đã lưu (`PRIMARY KEY (user_id, voucher_id)`, `saved_at`) để chọn trực tiếp từ combobox khi thanh toán.
   - **7 bảng mở rộng `v1.1.0` (`020–026`, `#40–#46`)**: `membership_tiers`, `customer_memberships`, `membership_history`, `storage_cleanup_jobs`, `catalog_sources`, `product_provenance`, `image_provenance` (xem chi tiết tại §7; 3 bảng provenance là **tùy chọn** theo `LUCID-01`).
-  - **3 bảng mở rộng `v1.1.0–v1.1.2` (`027–029`, `#47–#49`)**: `recommended_products`, `flash_sales`, `hero_banners` (xem chi tiết tại §8).
-- **Số liệu kiểm chứng thực tế trên PostgreSQL 17 (`035_reconcile_schema_drift_and_rls.sql` — `2026-12-18`)**: **49 bảng gốc** (`444` cột, `335` `NOT NULL`), **12 views** (`security_invoker = true`), **44 functions** (`search_path` cố định), **9 procedures**, **47 triggers**, **139 indexes**, **339 constraints** (`49 PK / 96 FK / 34 UNIQUE / 160 CHECK`), **38 sequences**, **49/49 bảng bật RLS** (`88` policy local / `91` policy trên bản mô phỏng Supabase production sau `035`), **30 migration files (`001–014`, `020–035`)**.
+  - **3 bảng mở rộng `v1.1.0–v1.1.3` (`027–035`, `#47–#49`)**: `recommended_products`, `flash_sales`, `hero_banners` (xem chi tiết tại §8).
+  - **2 bảng vòng đời dữ liệu & thùng rác `v1.2.0` (`037`, `039`, `#50–#51`)**: `data_lifecycle_audit` (nhật ký lưu trữ/khôi phục/xóa vĩnh viễn) và `recycle_bin` (thùng rác tập trung cho 11 nhóm dữ liệu danh mục, bật RLS — xem chi tiết tại §9–§10).
+  - **1 bảng phiên đăng nhập `v1.3.0` (`041`, `#52`)**: `refresh_sessions` (lưu hash SHA-256 refresh token phục vụ Refresh Token Rotation, phát hiện tái sử dụng theo `family_id` và đăng xuất từng thiết bị phía server — xem chi tiết tại §11).
+- **Số liệu kiểm chứng thực tế trên PostgreSQL 17.12 Production (`041_v130_security_indexes_perf.sql` — `2026-12-28`)**: **52 bảng gốc** (`490` cột, `347` `NOT NULL`), **12 views** (`security_invoker = true`), **68 functions** (`search_path` cố định), **9 procedures**, **79 triggers**, **207 indexes** (`0` unindexed foreign keys), **355 constraints** (`52 PK / 101 FK / 36 UNIQUE / 166 CHECK`), **39 sequences**, **52/52 bảng bật RLS** (`91` policy chuẩn trên local / `96` policy trên Supabase production sau `041`), **36 migration files (`001–014`, `020–041`)**.
 - **Bổ sung cột thiết yếu trong 36 bảng nền** (chi tiết từng cột tại [DATA_DICTIONARY.md](DATA_DICTIONARY.md)):
-  - `users.token_version` (`DEC-20`: thu hồi JWT tức thì khi khóa/đổi mật khẩu/đổi vai trò).
-  - `stock_movements` bổ sung 5 FK nguồn cụ thể nullable (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`) + `CHECK` khớp `source_type` (SRS §7.3).
+  - `users.token_version` (`DEC-20`: thu hồi JWT tức thì khi khóa/đổi mật khẩu/đổi vai trò); `colors.status` & `sizes.status` (`037`).
+  - `stock_movements` bổ sung 5 FK nguồn cụ thể nullable (`receipt_id`, `issue_id`, `check_id`, `order_id`, `return_id`) + `CHECK` khớp `source_type` (kể cả `LIFECYCLE` / `LIFECYCLE_PURGE` ở `040`) và `sku_snapshot`, `product_name_snapshot` (`040`).
   - `orders` bổ sung `idempotency_key`, `direct_discount_amount`, `voucher_discount_amount`, `exchange_credit_amount` (`DEC-17`), `delivery_attempt_count` & `return_reconciled_at` (`DEC-18`), `source_return_id`.
-  - `order_items` bổ sung `direct_discount_amount`, `voucher_discount_amount` (`DEC-13`), `gift_reference_price` (`DEC-15`), `source_promotion_id`.
+  - `order_items` bổ sung `direct_discount_amount`, `voucher_discount_amount` (`DEC-13`), `gift_reference_price` (`DEC-15`), `source_promotion_id`, `flash_sale_id` (`028`), `brand_name_snapshot`, `image_url_snapshot` (`039`).
+  - `stock_receipt_items` bổ sung `average_cost_before`, `average_cost_after` (`038`); toàn bộ dòng chứng từ kho (`stock_receipts`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`), `promotion_usages` và `return_items` bổ sung cột snapshot lịch sử kèm khóa ngoại `ON DELETE SET NULL` (`040`) để cho phép xóa vĩnh viễn từ Thùng rác mà vẫn bảo toàn 100% sổ cái lịch sử.
   - `promotion_products` bổ sung `quantity_limit` & `quantity_used` (`DEC-11` quota Flash Sale).
-  - `returns` bổ sung `return_code`, `is_store_fault` (`DEC-14`/`DEC-17`); `return_items` bổ sung `exchange_variant_id`, `gift_deduction_amount`; `refunds` tách `merchandise_amount` & `shipping_amount` (`DEC-14`).
+  - `returns` bổ sung `return_code`, `is_store_fault` (`DEC-14`/`DEC-17`); `return_items` bổ sung `exchange_variant_id`, `gift_deduction_amount`, `exchange_sku_snapshot`, `exchange_product_name_snapshot` (`040`); `refunds` tách `merchandise_amount` & `shipping_amount` (`DEC-14`).
 
 ---
 
@@ -676,12 +679,15 @@ erDiagram
 | **N–N** | `users` ↔ `products` (qua `wishlists`) | Khách hàng lưu nhiều sản phẩm yêu thích. |
 | **N–N** | `users` ↔ `vouchers` (qua `user_saved_vouchers`) | Khách hàng lưu mã voucher vào ví cá nhân để chọn nhanh khi thanh toán (`010_user_saved_vouchers.sql`). |
 | **N–N** | `promotions` ↔ `product_variants` (qua `promotion_products`, `promotion_gifts`) | Áp dụng khuyến mãi/quota Flash Sale theo SKU và cấu hình quà mua X tặng Y. |
+| **1–N** | `users` → `data_lifecycle_audit` (`actor_id`) | Ghi nhận toàn bộ thao tác vòng đời (`archived`, `restored`, `deleted`, `staff_review`) kèm lý do bắt buộc (`037`). |
+| **1–0..1 / 1–N** | `data_lifecycle_audit` → `recycle_bin` (`audit_id UNIQUE`, `batch_id`) | Mỗi bản ghi trong thùng rác gắn duy nhất 1 dòng audit lưu trữ (`audit_id`) và 1 dòng audit gốc theo đợt (`batch_id`) để hỗ trợ khôi phục con theo đợt (`039`). |
+| **1–N** | `users` → `refresh_sessions` (`user_id`); `refresh_sessions` → `refresh_sessions` (`replaced_by`) | Lưu phiên Refresh Token theo chuỗi xoay vòng (`family_id` + tự tham chiếu `replaced_by`) phục vụ Rotation, phát hiện tái sử dụng và đăng xuất từng thiết bị (`041`). |
 
 ---
 
 ## 4. Chiến lược Index (Dựa trên Query Pattern & Kiểm chứng `EXPLAIN ANALYZE` ở `T16`/`T29`)
 
-> **Nguyên tắc**: Không tạo tràn lan index trùng với PK/UNIQUE đã có; tập trung vào FK thường JOIN, bộ lọc tìm kiếm Storefront/Admin, cột thời gian báo cáo và Partial Unique Index bảo vệ bất biến nghiệp vụ.
+> **Cập nhật `v1.3.0` (`041_v130_security_indexes_perf.sql`)**: Bảng dưới đây là tập chỉ mục nền từ `005`–`014`. Đến `v1.3.0`, tổng số chỉ mục trên PostgreSQL 17 đạt **`207` indexes** (bao gồm **43 FK covering indexes** triệt tiêu `100%` cảnh báo `unindexed_foreign_keys`, **4 partial covering `INCLUDE` indexes** cho báo cáo, **5 GIN trigram indexes** tìm kiếm tiếng Việt không dấu qua `fn_vi_search_norm` & `extensions.pg_trgm`, và **4 indexes** cho `refresh_sessions` — xem chi tiết tại §11).
 
 | Bảng | Tên Index đề xuất | Cột / Biểu thức | Loại | Mục đích & Truy vấn phục vụ |
 | --- | --- | --- | --- | --- |
@@ -784,9 +790,9 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | `trg_validate_return` | `BEFORE INSERT OR UPDATE` trên `returns` & `return_items` | Kiểm `order_item_id` thuộc đúng `returns.order_id`, kiểm hạn 7 ngày khi tạo, kiểm tổng `return_items.quantity` (không bị `REJECTED`) `<= order_items.quantity`, kiểm transition trạng thái `returns` | Chỉ validate, không cập nhật tồn hay tạo refund |
 | `trg_validate_review` | `BEFORE INSERT` trên `reviews` | Gọi kiểm tra đơn đã `DELIVERED`/`COMPLETED`, đúng `user_id`, `is_gift = FALSE` và `product_id` khớp `order_items.variant_id` | Chỉ validate trước khi insert |
 
-### 6.4. Ma trận 10 Views (Chỉ đọc — Cấp `SELECT` cho `lucid_app` và `lucid_report_reader`)
+### 6.4. Ma trận 12 Views (Chỉ đọc — Cấp `SELECT` cho `lucid_app` và `lucid_report_reader`, `12/12` `security_invoker = true`)
 
-| # | Tên View (SRS §8.3) | Nguồn chính & Nguyên tắc chống Double Count (`DEC-19`) |
+| # | Tên View (SRS §8.3 + `026`) | Nguồn chính & Nguyên tắc chống Double Count (`DEC-19`) |
 | --- | --- | --- |
 | 01 | `vw_product_catalog` | `products` + `categories` + `brands` + tổng hợp min/max `selling_price`, tổng `available` từ CTE `product_variants`/`inventory` (chỉ `ACTIVE`, không lộ giá vốn) |
 | 02 | `vw_inventory_summary` | `inventory` + `product_variants` + `products` + `colors` + `sizes`, tính `inventory_value = quantity_on_hand * average_cost` |
@@ -794,10 +800,12 @@ Mọi Service/Procedure có khóa từ 2 bản ghi trở lên **bắt buộc** t
 | 04 | `vw_order_details` | `orders` + `payments` + thông tin số dòng hàng, tổng SL, trạng thái xuất kho (gom nhóm CTE trước JOIN) |
 | 05 | `vw_daily_revenue` | Gom nhóm theo `DATE(collected_at AT TIME ZONE 'Asia/Ho_Chi_Minh')` (đơn `DELIVERED`/`COMPLETED` + `payments` đã thu) tách CTE hoàn tiền theo `DATE(refunded_at AT TIME ZONE 'Asia/Ho_Chi_Minh')`; trừ `exchange_credit_amount`; tách cột phí ship |
 | 06 | `vw_monthly_revenue` | Tổng hợp theo tháng (`Asia/Ho_Chi_Minh`) từ cùng chuẩn CTE của `vw_daily_revenue` |
-| 07 | `vw_monthly_profit` | Doanh thu hàng hóa thuần − Net COGS (CTE COGS xuất gồm cả quà `is_gift=true` từ `order_items.unit_cost` snapshot − CTE đảo COGS chỉ hàng trả `restock_qty > 0` theo ngày kiểm tra) |
-| 08 | `vw_best_selling_products` | Tổng hợp theo `product_id`/`variant_id` từ đơn đã ghi nhận doanh thu: tách cột `net_sold_qty` (`is_gift = FALSE`, trừ `accepted_qty` đã trả) và `gift_qty` (`is_gift = TRUE`) |
-| 09 | `vw_customer_statistics` | Thống kê theo `user_id`: số đơn thành công, tổng chi tiêu hàng hóa ròng (đã trừ hoàn tiền & `exchange_credit`), ngày mua gần nhất |
-| 10 | `vw_promotion_performance` | Tổng hợp từ `promotion_usages` (`status = 'APPLIED'`) + `orders` hợp lệ: số lượt dùng, tổng tiền giảm, số đơn, doanh thu hàng hóa liên quan (không suy diễn nhân quả) |
+| 07 | `vw_monthly_profit` | Doanh thu hàng hóa thuần − Net COGS; tối ưu ở `041` với `recognized_orders AS MATERIALIZED` quét 1 lượt trên 4 partial covering indexes (`29,63 ms`, `Heap Fetches: 0` trên Production) |
+| 08 | `vw_best_selling_products` | Tổng hợp theo `product_id`/`variant_id` từ đơn đã ghi nhận doanh thu: tách `net_sold_qty` & `gift_qty`; cập nhật ở `040` dùng `LEFT JOIN` + `COALESCE(p.name, oi.product_name_snapshot)` / `COALESCE(pv.sku, oi.sku_snapshot)` bảo toàn báo cáo sau khi xóa vĩnh viễn SKU |
+| 09 | `vw_customer_statistics` | Thống kê theo `user_id`: số đơn thành công, tổng chi tiêu hàng hóa ròng đồng bộ `fn_membership_spending` (đã trừ hoàn tiền & `exchange_credit`), ngày mua gần nhất |
+| 10 | `vw_promotion_performance` | Tổng hợp từ `promotion_usages` (`status = 'APPLIED'`) + `orders` hợp lệ: số lượt dùng, tổng tiền giảm, số đơn, doanh thu hàng hóa liên quan |
+| 11 | `vw_membership_tier_summary` | *(Migration `026`)* Tổng hợp số khách, số đơn hoàn thành, tổng/TB chi tiêu ròng và số đơn `PENDING` theo 4 hạng thành viên |
+| 12 | `vw_pending_orders_summary` | *(Migration `026`)* Theo dõi từng khách có đơn `PENDING`, số slot còn lại, tổng giá trị COD chờ và cờ `is_at_limit` (`5/5`) |
 
 
 ---
@@ -995,50 +1003,128 @@ erDiagram
 
 ### 8.3. Khóa Provisioning DDL Toàn Cluster (`setupRoles.js` — `LUCID-11`)
 - `backend/src/db/setupRoles.js` mở kết nối tới database bảo trì `postgres` để giữ **PostgreSQL cluster-wide advisory lock `(8411, 1)`** (bảo vệ `pg_authid` dùng chung giữa mọi DB trên cùng cluster), sau đó mở **một transaction `BEGIN ... COMMIT` duy nhất** trên DB đích với `pg_advisory_xact_lock(8411, 2)` và `SET LOCAL lock_timeout = '30s'`, bọc trọn `CREATE ROLE`, `ALTER ROLE`, `GRANT CONNECT ON DATABASE` và `database/permissions/001_db_roles_and_grants.sql`. Mọi thất bại giữa chừng đều rollback nguyên tử, không để lại role hoặc quyền cấp dở dang.
-## 9. ERD bổ sung v1.2.0 (036–038)
+---
+
+## 9. Mở rộng Schema, ERD & Đối tượng SQL `v1.2.0` (`Migrations 036–040` — **51 Bảng**, `2026-12-20 – 12-26`)
+
+### 9.1. Sơ đồ ERD Vòng đời Dữ liệu, Thùng rác & Snapshot Lịch sử (`#50 data_lifecycle_audit`, `#51 recycle_bin`)
 
 ```mermaid
 erDiagram
-    users ||--o{ data_lifecycle_audit : actor_id
-    data_lifecycle_audit {
-      BIGINT audit_id PK
-      BIGINT actor_id FK
-      TEXT entity_kind
-      BIGINT entity_id
-      TEXT action
-      TEXT reason
-      TIMESTAMPTZ created_at
-    }
-    stock_receipts ||--o{ stock_receipt_items : receipt_id
-    stock_receipt_items {
-      BIGINT receipt_item_id PK
-      NUMERIC average_cost_before
-      NUMERIC average_cost_after
-    }
-    colors ||--o{ product_variants : color_id
-    colors {
-      BIGINT color_id PK
-      VARCHAR status
-    }
-    sizes ||--o{ product_variants : size_id
-    sizes {
-      BIGINT size_id PK
-      VARCHAR status
-    }
-    flash_sales ||--o{ order_items : flash_sale_id
+  users ||--o{ data_lifecycle_audit : "acts_on_lifecycle"
+  data_lifecycle_audit ||--o| recycle_bin : "audit_id"
+  data_lifecycle_audit ||--o{ recycle_bin : "batch_id"
+  orders ||--|{ order_items : "contains_snapshots"
+  product_variants |o--o{ order_items : "on_delete_set_null"
+  suppliers |o--o{ stock_receipts : "on_delete_set_null"
+  stock_receipts ||--|{ stock_receipt_items : "mac_and_sku_snapshots"
+  product_variants |o--o{ stock_receipt_items : "on_delete_set_null"
+  product_variants |o--o{ stock_issue_items : "on_delete_set_null"
+  product_variants |o--o{ stock_check_items : "on_delete_set_null"
+  product_variants |o--o{ stock_movements : "on_delete_set_null"
+  promotions |o--o{ promotion_usages : "on_delete_set_null"
+  vouchers |o--o{ promotion_usages : "on_delete_set_null"
+  products |o--o{ reviews : "on_delete_set_null"
+
+  data_lifecycle_audit {
+    BIGINT audit_id PK
+    BIGINT actor_id FK
+    TEXT entity_kind
+    BIGINT entity_id
+    TEXT action
+    TEXT reason
+    TIMESTAMPTZ created_at
+  }
+
+  recycle_bin {
+    TEXT kind PK
+    BIGINT id PK
+    TEXT label
+    TEXT previous_status
+    BIGINT audit_id UK,FK
+    BIGINT batch_id FK
+  }
+
+  order_items {
+    BIGINT order_item_id PK
+    BIGINT variant_id FK
+    TEXT brand_name_snapshot
+    TEXT image_url_snapshot
+  }
+
+  stock_receipt_items {
+    BIGINT receipt_item_id PK
+    BIGINT variant_id FK
+    NUMERIC average_cost_before
+    NUMERIC average_cost_after
+    TEXT sku_snapshot
+    TEXT product_name_snapshot
+    TEXT color_name_snapshot
+    TEXT size_code_snapshot
+  }
 ```
 
-`data_lifecycle_audit.entity_kind/entity_id` lưu định danh lịch sử kể cả khi bản ghi gốc đã được xóa. FK `actor_id` có hành vi RESTRICT. FK `order_items.flash_sale_id` chuyển sang RESTRICT. `membership_tiers.cart_sku_limit` là cột tương thích NULL. Hai snapshot MAC mới nullable cho phiếu cũ.
+### 9.2. Ma trận Migration `036–040`
 
-## 10. Thùng rác và lịch sử mua hàng (039)
+| Migration | Đối tượng / Thay đổi chính | Chức năng & Cơ chế Toàn vẹn / Concurrency |
+| :---: | --- | --- |
+| `036` | Gỡ 2 trigger giới hạn giỏ hàng (`cart_sku_limit` → `NULL`), chuyển kiểm tra hạn mức đơn sang `subtotal` trước khuyến mãi trên dòng chọn mua | Phục vụ Selective Checkout bắt buộc `selectedCartItemIds`; giữ trần `30/40/50/70` triệu VND theo hạng & tối đa `5` đơn `PENDING`. |
+| `037` | `#50 data_lifecycle_audit` (RLS), `colors.status`, `sizes.status`, `fn_lifecycle_products`, `fn_lifecycle_variants`, `fn_lifecycle_preview`, `fn_lifecycle_sku_safe`, `fn_retire_variants`, `fn_delete_lifecycle`, `trg_catalog_lifecycle_lock` (`pg_advisory_xact_lock(120037)`), `trg_catalog_status_retirement` | Chuẩn hóa quy trình ngừng bán/lưu trữ dữ liệu danh mục có nhật ký audit và xem trước phạm vi tác động; chống xung đột checkout khi đổi trạng thái catalog. |
+| `038` | `stock_receipt_items.average_cost_before`, `stock_receipt_items.average_cost_after`, `fn_delete_warehouse_entity` | Ghi snapshot giá vốn bình quân trước/sau khi chốt phiếu nhập; cho phép xóa phiếu kho nháp (`DRAFT`) & nhà cung cấp an toàn có kiểm soát. |
+| `039` | `#51 recycle_bin` (RLS, `PK (kind, id)`, `idx_recycle_batch`), `order_items.brand_name_snapshot`, `order_items.image_url_snapshot` (`idx_order_image`), `fn_snapshot_order_catalog`, `trg_snapshot_order_catalog`, `fn_guard_archive`, `trg_guard_archive` (11 bảng), `fn_recycle`, `fn_recycle_reason` | Tách biệt rõ Thùng rác lưu trữ (11 nhóm đối tượng) khỏi trạng thái `INACTIVE`/`PAUSED`; khóa chỉnh sửa trực tiếp bản ghi trong thùng rác; bảo toàn tên thương hiệu và ảnh sản phẩm trên lịch sử đơn hàng & chống xóa nhầm ảnh R2. |
+| `040` | `17` cột snapshot trên `stock_receipts`, `stock_receipt_items`, `stock_issue_items`, `stock_check_items`, `stock_movements`, `promotion_usages`, `return_items` + `6` `BEFORE INSERT` snapshot triggers; chuyển `12` FK lịch sử sang `ON DELETE SET NULL`; mở rộng `stock_movements` thêm `LIFECYCLE_PURGE` / `LIFECYCLE`; `fn_sku_purge_blocker`, `fn_recycle_purge_impact`, `fn_purge_variant_internal`, `fn_purge_product_internal`; cập nhật `vw_best_selling_products` | Cho phép xóa vĩnh viễn 1 chạm (cascade) từ Thùng rác cho mọi đối tượng không còn giao dịch đang mở (`PENDING..DELIVERED`, đổi trả chưa xong, phiếu kho `DRAFT`, tồn `reserved > 0`) trong khi bảo toàn **100%** lịch sử đơn hàng, thanh toán, hoàn tiền, phiếu kho đã chốt, `stock_movements`, đánh giá và báo cáo bán chạy. |
+
+---
+
+## 10. Mở rộng Schema, ERD & Tối ưu Hiệu năng/Bảo mật `v1.3.0` (`Migration 041` — **52 Bảng**, `2026-12-27`)
+
+### 10.1. Sơ đồ ERD Phiên Làm mới (`#52 refresh_sessions`)
 
 ```mermaid
 erDiagram
-  users ||--o{ data_lifecycle_audit : actor_id
-  data_lifecycle_audit ||--o| recycle_bin : audit_id
-  data_lifecycle_audit ||--o{ recycle_bin : batch_id
-  orders ||--|{ order_items : order_id
-  product_variants ||--o{ order_items : variant_id
+  users ||--o{ refresh_sessions : "owns_sessions"
+  refresh_sessions |o--o| refresh_sessions : "replaced_by_rotation"
+
+  users {
+    BIGINT user_id PK
+    VARCHAR email UK
+    INTEGER token_version
+    VARCHAR status
+  }
+
+  refresh_sessions {
+    UUID session_id PK
+    BIGINT user_id FK
+    UUID family_id
+    CHAR token_hash UK
+    TIMESTAMPTZ expires_at
+    TIMESTAMPTZ revoked_at
+    UUID replaced_by FK
+    TIMESTAMPTZ created_at
+  }
 ```
 
-`recycle_bin(kind,id)` định danh đa hình. Hàm `fn_recycle` tra bảng theo danh sách cố định rồi khóa dòng gốc. Trigger bảo vệ bản ghi trong thùng rác. Các FK lịch sử giữ nguyên. Tên thương hiệu và URL ảnh trên order_items là giá trị snapshot độc lập.
+### 10.2. Chi tiết Migration `041_v130_security_indexes_perf.sql`
+
+| Hạng mục `041` | Đối tượng SQL cụ thể | Mục tiêu & Kết quả kiểm chứng trên Production (`PG 17.12`) |
+| --- | --- | --- |
+| **Bảng `#52 refresh_sessions`** | `public.refresh_sessions` (bật RLS, policy `lucid_app_access`, `GRANT SELECT,INSERT,UPDATE,DELETE` cho `lucid_app`, thu hồi khỏi `lucid_report_reader`) + 4 chỉ mục (`idx_refresh_sessions_user_active`, `idx_refresh_sessions_family`, `idx_refresh_sessions_replaced_by`, `idx_refresh_sessions_expires_at`) | Triển khai Refresh Token Rotation lưu hash SHA-256 (`CHAR(64)`), phát hiện replay token cũ theo `family_id` (thu hồi toàn bộ chuỗi phiên và trả `401 TOKEN_REVOKED`), hỗ trợ đăng xuất từng thiết bị hoặc toàn bộ thiết bị (`allDevices: true`). |
+| **Gia cố `SECURITY DEFINER`** | `REVOKE EXECUTE` trên `fn_purge_variant_internal`, `fn_purge_product_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe` & các hàm `fn_snapshot_*` khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`/`lucid_report_reader`; thêm guard `lucid.purge_in_progress = 'true'` bên trong `fn_purge_*_internal`; cố định `SET search_path = pg_catalog, public, pg_temp` cho `fn_catalog_status_retirement` và `fn_delete_lifecycle` | Chặn tuyệt đối gọi trực tiếp hàm xóa vĩnh viễn nội bộ ngoài `fn_recycle` (`has_function_privilege = false` trên Production); **0** cảnh báo `Supabase Security Advisor`. |
+| **Bao phủ 100% Khóa ngoại (`+43` FK Indexes)** | 43 B-Tree indexes trên toàn bộ FK giao dịch, catalog, kho, khuyến mãi và audit (`cart_items.variant_id`, `categories.parent_id`, `product_images(product_id, variant_id)`, `stock_movements.{order_id,return_id,actor_id}`, `promotion_usages.{user_id,voucher_id}`, `data_lifecycle_audit.actor_id`, ...) | Đưa `unindexed_foreign_keys` trên Supabase Performance Advisor từ **43 → 0**. |
+| **Partial Covering Indexes & Báo cáo (`+4` `INCLUDE` Indexes)** | `idx_orders_recognized_covering`, `idx_payments_collected_covering`, `idx_order_items_order_agg`, `idx_refunds_completed_payment`; tối ưu `vw_monthly_profit` (`recognized_orders AS MATERIALIZED`, `security_invoker = true`) và `fn_update_membership_policy` (set-based CTE thay vòng lặp `FOR`) | `EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM vw_monthly_profit` đạt **`29,63 ms`** với **4 `Index Only Scan` (`Heap Fetches: 0`)**. |
+| **Tìm kiếm Tiếng Việt không dấu (`pg_trgm` + `5` GIN Indexes)** | `public.fn_vi_search_norm(text)` (`IMMUTABLE STRICT PARALLEL SAFE`), extension `pg_trgm` đặt tại schema `extensions`, `5` GIN trigram indexes (`idx_products_name_vi_trgm`, `idx_brands_name_vi_trgm`, `idx_variants_sku_trgm`, `idx_orders_code_trgm`, `idx_users_email_trgm`) | `EXPLAIN ANALYZE` tìm `fn_vi_search_norm(name) LIKE '%ao thun%'` dùng `Bitmap Index Scan` đạt **`1,467 ms`**; không còn cảnh báo extension đặt trong `public`. |
+
+### 10.3. Bảng Tiến hóa Kiểm kê Đối tượng PostgreSQL (`v1.1.3` → `v1.2.0` → `v1.3.0`)
+
+| Đối tượng PostgreSQL (`public`) | `v1.1.3` (`001–035`) | `v1.2.0` (`001–039`) | **`v1.3.0` (`001–041`, Hiện hành)** |
+| --- | ---: | ---: | ---: |
+| Migrations | 30 | 34 | **36** |
+| Tables (`public`) | 49 | 51 | **52** (`490` cột, `347` `NOT NULL`) |
+| RLS Tables | 49 / 49 | 51 / 51 | **52 / 52** (`91` local / `96` Supabase) |
+| Views (`security_invoker = true`) | 12 | 12 | **12** |
+| Functions (`prokind = 'f'`) | 44 | 58 | **68** |
+| Procedures (`prokind = 'p'`) | 9 | 9 | **9** |
+| Triggers (non-internal) | 47 | 72 | **79** |
+| Indexes | 139 | 149 | **207** (`0` unindexed FK) |
+| Constraints (`PK/FK/UQ/CK`) | 339 (`49/96/34/160`) | 355 | **355** (`52/101/36/166`) |
+| Sequences | 38 | 39 | **39** |

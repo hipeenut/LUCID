@@ -2,15 +2,15 @@
 
 Thư mục lưu trữ toàn bộ mã nguồn SQL thuần PostgreSQL theo kiến trúc Modular Monolith:
 
-## 1. Cấu trúc thực tế (Đã xác minh trực tiếp trên PostgreSQL 17.9 local & đối chiếu Supabase PostgreSQL 17.12 — `2026-12-18`, `v1.1.3`)
-- `migrations/`: **30 file migration** (`001_init_users_catalog.sql` → `014_audit_final_hardening.sql` nền `v1.0.1`, `020_membership_cod_spending.sql` → `026_v110_reporting_security_hardening.sql` cho `v1.1.0`, `027`–`030` cho gợi ý/flash sale/hero/giới hạn tổng SL giỏ, `031` giới hạn giá trị giỏ tức thời, `032`–`033` crop banner thương hiệu & hero bảo toàn ảnh gốc, `034` dọn RLS trùng, và **`035_reconcile_schema_drift_and_rls.sql`** đồng bộ sai lệch schema & RLS cho `v1.1.3`), hỗ trợ chạy lặp lại qua `schema_migrations` và nâng cấp tiến an toàn trên cả DB sạch lẫn bản restore Supabase:
-  - **49 bảng gốc thực tế** (`39` bảng nền `v1.0.1` + `7` bảng `020–026`: `membership_tiers`, `customer_memberships`, `membership_history`, `storage_cleanup_jobs`, `catalog_sources`, `product_provenance`, `image_provenance` + `3` bảng `027–029`: `recommended_products`, `flash_sales`, `hero_banners`; tổng **`444` cột bảng gốc**, **`335` cột `NOT NULL`**).
-  - **12 Views** nghiệp vụ & báo cáo (`10` view nền `009`/`013` + `2` view `026`: `vw_membership_tier_summary` & `vw_pending_orders_summary`; `12/12` bật `security_invoker = true`; `vw_customer_statistics` đồng bộ công thức chi tiêu ròng với `fn_membership_spending`).
-  - **44 Functions** (`prokind = 'f'`, `search_path` cố định `pg_catalog, pg_temp` hoặc `public, pg_temp`), bao gồm `fn_cart_value_limit` (`031`), `fn_validate_recommended_product` / `fn_cleanup_inactive_recommended_product` (`027`), `fn_enforce_hero_banners_max_10` (`029`), và 3 hàm bất biến định danh tài chính `fn_membership_financial_identity`, `fn_membership_payment_identity`, `fn_membership_refund_identity` được chuẩn hóa lại vào migration `035` (thu hồi `EXECUTE` khỏi mọi role không phải owner).
+## 1. Cấu trúc thực tế (Đã xác minh trực tiếp trên Supabase PostgreSQL 17.12 Production & Local PG 16/17 — `2026-12-28`, `v1.3.0`)
+- `migrations/`: **36 file migration** (`001_init_users_catalog.sql` → `014_audit_final_hardening.sql` nền `v1.0.1`, `020_membership_cod_spending.sql` → `026_v110_reporting_security_hardening.sql` cho `v1.1.0`, `027`–`035` cho gợi ý/flash sale/hero/crop banner/RLS `v1.1.3`, `036`–`040` cho Selective Checkout, vòng đời dữ liệu, thùng rác `recycle_bin`, snapshot lịch sử & cascade permanent delete `v1.2.0`, và **`041_v130_security_indexes_perf.sql`** cho `v1.3.0`), hỗ trợ chạy lặp lại qua `schema_migrations` và nâng cấp tiến an toàn trên cả DB sạch lẫn bản restore Supabase:
+  - **52 bảng gốc thực tế** (`39` bảng nền `v1.0.1` + `7` bảng `020–026`: `membership_tiers`, `customer_memberships`, `membership_history`, `storage_cleanup_jobs`, `catalog_sources`, `product_provenance`, `image_provenance` + `3` bảng `027–029`: `recommended_products`, `flash_sales`, `hero_banners` + `2` bảng `037`/`039`: `data_lifecycle_audit`, `recycle_bin` + `1` bảng `041`: `refresh_sessions`; tổng **`490` cột bảng gốc**, **`347` cột `NOT NULL`**).
+  - **12 Views** nghiệp vụ & báo cáo (`10` view nền `009`/`013` + `2` view `026`: `vw_membership_tier_summary` & `vw_pending_orders_summary`; `12/12` bật `security_invoker = true`; `vw_best_selling_products` bảo toàn SKU xóa vĩnh viễn ở `040`; `vw_monthly_profit` tối ưu 1 lượt quét `MATERIALIZED` CTE ở `041`).
+  - **68 Functions** (`prokind = 'f'`, `search_path` cố định `pg_catalog, public, pg_temp` hoặc `public, pg_temp`), bao gồm bộ hàm thành viên/giới hạn (`020–035`), bộ hàm vòng đời/thùng rác/xóa vĩnh viễn & snapshot (`037–040`), và `fn_vi_search_norm` + `fn_update_membership_policy` set-based (`041`). Các hàm nội bộ `fn_purge_variant_internal`, `fn_purge_product_internal`, `fn_sku_purge_blocker`, `fn_lifecycle_sku_safe` đã bị thu hồi `EXECUTE` khỏi `PUBLIC`/`lucid_app`/`lucid_vercel`/`lucid_report_reader`.
   - **9 Stored Procedures** nguyên tử (`007_sql_procedures.sql` + `sp_reconcile_failed_delivery` trong `013`).
-  - **47 Triggers** (bao gồm `trg_cart_sku_growth`, `trg_cart_reactivation_limit`, `trg_order_value_limit`, `trg_order_pending_limit`, `trg_validate_recommended_product`, `trg_cleanup_inactive_recommended_product`, `trg_hero_banners_max_10`, `trg_flash_sales_updated_at`, `trg_hero_banners_updated_at`, và 3 trigger bất biến định danh `trg_membership_order_identity`, `trg_membership_payment_identity`, `trg_membership_refund_identity` chặn sửa `orders.user_id`, `payments.order_id`, `refunds.payment_id`).
-  - **139 Indexes**, **339 Constraints** (`49` PK, `96` FK, `34` UNIQUE, `160` CHECK) & **38 Sequences**.
-  - **49/49 bảng bật Row Level Security (RLS)** (`88` policy chuẩn trên DB cài mới local; `91` policy trên bản mô phỏng Supabase production sau migration `035` — khớp 88/88 policy chuẩn cộng đúng 3 policy có điều kiện `lucid_vercel_flash_sales_all`, `lucid_vercel_hero_banners_all`, `lucid_vercel_recommended_all` từ `027–029`).
+  - **79 Triggers** (bao gồm timestamp, tồn kho, chuyển trạng thái đơn/đổi trả, bất biến định danh tài chính `035`, `trg_catalog_lifecycle_lock`/`trg_catalog_status_retirement` `037`, `11` trigger `trg_guard_archive` `039` và `7` trigger `trg_snapshot_*` `039–040`).
+  - **207 Indexes** (phủ 100% khóa ngoại — **`0` unindexed foreign keys** sau `43` FK indexes + `4` partial covering `INCLUDE` indexes + `5` GIN trigram indexes tiếng Việt qua `extensions.pg_trgm` + `4` indexes `refresh_sessions`), **355 Constraints** (`52` PK, `101` FK, `36` UNIQUE, `166` CHECK) & **39 Sequences**.
+  - **52/52 bảng bật Row Level Security (RLS)** (`91` policy chuẩn trên DB cài mới local; `96` policy trên Supabase production sau migration `041` — khớp `91/91` policy chuẩn cộng đúng `5` policy `lucid_vercel_*`: `lucid_vercel_flash_sales_all`, `lucid_vercel_hero_banners_all`, `lucid_vercel_recommended_all`, `lucid_vercel_lifecycle_audit_read`, `lucid_vercel_recycle_read`).
 - `permissions/001_db_roles_and_grants.sql` và migration `035` đối chiếu từng policy do LUCID quản lý theo bảng, tên, role, lệnh, loại, `USING` và `WITH CHECK`. Các policy khác được giữ nguyên. Quyền trên bảng và RLS cùng quyết định khả năng đọc dữ liệu. Role `lucid_report_reader` có `SELECT` trên `user_saved_vouchers`, `roles`, `user_roles` và bốn cột `users(user_id, full_name, email, status)`. Kiểm tra quyền hiệu lực bằng `has_table_privilege`, `has_column_privilege` và `has_function_privilege` để tính cả quyền qua `PUBLIC` và quyền kế thừa, kể cả `lucid_vercel` kế thừa `lucid_app`.
 - PostgreSQL 17 áp dụng quyền mặc định của role tạo routine. Cả hai đường cài đặt thu hồi `EXECUTE` mặc định của `PUBLIC` ở cấp database và dọn quyền cấp riêng trong schema `public` cho role triển khai, `lucid_owner` nếu có và các chủ sở hữu routine ứng dụng. Thay đổi mặc định cấp database ảnh hưởng routine tương lai của những role này trong mọi schema. Migration mới cần cấp `EXECUTE` tường minh theo nhu cầu. Nếu bổ sung role chạy DDL, cấu hình default ACL của role đó trước khi tạo routine. Xem [ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html).
 - `backend/src/db/setupRoles.js` (`v1.1.3` — `LUCID-11`): Bọc **toàn bộ** `CREATE ROLE`, `ALTER ROLE`, `GRANT CONNECT ON DATABASE` và `001_db_roles_and_grants.sql` trong **một transaction `BEGIN ... COMMIT` duy nhất** (có `SET LOCAL lock_timeout = '30s'`, tường minh `NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`), khóa tuần tự bằng PostgreSQL cluster-wide advisory lock `(8411, 1)` trên DB bảo trì `postgres` kết hợp `pg_advisory_xact_lock(8411, 2)` trên DB đích và cơ chế retry có giới hạn (`3` lần) cho lỗi tranh chấp DDL.
@@ -72,22 +72,26 @@ node backend/src/db/catalogImport.js <verified-feed.json> <catalog-import.ndjson
 Feed phiên bản 1 chứa dữ liệu đã kiểm định, SHA-256 ảnh gốc và WebP, thông tin nguồn cùng đường dẫn ảnh tương đối. Lệnh gắn SHA-256 của feed và prefix vào DB cục bộ. Khi gián đoạn, chạy lại cùng feed, DB và prefix. Khóa định danh của sản phẩm, SKU và ảnh giúp lượt chạy lại dùng đúng bản ghi. Hàng đợi dọn ảnh giữ ý định trước khi upload, sau đó hoàn tất cùng transaction ghi gallery.
 
 Giá tham khảo, giá mô phỏng và nguồn ảnh lưu trong các trường riêng. Tồn kho mở đầu và bổ sung đi qua `sp_receive_stock`. Kịch bản bán thử chỉ dùng tài khoản miền `t10.lucid.test`. Phép đối soát đếm bảng nghiệp vụ, truy lại giá vốn từ phiếu nhập và xác minh tổng tồn, giữ hàng, thanh toán và hồ sơ ảnh.
-## 6. Schema `v1.2.0` Hiện hành (Production Supabase PG 17.12 & Local PG 16/17 — `2026-12-21`)
+## 6. Schema `v1.3.0` Hiện hành (Production Supabase PG 17.12 & Local PG 16/17 — `2026-12-28`)
 
-| Đối tượng PostgreSQL | `v1.1.3` (trước nâng cấp) | **`v1.2.0` (đang vận hành trên Production & Local)** |
-| --- | ---: | ---: |
-| Migrations (`001–014`, `020–039`) | 30 | **34** |
-| Tables (`public`) | 49 | **51** (`+data_lifecycle_audit`, `+recycle_bin`) |
-| RLS Tables | 49 | **51 / 51** |
-| Views (`security_invoker = true`) | 12 | **12** |
-| Functions | 44 | **58** |
-| Procedures | 9 | **9** |
-| Triggers | 47 | **72** |
-| Indexes | 139 | **149** |
-| Constraints | 339 | **355** |
+| Đối tượng PostgreSQL | `v1.1.3` (`001–035`) | `v1.2.0` (`001–039`) | **`v1.3.0` (`001–041`, Hiện hành)** |
+| --- | ---: | ---: | ---: |
+| Migrations | 30 | 34 | **36** |
+| Tables (`public`) | 49 | 51 | **52** (`+data_lifecycle_audit`, `+recycle_bin`, `+refresh_sessions`) |
+| Columns / `NOT NULL` | 444 / 335 | 463 / 349 | **490 / 347** |
+| RLS Tables | 49 / 49 | 51 / 51 | **52 / 52** (`91` local / `96` Supabase) |
+| Views (`security_invoker = true`) | 12 | 12 | **12** |
+| Functions | 44 | 58 | **68** |
+| Procedures | 9 | 9 | **9** |
+| Triggers | 47 | 72 | **79** |
+| Indexes | 139 | 149 | **207** (`0` unindexed FK) |
+| Constraints | 339 | 355 | **355** (`52` PK, `101` FK, `36` UNIQUE, `166` CHECK) |
+| Sequences | 38 | 39 | **39** |
 
 - Migration `036` bỏ hai trigger giới hạn giỏ hàng theo hạng, giữ cột tương thích với giá trị `NULL` và chuyển kiểm tra hạn mức đơn sang `subtotal` trước khuyến mãi trên các dòng được chọn.
 - Migration `037` mở rộng vòng đời xóa/lưu trữ dữ liệu danh mục và bảng nhật ký `data_lifecycle_audit`.
 - Migration `038` bổ sung snapshot giá vốn bình quân trước/sau khi nhập kho và routine xóa chứng từ kho nháp an toàn.
-- Migration `039` bổ sung bảng `recycle_bin` bật RLS, cơ chế khôi phục đúng thứ tự phụ thuộc, xóa vĩnh viễn có xác nhận và hai cột snapshot `brand_name_snapshot`, `image_url_snapshot` trên `order_items` (không suy diễn ngược cho đơn cũ).
-- Toàn bộ migrations `001–035` được giữ nguyên không chỉnh sửa; Supabase Production (`pedlnlxjntiyilhfaium`) đã áp dụng đầy đủ `036–039` với `16/16` bất biến toàn vẹn = `0` vi phạm. Xem quy trình triển khai & hoàn tác tại [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).
+- Migration `039` bổ sung bảng `recycle_bin` bật RLS, cơ chế khôi phục đúng thứ tự phụ thuộc và hai cột snapshot `brand_name_snapshot`, `image_url_snapshot` trên `order_items`.
+- Migration `040` bổ sung `17` cột snapshot lịch sử trên chứng từ kho, `stock_movements`, `promotion_usages`, `return_items` kèm `6` `BEFORE INSERT` triggers và chuyển `12` khóa ngoại lịch sử sang `ON DELETE SET NULL`, cho phép xóa vĩnh viễn cascade từ Thùng rác mà vẫn giữ `100%` sổ cái & báo cáo.
+- Migration `041` bổ sung bảng `refresh_sessions` (RLS, 4 indexes) cho Refresh Token Rotation & phát hiện replay, khóa chặt các hàm xóa vĩnh viễn nội bộ `SECURITY DEFINER`, thêm **43 FK indexes + 4 partial covering `INCLUDE` indexes + 5 GIN trigram indexes tiếng Việt** (`fn_vi_search_norm` + `extensions.pg_trgm`), tối ưu `vw_monthly_profit` (`29,63 ms`, 4 `Index Only Scan`) và `fn_update_membership_policy` (set-based CTE).
+- Toàn bộ migrations `001–040` được giữ nguyên không chỉnh sửa; Supabase Production (`pedlnlxjntiyilhfaium`) đã áp dụng đầy đủ `001–041` (`36` migrations, `52/52` RLS, `0` lỗi/cảnh báo Security Advisor, `0` unindexed FKs). Xem quy trình triển khai & hoàn tác tại [docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md).

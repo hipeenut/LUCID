@@ -2,7 +2,7 @@
 
 Nội dung chữ và bảng được giữ theo thứ tự tài liệu gốc. Bản này không thay thế các quyết định nghiệp vụ cần phê duyệt.
 
-> **Ghi chú đồng bộ `v1.1.3` (`2026-12-18`)**: Schema thực tế đã mở rộng lên **49 bảng** (**30 migrations `001–014`, `020–035`**); xem chi tiết tại [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md) và [DECISIONS.md](DECISIONS.md) (`DEC-37..DEC-41`). Theo quyết định chủ dự án: `LUCID-01` (provenance/giấy phép) là **`REMOVED REQUIREMENT`** (tùy chọn, không xóa bảng); `LUCID-02` (mục tiêu 5.000+ bản ghi) là **`OWNER MANAGED`**; `LUCID-03` (cây danh mục mở rộng 37 danh mục, không giới hạn 9 danh mục) là **`ACCEPTED CHANGE`**.
+> **Ghi chú đồng bộ `v1.3.0` (`2026-12-28`)**: Schema thực tế đã mở rộng lên **52 bảng** (**36 migrations `001–014`, `020–041`**, gồm 49 bảng đến `v1.1.3` + `#50 data_lifecycle_audit` [`037`] + `#51 recycle_bin` [`039`] + `#52 refresh_sessions` [`041`], **52/52 bảng bật RLS**); xem chi tiết tại [ERD.md](ERD.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [NORMALIZATION.md](NORMALIZATION.md), [ACCESS_MATRIX.md](ACCESS_MATRIX.md) và [DECISIONS.md](DECISIONS.md) (`DEC-37..DEC-41`). Theo quyết định chủ dự án: `LUCID-01` (provenance/giấy phép) là **`REMOVED REQUIREMENT`** (tùy chọn, không xóa bảng); `LUCID-02` (mục tiêu 5.000+ bản ghi) là **`OWNER MANAGED`**; `LUCID-03` (cây danh mục mở rộng, không giới hạn 9 danh mục) là **`ACCEPTED CHANGE`**.
 
 L U C I D
 
